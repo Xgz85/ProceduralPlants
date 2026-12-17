@@ -1,0 +1,148 @@
+// TreeOctahedralImpostor.ush
+// 8x8 / 12x12 Octahedral Impostor 3-frame barycentric interpolation + dynamic lighting normals
+// Matches FOctahedralImpostorBaker::HemiOctGridToDir / DirToHemiOctGrid exactly
+// Virtual shader include path: /Plugin/ProceduralFoliageTree/Private/TreeOctahedralImpostor.ush
+
+#pragma once
+
+#include "/Plugin/ProceduralFoliageTree/Private/ProceduralFoliageTreeCommon.ush"
+
+float2 PFT_DirToHemiOctGrid(float3 Dir)
+{
+	float3 D = normalize(Dir);
+	D.z = max(0.0f, D.z);
+	float L1 = max(1e-6f, abs(D.x) + abs(D.y) + D.z);
+	float2 P = D.xy / L1;
+	float2 S = float2(P.x + P.y, P.x - P.y);
+	return saturate(S * 0.5f + 0.5f);
+}
+
+float2 PFT_DirToFullOctGrid(float3 Dir)
+{
+	float3 D = normalize(Dir);
+	float L1 = max(1e-6f, abs(D.x) + abs(D.y) + abs(D.z));
+	float2 O = D.xy / L1;
+	if (D.z < 0.0f)
+	{
+		O = (1.0f - abs(O.yx)) * float2(O.x >= 0.0f ? 1.0f : -1.0f, O.y >= 0.0f ? 1.0f : -1.0f);
+	}
+	return saturate(O * 0.5f + 0.5f);
+}
+
+struct FPFTOctahedralSample
+{
+	float3 BaseColor;
+	float  Opacity;
+	float3 ObjectNormal;
+	float  NormalizedDepth;
+	float  MaterialMask;    // 0=Bark, 0.5=Leaf, 1.0=Blossom
+	float  SSSWeight;
+	float  PhenologyOrder;
+	float  UpwardSnowMask;
+};
+
+/**
+ * Samples the 3 nearest octahedral atlas frames with exact barycentric triangle blending
+ * so rotating the camera around LOD3/LOD4 Impostor trees produces zero popping or flat-card flicker.
+ */
+FPFTOctahedralSample PFT_SampleOctahedralImpostor(
+	Texture2D BaseColorOpacityTex, SamplerState BaseColorSampler,
+	Texture2D NormalDepthTex,      SamplerState NormalSampler,
+	Texture2D MaskSSSTex,          SamplerState MaskSampler,
+	float3 CameraDirOS,            // Unit vector from tree bounding-sphere center to camera in Object Space
+	float2 LocalCardUV,            // [0..1] card UV
+	float  GridSize,               // 8 or 12
+	float  bHemisphere)            // 1 = Hemi-Octahedron, 0 = Full-Octahedron
+{
+	float2 GridUV = (bHemisphere > 0.5f) ? PFT_DirToHemiOctGrid(CameraDirOS) : PFT_DirToFullOctGrid(CameraDirOS);
+	float MaxCell = max(1.0f, GridSize - 1.0f);
+	float2 GridCoord = GridUV * MaxCell;
+	float2 BaseCell = floor(GridCoord);
+	float2 Frac = frac(GridCoord);
+
+	// Split unit cell quad into 2 triangles along main diagonal for smooth 3-frame barycentric blend
+	float2 CellA = BaseCell;
+	float2 CellB = min(BaseCell + float2(1.0f, 1.0f), float2(MaxCell, MaxCell));
+	float2 CellC;
+	float wA, wB, wC;
+
+	if (Frac.x >= Frac.y)
+	{
+		CellC = min(BaseCell + float2(1.0f, 0.0f), float2(MaxCell, MaxCell));
+		wA = 1.0f - Frac.x;
+		wC = Frac.x - Frac.y;
+		wB = Frac.y;
+	}
+	else
+	{
+		CellC = min(BaseCell + float2(0.0f, 1.0f), float2(MaxCell, MaxCell));
+		wA = 1.0f - Frac.y;
+		wC = Frac.y - Frac.x;
+		wB = Frac.x;
+	}
+
+	float InvGrid = 1.0f / max(1.0f, GridSize);
+	// Inset LocalCardUV by half texel-safe margin to prevent bleeding across neighboring atlas cells
+	float2 SafeUV = clamp(LocalCardUV, 0.005f, 0.995f);
+
+	float2 UVA = (CellA + SafeUV) * InvGrid;
+	float2 UVB = (CellB + SafeUV) * InvGrid;
+	float2 UVC = (CellC + SafeUV) * InvGrid;
+
+	float4 ColA  = BaseColorOpacityTex.Sample(BaseColorSampler, UVA);
+	float4 ColB  = BaseColorOpacityTex.Sample(BaseColorSampler, UVB);
+	float4 ColC  = BaseColorOpacityTex.Sample(BaseColorSampler, UVC);
+
+	float4 NormA = NormalDepthTex.Sample(NormalSampler, UVA);
+	float4 NormB = NormalDepthTex.Sample(NormalSampler, UVB);
+	float4 NormC = NormalDepthTex.Sample(NormalSampler, UVC);
+
+	float4 MaskA = MaskSSSTex.Sample(MaskSampler, UVA);
+	float4 MaskB = MaskSSSTex.Sample(MaskSampler, UVB);
+	float4 MaskC = MaskSSSTex.Sample(MaskSampler, UVC);
+
+	// Alpha-weighted color/normal blending prevents transparent neighbor frames from darkening edges
+	float aA = ColA.a * wA;
+	float aB = ColB.a * wB;
+	float aC = ColC.a * wC;
+	float AlphaSum = aA + aB + aC;
+	float InvAlphaSum = 1.0f / max(1e-4f, AlphaSum);
+
+	FPFTOctahedralSample Out;
+	Out.Opacity = saturate(AlphaSum);
+	Out.BaseColor = (ColA.rgb * aA + ColB.rgb * aB + ColC.rgb * aC) * InvAlphaSum;
+
+	float3 NA = NormA.xyz * 2.0f - 1.0f;
+	float3 NB = NormB.xyz * 2.0f - 1.0f;
+	float3 NC = NormC.xyz * 2.0f - 1.0f;
+	Out.ObjectNormal = normalize((NA * aA + NB * aB + NC * aC) + float3(0.0f, 0.0f, 1e-4f));
+	Out.NormalizedDepth = (NormA.a * aA + NormB.a * aB + NormC.a * aC) * InvAlphaSum;
+
+	float4 BlendedMask = (MaskA * aA + MaskB * aB + MaskC * aC) * InvAlphaSum;
+	Out.MaterialMask   = BlendedMask.r;
+	Out.SSSWeight      = BlendedMask.g;
+	Out.PhenologyOrder = BlendedMask.b;
+	Out.UpwardSnowMask = BlendedMask.a;
+	return Out;
+}
+
+/**
+ * Computes exact camera-facing billboard World Position Offset for LOD4 impostor cards
+ * aligned strictly to the LOD0 bounding sphere center & radius packed into UV1/UV2/UV3.
+ */
+float3 PFT_ComputeImpostorBillboardWPO(
+	float3 LocalVertexPos,
+	float3 CameraDirOS,
+	float2 UV1_RadiusCenterZ,
+	float2 UV2_CenterXY,
+	float2 UV3_CornerSign)
+{
+	float3 CenterOS = float3(UV2_CenterXY.x, UV2_CenterXY.y, UV1_RadiusCenterZ.y);
+	float  Radius   = UV1_RadiusCenterZ.x;
+	float3 ViewDir  = normalize(CameraDirOS);
+	float3 WorldUp  = (abs(ViewDir.z) < 0.995f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);
+	float3 CamRight = normalize(cross(WorldUp, ViewDir));
+	float3 CamUp    = normalize(cross(ViewDir, CamRight));
+	float3 TargetOS = CenterOS + (CamRight * UV3_CornerSign.x + CamUp * UV3_CornerSign.y) * Radius;
+	return TargetOS - LocalVertexPos;
+}

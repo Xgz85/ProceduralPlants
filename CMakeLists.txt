@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.16)
+project(ProceduralFoliageTreeCoreTests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_executable(tree_core_tests
+    Tests/TreeCoreTests.cpp
+    Source/ProceduralTreeRuntime/Private/Core/TreeCoreParams.cpp
+    Source/ProceduralTreeRuntime/Private/Core/TreeSkeletonGenerator.cpp
+    Source/ProceduralTreeRuntime/Private/Core/TreeMeshBuilder.cpp
+    Source/ProceduralTreeRuntime/Private/Core/OctahedralImpostorBaker.cpp
+)
+
+target_compile_definitions(tree_core_tests PRIVATE PFT_STANDALONE=1)
+target_include_directories(tree_core_tests PRIVATE Source/ProceduralTreeRuntime/Public)
+
+if (MSVC)
+    target_compile_options(tree_core_tests PRIVATE /W4)
+else()
+    target_compile_options(tree_core_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+enable_testing()
+add_test(NAME TreeCoreTests COMMAND tree_core_tests)

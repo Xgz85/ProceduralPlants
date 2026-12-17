@@ -1,0 +1,345 @@
+#include "Baking/TreeStaticMeshExporter.h"
+
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Baking/TreeAssetFactory.h"
+#include "Core/OctahedralImpostorBaker.h"
+#include "Core/TreeMeshBuilder.h"
+#include "Core/TreeSkeletonGenerator.h"
+#include "Data/TreeSpeciesDataAsset.h"
+#include "Data/TreeVariantPoolAsset.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "Misc/PackageName.h"
+#include "ProceduralTreeEditorModule.h"
+#include "Runtime/TreeStaticMeshBuilder.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
+
+namespace
+{
+	template <typename TAsset>
+	TAsset* CreateOrLoadAsset(const FString& Folder, const FString& Name)
+	{
+		const FString FullPkg = Folder / Name;
+		UPackage* Pkg = CreatePackage(*FullPkg);
+		if (!Pkg)
+		{
+			return nullptr;
+		}
+		Pkg->FullyLoad();
+		if (TAsset* Existing = FindObject<TAsset>(Pkg, *Name))
+		{
+			return Existing;
+		}
+		TAsset* Obj = NewObject<TAsset>(Pkg, *Name, RF_Public | RF_Standalone);
+		FAssetRegistryModule::AssetCreated(Obj);
+		return Obj;
+	}
+
+	bool SavePackageToDisk(UObject* Asset)
+	{
+		if (!Asset)
+		{
+			return false;
+		}
+		UPackage* Pkg = Asset->GetOutermost();
+		if (!Pkg)
+		{
+			return false;
+		}
+		Asset->MarkPackageDirty();
+		const FString Filename = FPackageName::LongPackageNameToFilename(Pkg->GetName(), FPackageName::GetAssetPackageExtension());
+		FSavePackageArgs Args;
+		Args.TopLevelFlags = RF_Public | RF_Standalone;
+		Args.SaveFlags = SAVE_NoError;
+		return UPackage::SavePackage(Pkg, Asset, *Filename, Args);
+	}
+
+	void ApplySpeciesPhenologyParamsToMIC(UMaterialInstanceConstant* MIC, const PFT::FTreeCoreParams& Params)
+	{
+		if (!MIC)
+		{
+			return;
+		}
+		MIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsEvergreen")), Params.Phenology.bIsEvergreen ? 1.0f : 0.0f);
+		MIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BudburstTempC")), Params.Phenology.BudburstTempC);
+		MIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("AutumnStartTempC")), Params.Phenology.AutumnStartTempC);
+		MIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LeafDropTempC")), Params.Phenology.LeafDropTempC);
+		MIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SnowRetentionFactor")), Params.Phenology.SnowRetentionFactor);
+
+		MIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpringLeafColor")),
+			FLinearColor(Params.Foliage.SpringLeafColor.X, Params.Foliage.SpringLeafColor.Y, Params.Foliage.SpringLeafColor.Z, 1.0f));
+		MIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SummerLeafColor")),
+			FLinearColor(Params.Foliage.SummerLeafColor.X, Params.Foliage.SummerLeafColor.Y, Params.Foliage.SummerLeafColor.Z, 1.0f));
+		MIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("AutumnLeafColor")),
+			FLinearColor(Params.Foliage.AutumnLeafColor.X, Params.Foliage.AutumnLeafColor.Y, Params.Foliage.AutumnLeafColor.Z, 1.0f));
+		MIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MossColor")),
+			FLinearColor(Params.Trunk.MossColor.X, Params.Trunk.MossColor.Y, Params.Trunk.MossColor.Z, 1.0f));
+	}
+} // namespace
+
+UTexture2D* FTreeStaticMeshExporter::SaveAtlasToTexture2D(
+	const FString& PackageFolder,
+	const FString& AssetName,
+	int32 Width,
+	int32 Height,
+	const std::vector<uint8_t>& RGBA8Data,
+	bool bSRGB)
+{
+	if (Width <= 0 || Height <= 0 || RGBA8Data.size() != static_cast<size_t>(Width * Height * 4))
+	{
+		return nullptr;
+	}
+
+	UTexture2D* Tex = CreateOrLoadAsset<UTexture2D>(PackageFolder, AssetName);
+	if (!Tex)
+	{
+		return nullptr;
+	}
+
+	// UE FTextureSource TSF_BGRA8 expects BGRA byte ordering
+	TArray<uint8> BGRA;
+	BGRA.SetNumUninitialized(Width * Height * 4);
+	for (int32 i = 0; i < Width * Height; ++i)
+	{
+		const int32 Base = i * 4;
+		BGRA[Base + 0] = RGBA8Data[static_cast<size_t>(Base + 2)]; // B
+		BGRA[Base + 1] = RGBA8Data[static_cast<size_t>(Base + 1)]; // G
+		BGRA[Base + 2] = RGBA8Data[static_cast<size_t>(Base + 0)]; // R
+		BGRA[Base + 3] = RGBA8Data[static_cast<size_t>(Base + 3)]; // A
+	}
+
+	Tex->PreEditChange(nullptr);
+	Tex->SRGB = bSRGB;
+	Tex->CompressionSettings = bSRGB ? TC_Default : TC_VectorDisplacementmap;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->MipGenSettings = TMGS_FromTextureGroup;
+	Tex->Source.Init(Width, Height, 1, 1, TSF_BGRA8, BGRA.GetData());
+	Tex->UpdateResource();
+	Tex->PostEditChange();
+
+	SavePackageToDisk(Tex);
+	return Tex;
+}
+
+FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
+	const UTreeSpeciesDataAsset* SpeciesAsset,
+	const PFT::FTreeCoreParams& InCoreParams,
+	int32 Seed,
+	const FString& OutputPackageFolder,
+	const FString& BaseAssetName)
+{
+	FTreeBakeResult Result;
+	const double StartSec = FPlatformTime::Seconds();
+
+	PFT::FTreeCoreParams Params = InCoreParams;
+	Params.bFastPreview = false;
+	const uint64 Seed64 = static_cast<uint64>(static_cast<uint32>(Seed));
+
+	// 1. Generate high-res botanical skeleton & semantic LOD0..LOD2
+	const PFT::FTreeSkeleton Skeleton = PFT::FTreeSkeletonGenerator::Generate(Params, Seed64);
+	const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skeleton, Params, Seed64);
+	const PFT::FTreeMeshData LOD1 = PFT::FTreeMeshBuilder::BuildSemanticLOD1(Skeleton, Params, Seed64, LOD0.TotalLeafSurfaceAreaCm2);
+	const PFT::FTreeMeshData LOD2 = PFT::FTreeMeshBuilder::BuildSemanticLOD2(Skeleton, Params, Seed64);
+
+	// 2. Offscreen-bake LOD2 Twig Cluster Atlas & LOD3/LOD4 Octahedral Impostor Atlases
+	const PFT::FTreeMeshData TwigClusterMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Params, Seed64);
+	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(
+		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution);
+
+	const PFT::FImpostorAtlasData ImpostorAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
+		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron);
+
+	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
+		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, /*bCrossedFourTriangles=*/true);
+	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
+		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, /*bCrossedFourTriangles=*/false);
+
+	// 3. Save baked atlas textures
+	const FString TexFolder = OutputPackageFolder / TEXT("Textures");
+	Result.ImpostorBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_BC_A"), *BaseAssetName),
+		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.BaseColorOpacityRGBA8, true);
+	Result.ImpostorNormalDepthTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_N_D"), *BaseAssetName),
+		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.NormalDepthRGBA8, false);
+	Result.ImpostorMaskSSSTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_MaskSSS"), *BaseAssetName),
+		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.MaskSSSRGBA8, false);
+
+	Result.TwigCardBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_BC_A"), *BaseAssetName),
+		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.BaseColorOpacityRGBA8, true);
+	SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_N_D"), *BaseAssetName),
+		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.NormalDepthRGBA8, false);
+	SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_MaskSSS"), *BaseAssetName),
+		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.MaskSSSRGBA8, false);
+
+	// 4. Resolve or auto-initialize Master Materials & create Species Material Instances
+	UMaterialInterface* BarkMaster = (SpeciesAsset && !SpeciesAsset->BarkMasterMaterial.IsNull())
+		? SpeciesAsset->BarkMasterMaterial.LoadSynchronous() : nullptr;
+	UMaterialInterface* FoliageMaster = (SpeciesAsset && !SpeciesAsset->FoliageMasterMaterial.IsNull())
+		? SpeciesAsset->FoliageMasterMaterial.LoadSynchronous() : nullptr;
+	UMaterialInterface* BlossomMaster = (SpeciesAsset && !SpeciesAsset->BlossomFruitMasterMaterial.IsNull())
+		? SpeciesAsset->BlossomFruitMasterMaterial.LoadSynchronous() : nullptr;
+	UMaterialInterface* ImpostorMaster = (SpeciesAsset && !SpeciesAsset->ImpostorMasterMaterial.IsNull())
+		? SpeciesAsset->ImpostorMasterMaterial.LoadSynchronous() : nullptr;
+
+	if (!BarkMaster || !FoliageMaster || !ImpostorMaster)
+	{
+		const FTreeCoreAssetBundle CoreBundle = FTreeAssetFactory::InitializeOrRebuildCoreAssets();
+		if (!BarkMaster)     BarkMaster = CoreBundle.BarkMasterMaterial;
+		if (!FoliageMaster)  FoliageMaster = CoreBundle.FoliageMasterMaterial;
+		if (!BlossomMaster)  BlossomMaster = CoreBundle.BlossomFruitMasterMaterial;
+		if (!ImpostorMaster) ImpostorMaster = CoreBundle.ImpostorMasterMaterial;
+	}
+
+	const FString MatFolder = OutputPackageFolder / TEXT("Materials");
+	FTreeStaticMeshMaterialSet MatSet;
+
+	if (UMaterialInstanceConstant* BarkMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Bark"), *BaseAssetName)))
+	{
+		BarkMIC->SetParentEditorOnly(BarkMaster);
+		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
+			FLinearColor(Params.Trunk.BarkBaseColor.X, Params.Trunk.BarkBaseColor.Y, Params.Trunk.BarkBaseColor.Z, 1.0f));
+		ApplySpeciesPhenologyParamsToMIC(BarkMIC, Params);
+		BarkMIC->PostEditChange();
+		SavePackageToDisk(BarkMIC);
+		MatSet.BarkMaterial = BarkMIC;
+	}
+
+	if (UMaterialInstanceConstant* LeafMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Foliage"), *BaseAssetName)))
+	{
+		LeafMIC->SetParentEditorOnly(FoliageMaster);
+		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
+			FLinearColor(Params.Foliage.SummerLeafColor.X, Params.Foliage.SummerLeafColor.Y, Params.Foliage.SummerLeafColor.Z, 1.0f));
+		ApplySpeciesPhenologyParamsToMIC(LeafMIC, Params);
+		LeafMIC->PostEditChange();
+		SavePackageToDisk(LeafMIC);
+		MatSet.FoliageMaterial = LeafMIC;
+		MatSet.TwigCardMaterial = LeafMIC;
+	}
+
+	if (BlossomMaster)
+	{
+		if (UMaterialInstanceConstant* BlossomMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Blossom"), *BaseAssetName)))
+		{
+			BlossomMIC->SetParentEditorOnly(BlossomMaster);
+			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
+				FLinearColor(Params.Foliage.BlossomFruitColor.X, Params.Foliage.BlossomFruitColor.Y, Params.Foliage.BlossomFruitColor.Z, 1.0f));
+			ApplySpeciesPhenologyParamsToMIC(BlossomMIC, Params);
+			BlossomMIC->PostEditChange();
+			SavePackageToDisk(BlossomMIC);
+			MatSet.BlossomFruitMaterial = BlossomMIC;
+		}
+	}
+
+	if (UMaterialInstanceConstant* ImpMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Impostor"), *BaseAssetName)))
+	{
+		ImpMIC->SetParentEditorOnly(ImpostorMaster);
+		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorBaseColorOpacity")), Result.ImpostorBaseColorTex);
+		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorNormalDepth")), Result.ImpostorNormalDepthTex);
+		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorMaskSSS")), Result.ImpostorMaskSSSTex);
+		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorGridSize")), static_cast<float>(ImpostorAtlas.GridSize));
+		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsHemisphereOctahedron")), ImpostorAtlas.bHemisphere ? 1.0f : 0.0f);
+		ApplySpeciesPhenologyParamsToMIC(ImpMIC, Params);
+		ImpMIC->PostEditChange();
+		SavePackageToDisk(ImpMIC);
+		MatSet.ImpostorMaterial = ImpMIC;
+	}
+
+	// 5. Create & populate UStaticMesh (LOD0..LOD4 or UE 5.9 Nanite + Simple Capsule Collision)
+	UStaticMesh* StaticMesh = CreateOrLoadAsset<UStaticMesh>(OutputPackageFolder, FString::Printf(TEXT("SM_%s"), *BaseAssetName));
+	if (!StaticMesh)
+	{
+		return Result;
+	}
+
+	TArray<PFT::FTreeMeshData> LODs;
+	LODs.Reserve(5);
+	LODs.Add(LOD0);
+	LODs.Add(LOD1);
+	LODs.Add(LOD2);
+	LODs.Add(LOD3);
+	LODs.Add(LOD4);
+
+	if (FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(StaticMesh, LODs, Skeleton, Params, MatSet, true))
+	{
+		SavePackageToDisk(StaticMesh);
+		Result.bSuccess = true;
+		Result.BakedStaticMesh = StaticMesh;
+		Result.CanopyRadiusCm = Skeleton.CanopyRadiusCm;
+		Result.TreeHeightCm = Skeleton.Bounds.Max.Z;
+		Result.LOD0Triangles = LOD0.GetTotalTriangleCount();
+		Result.LOD1Triangles = LOD1.GetTotalTriangleCount();
+		Result.LOD2Triangles = LOD2.GetTotalTriangleCount();
+		Result.LOD3Triangles = LOD3.GetTotalTriangleCount();
+		Result.LOD4Triangles = LOD4.GetTotalTriangleCount();
+	}
+
+	Result.BakeDurationMs = (FPlatformTime::Seconds() - StartSec) * 1000.0;
+	UE_LOG(LogProceduralTreeEditor, Log,
+		TEXT("Baked '%s' in %.1f ms | LOD0=%d, LOD1=%d, LOD2=%d, LOD3=%d, LOD4=%d tris."),
+		*BaseAssetName, Result.BakeDurationMs,
+		Result.LOD0Triangles, Result.LOD1Triangles, Result.LOD2Triangles, Result.LOD3Triangles, Result.LOD4Triangles);
+	return Result;
+}
+
+UTreeVariantPoolAsset* FTreeStaticMeshExporter::BakeVariantPoolAsset(
+	UTreeSpeciesDataAsset* SpeciesAsset,
+	int32 VariantCount,
+	int32 BaseSeed,
+	const FString& OutputPackageFolder,
+	const FString& PoolAssetName)
+{
+	if (!SpeciesAsset)
+	{
+		UE_LOG(LogProceduralTreeEditor, Warning, TEXT("BakeVariantPoolAsset called with null SpeciesAsset."));
+		return nullptr;
+	}
+
+	const int32 ClampedCount = FMath::Clamp(VariantCount, 1, 32);
+	UTreeVariantPoolAsset* Pool = CreateOrLoadAsset<UTreeVariantPoolAsset>(OutputPackageFolder, PoolAssetName);
+	if (!Pool)
+	{
+		return nullptr;
+	}
+
+	Pool->Species = SpeciesAsset;
+	Pool->Variants.Reset();
+	Pool->SharedBarkMaterial = SpeciesAsset->BarkMasterMaterial;
+	Pool->SharedFoliageMaterial = SpeciesAsset->FoliageMasterMaterial;
+	Pool->SharedBlossomFruitMaterial = SpeciesAsset->BlossomFruitMasterMaterial;
+	Pool->SharedImpostorMaterial = SpeciesAsset->ImpostorMasterMaterial;
+	Pool->ClimateMPC = SpeciesAsset->ClimateMPC;
+	Pool->WPODisableDistanceCm = SpeciesAsset->Wind.WPODisableDistanceCm;
+
+	const bool bUseNanite = (SpeciesAsset->LODPipeline.PipelineMode == ETreeRenderPipelineModeBP::NaniteFoliage);
+
+	for (int32 i = 0; i < ClampedCount; ++i)
+	{
+		const float AgeFrac = (ClampedCount == 1)
+			? SpeciesAsset->DefaultAgeNormalized
+			: FMath::Lerp(0.32f, 0.96f, static_cast<float>(i) / static_cast<float>(ClampedCount - 1));
+		const int32 VariantSeed = BaseSeed + i * 197;
+		const PFT::FTreeCoreParams Core = SpeciesAsset->ToCoreParams(AgeFrac, /*bFastPreview=*/false);
+		const FString VariantName = FString::Printf(TEXT("%s_Var%02d_S%d"), *PoolAssetName, i, VariantSeed);
+
+		const FTreeBakeResult BakeRes = BakeSingleTreeAsset(SpeciesAsset, Core, VariantSeed, OutputPackageFolder, VariantName);
+		if (BakeRes.bSuccess && BakeRes.BakedStaticMesh)
+		{
+			FTreeVariantEntry Entry;
+			Entry.StaticMesh = BakeRes.BakedStaticMesh;
+			Entry.Seed = VariantSeed;
+			Entry.AgeNormalized = AgeFrac;
+			Entry.SelectionWeight = FMath::Lerp(0.75f, 1.35f, FMath::Sin(AgeFrac * UE_PI));
+			Entry.CanopyRadiusCm = BakeRes.CanopyRadiusCm;
+			Entry.TreeHeightCm = BakeRes.TreeHeightCm;
+			Entry.bUsesNanite = bUseNanite;
+			Pool->Variants.Add(Entry);
+		}
+	}
+
+	SavePackageToDisk(Pool);
+	UE_LOG(LogProceduralTreeEditor, Log, TEXT("Baked Variant Pool '%s' with %d variants."), *PoolAssetName, Pool->Variants.Num());
+	return Pool;
+}

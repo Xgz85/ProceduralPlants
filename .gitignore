@@ -1,0 +1,9 @@
+build_tests/
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+*.user
+*.suo
+*.sln
+.vs/

@@ -1,0 +1,63 @@
+// ProceduralFoliageTreeCommon.ush
+// Shared GPU utility functions, PID[0..7] unpacking, and distance-driven feature degradation
+// Virtual shader include path: /Plugin/ProceduralFoliageTree/Private/ProceduralFoliageTreeCommon.ush
+
+#pragma once
+
+#ifndef PFT_PI
+#define PFT_PI 3.14159265359f
+#endif
+
+#ifndef PFT_TWO_PI
+#define PFT_TWO_PI 6.28318530718f
+#endif
+
+struct FPFTInstanceData
+{
+	float TreeColorSeed;       // PID[0]: [0..1] per-tree hue/value variance
+	float WindPhaseOffset;     // PID[1]: [0..2PI] gust desynchronization
+	float LocalTempOffsetC;    // PID[2]: [-25..+15] altitude + slope + genetic temp delta
+	float PhenologyOffset;     // PID[3]: [-0.15..+0.15] early/late budburst & leaf drop
+	float HealthVitality;      // PID[4]: [0..1] 0=deadwood, 1=lush
+	float SnowExposure;        // PID[5]: [0..1] wind exposure for snow accumulation
+	float NormalizedAge;       // PID[6]: [0..1] sapling..ancient stiffness & moss
+	float BarkMossOverride;    // PID[7]: [0..1] root moss intensity
+};
+
+FPFTInstanceData PFT_UnpackInstanceData(float4 PID03, float4 PID47)
+{
+	FPFTInstanceData Out;
+	Out.TreeColorSeed    = saturate(PID03.x);
+	Out.WindPhaseOffset  = PID03.y;
+	Out.LocalTempOffsetC = PID03.z;
+	Out.PhenologyOffset  = PID03.w;
+	Out.HealthVitality   = saturate(PID47.x);
+	Out.SnowExposure     = saturate(PID47.y);
+	Out.NormalizedAge    = saturate(PID47.z);
+	Out.BarkMossOverride = saturate(PID47.w);
+	return Out;
+}
+
+/** Smooth 1->0 distance fade factor for screen-size/distance-driven feature degradation */
+float PFT_DistanceFadeFactor(float CameraDistCm, float FadeStartCm, float DisableDistCm)
+{
+	float SafeRange = max(1.0f, DisableDistCm - FadeStartCm);
+	return 1.0f - saturate((CameraDistCm - FadeStartCm) / SafeRange);
+}
+
+/** Cheap hash for deterministic micro-variation */
+float PFT_Hash11(float P)
+{
+	P = frac(P * 0.1031f);
+	P *= P + 33.33f;
+	P *= P + P;
+	return frac(P);
+}
+
+/** Rotate 3D vector around unit axis using Rodrigues formula */
+float3 PFT_RotateAroundAxis(float3 V, float3 UnitAxis, float AngleRad)
+{
+	float S, C;
+	sincos(AngleRad, S, C);
+	return V * C + cross(UnitAxis, V) * S + UnitAxis * (dot(UnitAxis, V) * (1.0f - C));
+}

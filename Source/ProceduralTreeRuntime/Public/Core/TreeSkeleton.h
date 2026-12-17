@@ -1,0 +1,79 @@
+#pragma once
+
+#include "Core/TreeMathTypes.h"
+#include <cstdint>
+#include <vector>
+
+namespace PFT
+{
+	/** Optional environment obstacle query (cliffs, buildings, terrain) for asymmetric avoidance growth */
+	class ITreeObstacleQuery
+	{
+	public:
+		virtual ~ITreeObstacleQuery() = default;
+		/**
+		 * Returns true if Pos is near/inside an obstacle within QueryRadiusCm.
+		 * OutPushDir is a unit repulsion vector pointing away from the obstacle;
+		 * OutStrength is in [0..1].
+		 */
+		virtual bool QueryObstacleRepulsion(
+			const Vec3& Pos,
+			float QueryRadiusCm,
+			Vec3& OutPushDir,
+			float& OutStrength) const = 0;
+	};
+
+	struct FTreeNode
+	{
+		int32_t Id = -1;
+		int32_t ParentId = -1;
+		std::vector<int32_t> Children;
+
+		Vec3 Position{0.0f, 0.0f, 0.0f};
+		Vec3 Direction{0.0f, 0.0f, 1.0f};
+
+		float RadiusCm = 1.0f;
+		float LengthFromRootCm = 0.0f;
+		float BranchArcLenCm = 0.0f;
+		float BranchNormalizedT = 0.0f;
+
+		int32_t BranchLevel = 0; // 0 = Trunk, 1 = Primary, 2 = Secondary, 3 = Terminal Twig
+		int32_t BranchId = 0;
+
+		float LightExposure = 1.0f; // [0..1] 0=deep interior shadow, 1=outer sunlit canopy
+		float WindPhase01 = 0.0f;
+
+		bool bIsTerminalTip = false;
+		bool bPrunedForLOD1 = false;
+	};
+
+	struct FTreeBranchChain
+	{
+		int32_t BranchId = 0;
+		int32_t BranchLevel = 0;
+		int32_t ParentNodeId = -1;
+		int32_t ParentBranchId = -1;
+		std::vector<int32_t> NodeIds;
+
+		float TotalLengthCm = 0.0f;
+		float MaxRadiusCm = 1.0f;
+		float WindPhase01 = 0.0f;
+		float AvgLightExposure = 1.0f;
+		bool bPrunedForLOD1 = false;
+	};
+
+	struct FTreeSkeleton
+	{
+		uint64_t Seed = 0;
+		std::vector<FTreeNode> Nodes;
+		std::vector<FTreeBranchChain> Chains;
+
+		Box3 Bounds;
+		Vec3 CanopyCenter{0.0f, 0.0f, 500.0f};
+		float CanopyRadiusCm = 300.0f;
+		float PipeConservationMaxRelativeError = 0.0f;
+
+		int32_t GetNodeCount() const { return static_cast<int32_t>(Nodes.size()); }
+		int32_t GetChainCount() const { return static_cast<int32_t>(Chains.size()); }
+	};
+} // namespace PFT
