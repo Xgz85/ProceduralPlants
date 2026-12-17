@@ -645,7 +645,8 @@ namespace PFT
 				{
 					continue;
 				}
-				const bool bEligible = (Node.BranchLevel >= MinLvl) || Node.bIsTerminalTip;
+				const bool bEligible = ((Node.BranchLevel >= MinLvl) && (Node.BranchLevel >= 2 || Node.BranchNormalizedT > 0.45f))
+					|| Node.bIsTerminalTip;
 				if (!bEligible)
 				{
 					continue;
@@ -718,16 +719,20 @@ namespace PFT
 					LeafFwd = (LeafFwd + Vec3(0.0f, 0.0f, 0.22f)).Normalized();
 					Vec3 LeafUp = (Vec3(0.0f, 0.0f, 1.0f) + (AttachPos - Skeleton.CanopyCenter).Normalized() * 0.35f).Normalized();
 
-					const float SizeJitter = Random.NextRange(0.80f, 1.24f) * LeafAreaScaleMultiplier;
+					const float SizeJitter = Random.NextRange(0.82f, 1.32f) * LeafAreaScaleMultiplier;
 					const float LeafLen = Params.Foliage.LeafLengthCm * SizeJitter;
 					const float LeafWid = Params.Foliage.LeafWidthCm * SizeJitter;
 					const float LeafPhase = Random.NextFloat();
 					// Deterministic per-leaf abscission/color-shift order biased slightly by node hash so clusters shift organically
 					const float PhenologyHash = Saturate(Lerp(Node.WindPhase01, Random.NextFloat(), 0.55f));
+					// Fan compound leaf-sprigs naturally outward around shoot internodes for lush volumetric crown clusters
+					const float ClusterSpreadCm = Random.NextRange(0.25f, 0.95f) * LeafLen * (Node.bIsTerminalTip ? 1.15f : 0.75f);
+					const Vec3 LeafOrigin = AttachPos + RadialVec * (Node.RadiusCm * 0.75f + ClusterSpreadCm)
+						+ Vec3(0.0f, 0.0f, Random.NextRange(-0.20f, 0.35f) * LeafLen);
 
 					TotalLeafArea += AppendLeafBlade(
 						FoliageSec,
-						AttachPos + RadialVec * (Node.RadiusCm * 0.75f),
+						LeafOrigin,
 						LeafFwd,
 						LeafUp,
 						LeafLen,
@@ -995,18 +1000,18 @@ namespace PFT
 			FTreeMeshSection& CardSec = Mesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::TwigCard));
 			Rng Random(Seed ^ 0x55AA123499887766ULL);
 			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
-			const float BaseCardSize = std::max(45.0f, Params.Foliage.LeafLengthCm * 5.2f * Clamp(Params.Foliage.FoliageDensity, 0.5f, 1.5f));
+			const float BaseCardSize = std::max(110.0f, Params.Foliage.LeafLengthCm * 4.8f * Clamp(Params.Foliage.FoliageDensity, 0.6f, 1.6f));
 			float TotalCardArea = 0.0f;
 
 			for (const FTreeBranchChain& Chain : Skeleton.Chains)
 			{
-				// Place crossed twig cluster cards at outer Level 2 branch centroids & terminal Level 1 tips
+				// Place crossed twig cluster cards along Level 2 & outer Level 1 limbs to match LOD0 canopy volume
 				if (Chain.NodeIds.size() < 2)
 				{
 					continue;
 				}
-				const bool bPlaceCard = (Chain.BranchLevel == 2 && !Chain.bPrunedForLOD1)
-					|| (Chain.BranchLevel == 1 && Chain.AvgLightExposure > 0.35f);
+				const bool bPlaceCard = (Chain.BranchLevel >= 2 && !Chain.bPrunedForLOD1)
+					|| (Chain.BranchLevel == 1 && Chain.AvgLightExposure > 0.25f);
 				if (!bPlaceCard)
 				{
 					continue;

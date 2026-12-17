@@ -212,11 +212,22 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		LeafMIC->SetParentEditorOnly(FoliageMaster);
 		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
 			FLinearColor(Params.Foliage.SummerLeafColor.X, Params.Foliage.SummerLeafColor.Y, Params.Foliage.SummerLeafColor.Z, 1.0f));
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 0.0f);
 		ApplySpeciesPhenologyParamsToMIC(LeafMIC, Params);
 		LeafMIC->PostEditChange();
 		SavePackageToDisk(LeafMIC);
 		MatSet.FoliageMaterial = LeafMIC;
-		MatSet.TwigCardMaterial = LeafMIC;
+	}
+
+	if (UMaterialInstanceConstant* TwigMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_TwigCard"), *BaseAssetName)))
+	{
+		TwigMIC->SetParentEditorOnly(FoliageMaster);
+		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 1.0f);
+		TwigMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("AlphaCardTexture")), Result.TwigCardBaseColorTex);
+		ApplySpeciesPhenologyParamsToMIC(TwigMIC, Params);
+		TwigMIC->PostEditChange();
+		SavePackageToDisk(TwigMIC);
+		MatSet.TwigCardMaterial = TwigMIC;
 	}
 
 	if (BlossomMaster)

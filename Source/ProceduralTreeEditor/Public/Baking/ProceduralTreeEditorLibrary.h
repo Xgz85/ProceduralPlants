@@ -1,0 +1,80 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "Data/TreeSpeciesDataAsset.h"
+#include "ProceduralTreeEditorLibrary.generated.h"
+
+class AActor;
+class UStaticMesh;
+class UTexture2D;
+class UTreeVariantPoolAsset;
+
+/**
+ * Blueprint & Unreal Python callable Editor automation library for ProceduralFoliageTree.
+ * Enables automated asset initialization, StaticMesh/VariantPool baking, 20k-tree benchmarking,
+ * shader compilation sync, and UE 5.9 Editor viewport/window screenshot capture.
+ */
+UCLASS()
+class PROCEDURALTREEEDITOR_API UProceduralTreeEditorLibrary : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool InitializeCoreTreeAssets(const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
+
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static UStaticMesh* BakeSingleSpeciesTree(
+		UTreeSpeciesDataAsset* SpeciesAsset,
+		int32 Seed = 4201,
+		const FString& OutputPackageFolder = TEXT("/Game/ProceduralTrees/Baked"),
+		const FString& BaseAssetName = TEXT("Tree_Baked"));
+
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static UTreeVariantPoolAsset* BakeSpeciesVariantPool(
+		UTreeSpeciesDataAsset* SpeciesAsset,
+		int32 VariantCount = 4,
+		int32 BaseSeed = 1001,
+		const FString& OutputPackageFolder = TEXT("/Game/ProceduralTrees/Baked"),
+		const FString& PoolAssetName = TEXT("Pool_Baked"));
+
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation", meta = (WorldContext = "WorldContextObject"))
+	static AActor* SpawnBenchmarkForest(
+		UObject* WorldContextObject,
+		int32 TargetTreeCount = 20000,
+		float AreaSizeMeters = 1600.0f,
+		float MaxElevationMeters = 450.0f,
+		bool bUseNanitePipeline = false);
+
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation", meta = (WorldContext = "WorldContextObject"))
+	static FString GeneratePerformanceAuditReport(UObject* WorldContextObject);
+
+	/** Block until all pending UE 5.9 material shaders finish compiling */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static void WaitForAllShaderCompilation();
+
+	/** Move the active Level Editor perspective viewport camera cleanly */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool SetEditorViewportCamera(FVector Location, FRotator Rotation, float FOVDeg = 60.0f);
+
+	/** Toggle Game View (hides editor sun/fog icons for clean viewport renders) */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool SetViewportGameView(bool bEnableGameView);
+
+	/** Execute an Editor viewport console command (e.g. 'stat unit', 'stat rhi', 'stat shadowrendering') */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool ExecViewportCommand(const FString& Command);
+
+	/** Capture active Level Editor viewport pixels directly to a PNG file (with optional HUD/stat UI) */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool CaptureActiveViewportToPng(const FString& OutputPngPath);
+
+	/** Capture the entire top-level UE 5.9 Editor Slate window (Viewport + Outliner + Details) to PNG */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool CaptureEditorWindowToPng(const FString& OutputPngPath);
+
+	/** Export any baked Texture2D asset (e.g. Octahedral Impostor atlas) straight to a PNG for inspection */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool ExportTexture2DToPng(UTexture2D* Texture, const FString& OutputPngPath);
+};

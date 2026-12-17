@@ -8,6 +8,10 @@
 #include "Data/TreeVariantPoolAsset.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionVertexColor.h"
+#include "ProceduralMeshComponent.h"
 #include "ProceduralTreeEditorModule.h"
 #include "ProceduralTreeRuntimeModule.h"
 #include "Runtime/ProceduralTreeBudgetSubsystem.h"
@@ -43,6 +47,91 @@ namespace
 			OutNormal = -OutNormal;
 		}
 		return Z;
+	}
+
+	/** Build a matching procedural mountain-valley terrain mesh so all 20,000 trees sit firmly grounded */
+	void BuildBenchmarkTerrainMesh(
+		AActor* OwnerActor,
+		USceneComponent* ParentComp,
+		float AreaHalfCm,
+		float MaxElevCm)
+	{
+		UProceduralMeshComponent* TerrainMesh = NewObject<UProceduralMeshComponent>(OwnerActor, TEXT("BenchmarkTerrainMesh"));
+		TerrainMesh->SetMobility(EComponentMobility::Static);
+		TerrainMesh->SetupAttachment(ParentComp);
+		TerrainMesh->RegisterComponent();
+
+		constexpr int32 GridN = 96;
+		const int32 VertsPerRow = GridN + 1;
+		TArray<FVector> Verts;
+		TArray<FVector> Normals;
+		TArray<FVector2D> UVs;
+		TArray<FLinearColor> Colors;
+		TArray<int32> Tris;
+		Verts.Reserve(VertsPerRow * VertsPerRow);
+		Normals.Reserve(VertsPerRow * VertsPerRow);
+		UVs.Reserve(VertsPerRow * VertsPerRow);
+		Colors.Reserve(VertsPerRow * VertsPerRow);
+		Tris.Reserve(GridN * GridN * 6);
+
+		const float SpanCm = AreaHalfCm * 2.15f;
+		const float HalfSpan = SpanCm * 0.5f;
+
+		for (int32 iy = 0; iy <= GridN; ++iy)
+		{
+			const float V = static_cast<float>(iy) / static_cast<float>(GridN);
+			const float Y = -HalfSpan + V * SpanCm;
+			for (int32 ix = 0; ix <= GridN; ++ix)
+			{
+				const float U = static_cast<float>(ix) / static_cast<float>(GridN);
+				const float X = -HalfSpan + U * SpanCm;
+				PFT::Vec3 N;
+				const float Z = SampleBenchmarkTerrainZCm(X, Y, AreaHalfCm, MaxElevCm, N);
+				Verts.Add(FVector(X, Y, Z - 20.0f));
+				Normals.Add(PFT::ToFVector(N));
+				UVs.Add(FVector2D(U * 32.0f, V * 32.0f));
+
+				// Ecological altitude coloring: lush valley meadow -> warm autumn slope -> alpine snowline ridge
+				const float H01 = PFT::Saturate(Z / FMath::Max(1.0f, MaxElevCm));
+				const FLinearColor ValleyCol(0.09f, 0.16f, 0.05f, 1.0f);
+				const FLinearColor MidCol(0.18f, 0.14f, 0.07f, 1.0f);
+				const FLinearColor SnowCol(0.76f, 0.81f, 0.87f, 1.0f);
+				FLinearColor Col = FMath::Lerp(ValleyCol, MidCol, PFT::SmoothStep(0.15f, 0.58f, H01));
+				Col = FMath::Lerp(Col, SnowCol, PFT::SmoothStep(0.62f, 0.90f, H01));
+				Colors.Add(Col);
+			}
+		}
+
+		for (int32 iy = 0; iy < GridN; ++iy)
+		{
+			for (int32 ix = 0; ix < GridN; ++ix)
+			{
+				const int32 I00 = iy * VertsPerRow + ix;
+				const int32 I10 = I00 + 1;
+				const int32 I01 = I00 + VertsPerRow;
+				const int32 I11 = I01 + 1;
+				Tris.Add(I00); Tris.Add(I01); Tris.Add(I10);
+				Tris.Add(I10); Tris.Add(I01); Tris.Add(I11);
+			}
+		}
+
+		TArray<FProcMeshTangent> EmptyTangents;
+		TerrainMesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, Colors, EmptyTangents, false, false);
+
+		// Lightweight transient vertex-color matte terrain material
+		UMaterial* TerrainMat = NewObject<UMaterial>(GetTransientPackage(), NAME_None, RF_Transient);
+		TerrainMat->BlendMode = BLEND_Opaque;
+		TerrainMat->SetShadingModel(MSM_DefaultLit);
+		UMaterialExpressionVertexColor* VC = NewObject<UMaterialExpressionVertexColor>(TerrainMat);
+		UMaterialExpressionConstant* Rough = NewObject<UMaterialExpressionConstant>(TerrainMat);
+		Rough->R = 0.92f;
+		TerrainMat->GetExpressionCollection().AddExpression(VC);
+		TerrainMat->GetExpressionCollection().AddExpression(Rough);
+		TerrainMat->GetEditorOnlyData()->BaseColor.Connect(0, VC);
+		TerrainMat->GetEditorOnlyData()->Roughness.Connect(0, Rough);
+		TerrainMat->PreEditChange(nullptr);
+		TerrainMat->PostEditChange();
+		TerrainMesh->SetMaterial(0, TerrainMat);
 	}
 } // namespace
 
@@ -117,6 +206,11 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	ForestActor->SetRootComponent(RootComp);
 	RootComp->RegisterComponent();
 
+	// 5. Build matching procedural mountain-valley terrain mesh & dense candidate cloud
+	const float AreaHalfCm = AreaSizeMeters * 50.0f;
+	const float MaxElevCm = MaxElevationMeters * 100.0f;
+	BuildBenchmarkTerrainMesh(ForestActor, RootComp, AreaHalfCm, MaxElevCm);
+
 	UProceduralTreeForestComponent* OakForest = NewObject<UProceduralTreeForestComponent>(ForestActor, TEXT("OakForestPool"));
 	OakForest->VariantPool = OakPool;
 	OakForest->bUseISMForNaniteVariants = true;
@@ -129,10 +223,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	PineForest->SetupAttachment(RootComp);
 	PineForest->RegisterComponent();
 
-	// 5. Generate dense candidate cloud across rolling mountain-valley and scatter via spatial-hash solver
-	const float AreaHalfCm = AreaSizeMeters * 50.0f;
-	const float MaxElevCm = MaxElevationMeters * 100.0f;
-	const int32 CandidateCount = static_cast<int32>(ClampedTrees * 1.85f);
+	const int32 CandidateCount = static_cast<int32>(ClampedTrees * 3.0f);
 
 	PFT::Rng Random(20261216ULL);
 	std::vector<PFT::FForestCandidatePoint> Candidates;
@@ -149,7 +240,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 
 	// Compute spacing dynamically so we hit TargetTreeCount cleanly across AreaSizeMeters
 	const float AreaCm2 = (AreaHalfCm * 2.0f) * (AreaHalfCm * 2.0f);
-	const float TargetSpacingCm = FMath::Clamp(FMath::Sqrt(AreaCm2 / static_cast<float>(ClampedTrees)) * 0.72f, 260.0f, 1600.0f);
+	const float TargetSpacingCm = FMath::Clamp(FMath::Sqrt(AreaCm2 / static_cast<float>(ClampedTrees)) * 0.56f, 240.0f, 1600.0f);
 
 	PFT::FForestScatterConfig ScatterCfg;
 	ScatterCfg.MaxSlopeDegrees = 42.0f;

@@ -16,6 +16,7 @@
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/PackageName.h"
@@ -75,6 +76,32 @@ namespace
 		return Expr;
 	}
 
+	int32 FindMPCScalarIndex(const UMaterialParameterCollection* MPC, FName Name)
+	{
+		if (!MPC) return INDEX_NONE;
+		for (int32 i = 0; i < MPC->ScalarParameters.Num(); ++i)
+		{
+			if (MPC->ScalarParameters[i].ParameterName == Name)
+			{
+				return i;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	int32 FindMPCVectorIndex(const UMaterialParameterCollection* MPC, FName Name)
+	{
+		if (!MPC) return INDEX_NONE;
+		for (int32 i = 0; i < MPC->VectorParameters.Num(); ++i)
+		{
+			if (MPC->VectorParameters[i].ParameterName == Name)
+			{
+				return i;
+			}
+		}
+		return INDEX_NONE;
+	}
+
 	UMaterialExpressionCollectionParameter* AddMPCParam(UMaterial* Mat, UMaterialParameterCollection* MPC, FName Name, int32 X, int32 Y)
 	{
 		UMaterialExpressionCollectionParameter* Node = AddExpr<UMaterialExpressionCollectionParameter>(Mat, X, Y);
@@ -82,14 +109,14 @@ namespace
 		Node->ParameterName = Name;
 		if (MPC)
 		{
-			const int32 ScalarIdx = MPC->GetScalarParameterIndexByName(Name);
+			const int32 ScalarIdx = FindMPCScalarIndex(MPC, Name);
 			if (ScalarIdx != INDEX_NONE)
 			{
 				Node->ParameterId = MPC->ScalarParameters[ScalarIdx].Id;
 			}
 			else
 			{
-				const int32 VecIdx = MPC->GetVectorParameterIndexByName(Name);
+				const int32 VecIdx = FindMPCVectorIndex(MPC, Name);
 				if (VecIdx != INDEX_NONE)
 				{
 					Node->ParameterId = MPC->VectorParameters[VecIdx].Id;
@@ -137,7 +164,7 @@ namespace
 		float bIsFoliageFlag,
 		UMaterialExpressionWorldPosition* WorldPosNode,
 		UMaterialExpressionCameraPositionWS* CamPosNode,
-		UMaterialExpressionPixelNormalWS* NormalNode,
+		UMaterialExpressionVertexNormalWS* VertexNormalNode,
 		UMaterialExpressionVertexColor* VertColNode,
 		UMaterialExpressionPerInstanceCustomData* PID1_WindPhase,
 		UMaterialExpressionPerInstanceCustomData* PID6_Age)
@@ -161,7 +188,7 @@ namespace
 
 		AddCustomInput(WindCustom, TEXT("WorldPos"), WorldPosNode);
 		AddCustomInput(WindCustom, TEXT("CameraPos"), CamPosNode);
-		AddCustomInput(WindCustom, TEXT("VertNormal"), NormalNode);
+		AddCustomInput(WindCustom, TEXT("VertNormal"), VertexNormalNode);
 		AddCustomInput(WindCustom, TEXT("VertColor"), VertColNode);
 		AddCustomInput(WindCustom, TEXT("UV2"), UV2);
 		AddCustomInput(WindCustom, TEXT("WindTime"), MPC_WindTime);
@@ -194,10 +221,15 @@ namespace
 		const FLinearColor& DefaultBaseAlbedo,
 		bool bMaskedTwoSidedFoliage)
 	{
+		UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
+		Ed->BaseColor.Expression = nullptr;
+		Ed->Roughness.Expression = nullptr;
+		Ed->OpacityMask.Expression = nullptr;
+		Ed->SubsurfaceColor.Expression = nullptr;
+		Ed->Normal.Expression = nullptr;
+		Ed->WorldPositionOffset.Expression = nullptr;
 		Mat->GetExpressionCollection().Empty();
 		Mat->DitheredLODTransition = true;
-		Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
-		Mat->SetMaterialUsage(MATUSAGE_Nanite);
 
 		if (bMaskedTwoSidedFoliage)
 		{
@@ -213,11 +245,13 @@ namespace
 			Mat->TwoSided = false;
 		}
 
-		// Core geometric & instance inputs
+		// Core geometric & instance inputs (VertexNormalWS is valid in both VS & PS!)
 		UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1200, -400);
 		UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1200, -300);
-		UMaterialExpressionPixelNormalWS* WorldNorm = AddExpr<UMaterialExpressionPixelNormalWS>(Mat, -1200, -200);
+		UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1200, -140);
 		UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1200, -80);
+		UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1200, -20);
+		UV0->CoordinateIndex = 0;
 
 		// Unpack PID[0..7] with sensible defaults for preview meshes
 		UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1200, 60);
@@ -250,6 +284,9 @@ namespace
 		UMaterialExpressionScalarParameter* P_AutumnTemp = AddScalarParam(Mat, TEXT("AutumnStartTempC"), 14.5f, -720, -280);
 		UMaterialExpressionScalarParameter* P_DropTemp = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -720, -210);
 		UMaterialExpressionScalarParameter* P_SnowRet = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.9f, -720, -140);
+		UMaterialExpressionScalarParameter* P_UseAlphaTex = AddScalarParam(Mat, TEXT("UseAlphaTexture"), 0.0f, -720, -70);
+		UMaterialExpressionTextureObjectParameter* P_AlphaCardTex = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -720, 0);
+		P_AlphaCardTex->ParameterName = TEXT("AlphaCardTexture");
 
 		// Phenology Custom HLSL node with multiple outputs
 		UMaterialExpressionCustom* PhenoCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -100);
@@ -274,9 +311,12 @@ namespace
 		AddCustomInput(PhenoCustom, TEXT("BaseAlbedo"), P_BaseColor);
 		AddCustomInput(PhenoCustom, TEXT("WorldPos"), WorldPos);
 		AddCustomInput(PhenoCustom, TEXT("CamPos"), CamPos);
-		AddCustomInput(PhenoCustom, TEXT("WorldNorm"), WorldNorm);
+		AddCustomInput(PhenoCustom, TEXT("WorldNorm"), VertNorm);
 		AddCustomInput(PhenoCustom, TEXT("VertColRGB"), VertCol, 0);
 		AddCustomInput(PhenoCustom, TEXT("VertColA"), VertCol, 4);
+		AddCustomInput(PhenoCustom, TEXT("UV0"), UV0);
+		AddCustomInput(PhenoCustom, TEXT("UseAlphaTex"), P_UseAlphaTex);
+		AddCustomInput(PhenoCustom, TEXT("AlphaCardTex"), P_AlphaCardTex);
 		AddCustomInput(PhenoCustom, TEXT("PID0"), PID0);
 		AddCustomInput(PhenoCustom, TEXT("PID1"), PID1);
 		AddCustomInput(PhenoCustom, TEXT("PID2"), PID2);
@@ -303,9 +343,25 @@ namespace
 		AddCustomInput(PhenoCustom, TEXT("MossCol"), P_MossCol);
 
 		PhenoCustom->Code = FString::Printf(TEXT(
+			"float3 AlbedoIn = BaseAlbedo.rgb;\n"
+			"float  OpacityIn = 1.0f;\n"
+			"if (UseAlphaTex > 0.5f)\n"
+			"{\n"
+			"    float4 CardSample = AlphaCardTex.Sample(AlphaCardTexSampler, UV0);\n"
+			"    AlbedoIn = CardSample.rgb;\n"
+			"    OpacityIn = CardSample.a;\n"
+			"}\n"
+			"else\n"
+			"{\n"
+			"    float Furrow1 = sin(UV0.x * 62.8318f + sin(UV0.y * 4.5f) * 1.4f);\n"
+			"    float Furrow2 = sin(UV0.x * 138.23f - UV0.y * 11.0f);\n"
+			"    float BarkRidge = 0.65f + 0.35f * saturate(0.55f + 0.30f * Furrow1 + 0.18f * Furrow2);\n"
+			"    float LeafVar = lerp(0.76f, 1.24f, VertColA) * (0.88f + 0.18f * sin(UV0.y * 3.14159f));\n"
+			"    AlbedoIn *= lerp(BarkRidge, LeafVar, step(0.25f, %.2ff));\n"
+			"}\n"
 			"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
 			"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-			"    BaseAlbedo.rgb, 1.0f, WorldPos, CamPos, WorldNorm,\n"
+			"    AlbedoIn, OpacityIn, WorldPos, CamPos, WorldNorm,\n"
 			"    VertColA, VertColRGB.b, %.2ff, Inst,\n"
 			"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
 			"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
@@ -314,10 +370,9 @@ namespace
 			"OutOpacityMask = R.OpacityMask;\n"
 			"OutSSS = R.SubsurfaceColor;\n"
 			"return R.Albedo;\n"),
-			MaterialMaskType);
+			MaterialMaskType, MaterialMaskType);
 		PhenoCustom->RebuildOutputs();
 
-		UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
 		Ed->BaseColor.Connect(0, PhenoCustom);
 		Ed->Roughness.Connect(1, PhenoCustom);
 		if (bMaskedTwoSidedFoliage)
@@ -326,9 +381,11 @@ namespace
 			Ed->SubsurfaceColor.Connect(3, PhenoCustom);
 		}
 
-		// Wire hierarchical wind WPO with VSM cutoff
-		WireWindWPOGraph(Mat, MPC, bMaskedTwoSidedFoliage ? 1.0f : 0.0f, WorldPos, CamPos, WorldNorm, VertCol, PID1, PID6);
+		// Wire hierarchical wind WPO with VSM cutoff (uses VertexNormalWS for vertex shader!)
+		WireWindWPOGraph(Mat, MPC, bMaskedTwoSidedFoliage ? 1.0f : 0.0f, WorldPos, CamPos, VertNorm, VertCol, PID1, PID6);
 
+		Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
+		Mat->SetMaterialUsage(MATUSAGE_Nanite);
 		Mat->PreEditChange(nullptr);
 		Mat->PostEditChange();
 	}
@@ -344,7 +401,7 @@ UMaterialParameterCollection* FTreeAssetFactory::CreateOrUpdateClimateMPC(const 
 
 	auto UpsertScalar = [MPC](FName Name, float DefaultValue)
 	{
-		const int32 Idx = MPC->GetScalarParameterIndexByName(Name);
+		const int32 Idx = FindMPCScalarIndex(MPC, Name);
 		if (Idx != INDEX_NONE)
 		{
 			MPC->ScalarParameters[Idx].DefaultValue = DefaultValue;
@@ -361,7 +418,7 @@ UMaterialParameterCollection* FTreeAssetFactory::CreateOrUpdateClimateMPC(const 
 
 	auto UpsertVector = [MPC](FName Name, const FLinearColor& DefaultValue)
 	{
-		const int32 Idx = MPC->GetVectorParameterIndexByName(Name);
+		const int32 Idx = FindMPCVectorIndex(MPC, Name);
 		if (Idx != INDEX_NONE)
 		{
 			MPC->VectorParameters[Idx].DefaultValue = DefaultValue;
@@ -544,18 +601,21 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	AddCustomInput(ImpCustom, TEXT("MossCol"), P_MossCol);
 
 	ImpCustom->Code = TEXT(
+		"float3x3 L2W = GetLocalToWorld3x3(Parameters);\n"
 		"float3 CamDirWS = normalize(CamPos - ObjPos);\n"
+		"float3 CamDirOS = normalize(float3(dot(CamDirWS, L2W[0]), dot(CamDirWS, L2W[1]), dot(CamDirWS, L2W[2])));\n"
 		"FPFTOctahedralSample S = PFT_SampleOctahedralImpostor(\n"
 		"    BaseTex, BaseTexSampler, NormTex, NormTexSampler, MaskTex, MaskTexSampler,\n"
-		"    CamDirWS, CardUV, GridSize, IsHemi);\n"
+		"    CamDirOS, CardUV, GridSize, IsHemi);\n"
+		"float3 WorldN = normalize(mul(S.ObjectNormal, L2W));\n"
 		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
 		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-		"    S.BaseColor, S.Opacity, WorldPos, CamPos, S.ObjectNormal,\n"
+		"    S.BaseColor, S.Opacity, WorldPos, CamPos, WorldN,\n"
 		"    S.PhenologyOrder, 0.0f, S.MaterialMask, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, 1000.0f,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
 		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
-		"OutNormalWS = S.ObjectNormal;\n"
+		"OutNormalWS = WorldN;\n"
 		"OutRoughness = R.Roughness;\n"
 		"OutOpacityMask = R.OpacityMask;\n"
 		"OutSSS = R.SubsurfaceColor;\n"
@@ -568,6 +628,37 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	Ed->Roughness.Connect(2, ImpCustom);
 	Ed->OpacityMask.Connect(3, ImpCustom);
 	Ed->SubsurfaceColor.Connect(4, ImpCustom);
+
+	// Camera-facing billboard WPO strictly aligned to LOD0 bounding sphere (UV1=R,CenterZ; UV2=CenterXY; UV3=CornerSign)
+	UMaterialExpressionTextureCoordinate* UV1 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 500);
+	UV1->CoordinateIndex = 1;
+	UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 580);
+	UV2->CoordinateIndex = 2;
+	UMaterialExpressionTextureCoordinate* UV3 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 660);
+	UV3->CoordinateIndex = 3;
+
+	UMaterialExpressionCustom* BillboardWPO = AddExpr<UMaterialExpressionCustom>(Mat, -320, 520);
+	BillboardWPO->Description = TEXT("PFT_OctahedralBillboardWPO");
+	BillboardWPO->OutputType = CMOT_Float3;
+	BillboardWPO->Inputs.Empty();
+	AddCustomInput(BillboardWPO, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(BillboardWPO, TEXT("ObjPos"), ObjPos);
+	AddCustomInput(BillboardWPO, TEXT("CamPos"), CamPos);
+	AddCustomInput(BillboardWPO, TEXT("UV1"), UV1);
+	AddCustomInput(BillboardWPO, TEXT("UV2"), UV2);
+	AddCustomInput(BillboardWPO, TEXT("UV3"), UV3);
+	BillboardWPO->Code = TEXT(
+		"float3x3 L2W = GetLocalToWorld3x3(Parameters);\n"
+		"float InstScale = max(1e-4f, length(L2W[0]));\n"
+		"float3 CenterWS = ObjPos + mul(float3(UV2.x, UV2.y, UV1.y), L2W);\n"
+		"float3 ViewDirWS = normalize(CamPos - CenterWS);\n"
+		"float3 WorldUp = (abs(ViewDirWS.z) < 0.995f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);\n"
+		"float3 CamRight = normalize(cross(WorldUp, ViewDirWS));\n"
+		"float3 CamUp = normalize(cross(ViewDirWS, CamRight));\n"
+		"float3 TargetWS = CenterWS + (CamRight * UV3.x + CamUp * UV3.y) * (UV1.x * InstScale);\n"
+		"return TargetWS - WorldPos;\n");
+	BillboardWPO->RebuildOutputs();
+	Ed->WorldPositionOffset.Connect(0, BillboardWPO);
 
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
