@@ -8,14 +8,55 @@
 
 class UMaterialInterface;
 class UMaterialParameterCollection;
+class UTexture2D;
+
+UENUM(BlueprintType)
+enum class ETreeArchitectureModelBP : uint8
+{
+	DecurrentMultiCrown UMETA(DisplayName = "Decurrent Multi-Crown (Oak / Maple)"),
+	ExcurrentWhorlConifer UMETA(DisplayName = "Excurrent Whorl Conifer (Alpine Spruce / Fir)"),
+	TieredCloudPine UMETA(DisplayName = "Tiered Cloud Pine (Huangshan / Cliff Pine)"),
+	PendulousWeeping UMETA(DisplayName = "Pendulous Weeping (Weeping Willow)"),
+	AncientBanyanAerial UMETA(DisplayName = "Ancient Banyan (Surface + Aerial Prop Roots)"),
+	MultiStemSlender UMETA(DisplayName = "Multi-Stem Slender (Silver Birch)"),
+	ArchingOrnamental UMETA(DisplayName = "Arching Ornamental (Sakura Cherry)"),
+	WeatheredDeadwood UMETA(DisplayName = "Weathered Deadwood / Snag")
+};
+
+UENUM(BlueprintType)
+enum class EBarkTextureStyleBP : uint8
+{
+	FissuredBroadleaf UMETA(DisplayName = "Fissured Broadleaf (Oak / Maple)"),
+	PlatedConifer UMETA(DisplayName = "Plated Conifer (Pine / Spruce)"),
+	PeelingBirch UMETA(DisplayName = "Peeling Papery Birch (White + Lenticels)"),
+	FibrousAncient UMETA(DisplayName = "Fibrous Ancient (Banyan / Willow / Snag)")
+};
+
+UENUM(BlueprintType)
+enum class EFoliageSprigStyleBP : uint8
+{
+	OakLobedSprig UMETA(DisplayName = "Oak Lobed Leaf Sprig"),
+	MaplePalmateSprig UMETA(DisplayName = "Japanese Maple Palmate Sprig"),
+	PineNeedleFan UMETA(DisplayName = "Pine Needle Fascicle Fan"),
+	SpruceNeedleSpray UMETA(DisplayName = "Alpine Spruce Feathery Spray"),
+	WillowHangingFrond UMETA(DisplayName = "Weeping Willow Hanging Frond"),
+	BirchSerratedSprig UMETA(DisplayName = "Silver Birch Serrated Sprig"),
+	BanyanLaurelSprig UMETA(DisplayName = "Banyan Glossy Laurel Sprig"),
+	SakuraBlossomSprig UMETA(DisplayName = "Sakura Cherry Blossom Sprig")
+};
 
 UENUM(BlueprintType)
 enum class ETreeSpeciesPresetBP : uint8
 {
-	BroadleafOak UMETA(DisplayName = "Broadleaf Oak / Ginkgo"),
-	AncientPine UMETA(DisplayName = "Ancient Cliff Pine / Cedar"),
-	AncientBanyan UMETA(DisplayName = "Ancient Buttress Banyan / Cypress"),
-	DeadwoodSapling UMETA(DisplayName = "Deadwood / Understory Sapling")
+	BroadleafOak UMETA(DisplayName = "Broadleaf Oak (阔叶橡树)"),
+	AncientPine UMETA(DisplayName = "Ancient Cliff Pine (黄山古松)"),
+	AncientBanyan UMETA(DisplayName = "Ancient Buttress Banyan (千年板根古榕)"),
+	DeadwoodSapling UMETA(DisplayName = "Weathered Deadwood Snag (枯木/风化桩)"),
+	JapaneseMaple UMETA(DisplayName = "Japanese Maple (红叶鸡爪槭)"),
+	AlpineSpruce UMETA(DisplayName = "Alpine Spruce (高山云杉)"),
+	WeepingWillow UMETA(DisplayName = "Weeping Willow (垂柳)"),
+	SilverBirch UMETA(DisplayName = "Silver Birch (多干白桦)"),
+	SakuraCherry UMETA(DisplayName = "Sakura Cherry (染井吉野樱)")
 };
 
 UENUM(BlueprintType)
@@ -41,6 +82,7 @@ enum class ETreePhyllotaxisBP : uint8
 UENUM(BlueprintType)
 enum class ETreeLeafGeometryModeBP : uint8
 {
+	BotanicalSprigCluster UMETA(DisplayName = "Botanical 3D Sprig Cluster (Photorealistic Default)"),
 	OpaqueSolidLeaf UMETA(DisplayName = "Opaque Solid Leaf (Zero Overdraw / Nanite)"),
 	TightCutoutCard UMETA(DisplayName = "Tight Contour Cutout Card (Classic LOD)")
 };
@@ -81,7 +123,15 @@ struct PROCEDURALTREERUNTIME_API FTreeRootFlareSettings
 	float ButtressRidgeSharpness = 0.65f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0.0", ClampMax = "0.5"))
-	float RootNoiseAmplitude = 0.14f;
+	float RootNoiseAmplitude = 0.16f;
+
+	/** Number of 3D sprawling surface root limbs snaking radially along and into the ground */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0", ClampMax = "14"))
+	int32 SurfaceRootCount = 5;
+
+	/** Radial reach of sprawling 3D surface roots as a multiple of BaseRadiusCm */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "1.0", ClampMax = "8.0"))
+	float SurfaceRootReachMultiplier = 3.6f;
 
 	/** Downward root extension below Z=0 so trees planted on steep terrain never float */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0.0", ClampMax = "300.0"))
@@ -106,7 +156,11 @@ struct PROCEDURALTREERUNTIME_API FTreeTrunkSettings
 	float BaseRadiusCm = 48.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "0.10", ClampMax = "0.75"))
-	float CrownBaseRatio = 0.30f;
+	float CrownBaseRatio = 0.28f;
+
+	/** Number of fused/diverging main stems (1 for most trees, 2-3 for Silver Birch / multi-stem clusters) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "1", ClampMax = "4"))
+	int32 MainStemCount = 1;
 
 	/** Da Vinci Pipe Model cross-sectional area conservation exponent (2.0..2.5) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "1.8", ClampMax = "2.6"))
@@ -128,16 +182,19 @@ struct PROCEDURALTREERUNTIME_API FTreeTrunkSettings
 	int32 LOD0RadialSegments = 16;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "0.1", ClampMax = "4.0"))
-	float BarkUVTilingPerMeter = 0.55f;
+	float BarkUVTilingPerMeter = 0.45f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
-	FLinearColor BarkBaseColor = FLinearColor(0.20f, 0.15f, 0.11f, 1.0f);
+	EBarkTextureStyleBP BarkStyle = EBarkTextureStyleBP::FissuredBroadleaf;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
-	FLinearColor MossColor = FLinearColor(0.11f, 0.22f, 0.08f, 1.0f);
+	FLinearColor BarkBaseColor = FLinearColor(0.16f, 0.12f, 0.09f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
+	FLinearColor MossColor = FLinearColor(0.045f, 0.085f, 0.025f, 1.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float BarkMossHeightRatio = 0.26f;
+	float BarkMossHeightRatio = 0.22f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
 	FRuntimeFloatCurve TrunkTaperCurve;
@@ -155,7 +212,15 @@ struct PROCEDURALTREERUNTIME_API FTreeCrownEnvelopeSettings
 	float CrownRadiusCm = 540.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "80.0", ClampMax = "3000.0"))
-	float CrownHeightCm = 860.0f;
+	float CrownHeightCm = 920.0f;
+
+	/** Distinct sub-crown foliage lobes creating organic negative-space sky gaps */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "1", ClampMax = "16"))
+	int32 SubCrownLobeCount = 7;
+
+	/** Vertical branch whorl tiers (conifers) or cloud-pad tiers (pines) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "3", ClampMax = "28"))
+	int32 WhorlTierCount = 12;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope")
 	FVector2D CrownAsymmetryOffsetCm = FVector2D::ZeroVector;
@@ -221,50 +286,61 @@ struct PROCEDURALTREERUNTIME_API FTreeFoliageSettings
 	ETreePhyllotaxisBP Phyllotaxis = ETreePhyllotaxisBP::SpiralGoldenAngle;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage")
-	ETreeLeafGeometryModeBP GeometryMode = ETreeLeafGeometryModeBP::OpaqueSolidLeaf;
+	ETreeLeafGeometryModeBP GeometryMode = ETreeLeafGeometryModeBP::BotanicalSprigCluster;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage")
+	EFoliageSprigStyleBP SprigStyle = EFoliageSprigStyleBP::OakLobedSprig;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "16"))
-	int32 LeavesPerNode = 6;
+	int32 LeavesPerNode = 5;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "3"))
 	int32 MinFoliageBranchLevel = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "2.0", ClampMax = "60.0"))
-	float LeafLengthCm = 16.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "2.0", ClampMax = "200.0"))
+	float LeafLengthCm = 62.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1.0", ClampMax = "45.0"))
-	float LeafWidthCm = 10.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1.0", ClampMax = "200.0"))
+	float LeafWidthCm = 52.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float LeafCurlAmount = 0.26f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float LeafMidribFold = 0.20f;
+	float LeafMidribFold = 0.18f;
 
 	/** Blends smooth radial canopy normal into leaf vertices for soft volumetric lighting */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float CanopyNormalTransferWeight = 0.80f;
+	float CanopyNormalTransferWeight = 0.76f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "2.0"))
-	float FoliageDensity = 1.05f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "2.5"))
+	float FoliageDensity = 1.0f;
+
+	/** Hanging foliage curtain length (cm) for PendulousWeeping architecture (Weeping Willow) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Special Botanical Features", meta = (ClampMin = "0.0", ClampMax = "900.0"))
+	float WeepingCurtainLengthCm = 340.0f;
+
+	/** Hanging aerial prop roots for AncientBanyanAerial architecture */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Special Botanical Features", meta = (ClampMin = "0", ClampMax = "64"))
+	int32 AerialRootCount = 18;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blossoms & Fruits", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float BlossomFruitRatio = 0.08f;
+	float BlossomFruitRatio = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blossoms & Fruits", meta = (ClampMin = "1.0", ClampMax = "25.0"))
-	float BlossomSizeCm = 5.5f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Colors")
-	FLinearColor SummerLeafColor = FLinearColor(0.10f, 0.26f, 0.06f, 1.0f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blossoms & Fruits", meta = (ClampMin = "1.0", ClampMax = "60.0"))
+	float BlossomSizeCm = 18.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Colors")
-	FLinearColor SpringLeafColor = FLinearColor(0.28f, 0.46f, 0.08f, 1.0f);
+	FLinearColor SummerLeafColor = FLinearColor(0.048f, 0.105f, 0.024f, 1.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Colors")
-	FLinearColor AutumnLeafColor = FLinearColor(0.64f, 0.24f, 0.03f, 1.0f);
+	FLinearColor SpringLeafColor = FLinearColor(0.105f, 0.195f, 0.032f, 1.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Colors")
-	FLinearColor BlossomFruitColor = FLinearColor(0.85f, 0.65f, 0.22f, 1.0f);
+	FLinearColor AutumnLeafColor = FLinearColor(0.340f, 0.095f, 0.012f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Colors")
+	FLinearColor BlossomFruitColor = FLinearColor(0.620f, 0.320f, 0.380f, 1.0f);
 };
 
 USTRUCT(BlueprintType)
@@ -365,6 +441,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
 	ETreeSpeciesPresetBP SpeciesPreset = ETreeSpeciesPresetBP::BroadleafOak;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
+	ETreeArchitectureModelBP Architecture = ETreeArchitectureModelBP::DecurrentMultiCrown;
+
 	/** Normalized tree age: 0.0 = sapling, 0.7 = mature, 1.0 = ancient */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float DefaultAgeNormalized = 0.75f;
@@ -419,7 +498,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Materials")
 	TSoftObjectPtr<UMaterialParameterCollection> ClimateMPC;
 
-	/** Populate all parameters from one of the 4 built-in botanical presets */
+	/** Optional PBR texture overrides (leave null to auto-bind built-in synthesized 1024x1024 botanical PBR textures) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> BarkAlbedoTex;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> BarkNormalTex;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> BarkORMTex;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> FoliageBaseColorAlphaTex;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> FoliageNormalSSSTex;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
+	TSoftObjectPtr<UTexture2D> FoliageRoughAOTex;
+
+	/** Populate all parameters from one of the 9 built-in real-world botanical presets */
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Presets")
 	void ApplyPreset(ETreeSpeciesPresetBP InPreset);
 

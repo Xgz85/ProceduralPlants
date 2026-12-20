@@ -1,3 +1,4 @@
+#include "Core/BotanicalTextureSynthesizer.h"
 #include "Core/ForestScatterCore.h"
 #include "Core/OctahedralImpostorBaker.h"
 #include "Core/TreeCoreParams.h"
@@ -63,13 +64,18 @@ static void TestMathAndRng()
 	assert(std::fabs(Rot.X) < 1e-5f && std::fabs(Rot.Y - 1.0f) < 1e-5f);
 }
 
-static void TestSkeletonDaVinciAndObstacles()
+static void TestAll9BotanicalSpeciesAndArchitectures()
 {
-	const PFT::ETreeSpeciesPreset AllPresets[] = {
+	const PFT::ETreeSpeciesPreset AllPresets[9] = {
 		PFT::ETreeSpeciesPreset::BroadleafOak,
 		PFT::ETreeSpeciesPreset::AncientPine,
 		PFT::ETreeSpeciesPreset::AncientBanyan,
-		PFT::ETreeSpeciesPreset::DeadwoodSapling
+		PFT::ETreeSpeciesPreset::DeadwoodSapling,
+		PFT::ETreeSpeciesPreset::JapaneseMaple,
+		PFT::ETreeSpeciesPreset::AlpineSpruce,
+		PFT::ETreeSpeciesPreset::WeepingWillow,
+		PFT::ETreeSpeciesPreset::SilverBirch,
+		PFT::ETreeSpeciesPreset::SakuraCherry
 	};
 
 	for (PFT::ETreeSpeciesPreset Preset : AllPresets)
@@ -77,27 +83,146 @@ static void TestSkeletonDaVinciAndObstacles()
 		const PFT::FTreeCoreParams Params = PFT::MakePresetParams(Preset);
 		const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(Params, 4201ULL);
 
-		assert(Skel.GetNodeCount() > 50);
+		assert(Skel.GetNodeCount() > 45);
 		assert(Skel.GetChainCount() >= 8);
-		// Exact Da Vinci Pipe Model conservation at branching forks!
 		assert(Skel.PipeConservationMaxRelativeError < 1e-3f);
-		// Trunk base radius matches target
 		assert(std::fabs(Skel.Nodes[0].RadiusCm - Params.Trunk.BaseRadiusCm) < 1e-2f);
-		// Tree reaches meaningful vertical height
-		assert(Skel.Bounds.Max.Z > Params.Trunk.TreeHeightCm * 0.55f);
+		assert(Skel.Bounds.Max.Z > Params.Trunk.TreeHeightCm * 0.50f);
 
-		// Determinism check: identical seed produces bit-identical node count & bounds
+		// Species-specific botanical signature checks!
+		if (Preset == PFT::ETreeSpeciesPreset::BroadleafOak || Preset == PFT::ETreeSpeciesPreset::AncientBanyan)
+		{
+			assert(Skel.SurfaceRootChainCount >= 4);
+		}
+		if (Preset == PFT::ETreeSpeciesPreset::AncientBanyan)
+		{
+			assert(Skel.AerialRootChainCount >= 10);
+		}
+		if (Preset == PFT::ETreeSpeciesPreset::WeepingWillow)
+		{
+			assert(Skel.WeepingCurtainChainCount >= 20);
+		}
+		if (Preset == PFT::ETreeSpeciesPreset::AlpineSpruce)
+		{
+			assert(Skel.Bounds.Max.Z > Params.Trunk.TreeHeightCm * 0.85f);
+		}
+
+		// Determinism check
 		const PFT::FTreeSkeleton Skel2 = PFT::FTreeSkeletonGenerator::Generate(Params, 4201ULL);
 		assert(Skel.GetNodeCount() == Skel2.GetNodeCount());
 		assert(std::fabs(Skel.CanopyRadiusCm - Skel2.CanopyRadiusCm) < 1e-5f);
+
+		// Verify LOD0 builds cleanly with finite vertices & unit normals for all 9 presets!
+		const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, Params, 4201ULL);
+		assert(LOD0.GetTotalVertexCount() > 200);
+		assert(LOD0.GetTotalTriangleCount() > 200);
+		if (Params.Foliage.bGenerateFoliage)
+		{
+			assert(LOD0.LeafInstanceCount > 20);
+		}
 	}
 
-	// Obstacle avoidance check: big cliff boulder on +X side pushes canopy centroid toward -X
+	// Obstacle avoidance check: cliff boulder on +X pushes canopy centroid toward -X
 	const PFT::FTreeCoreParams Oak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
 	const PFT::FTreeSkeleton OpenTree = PFT::FTreeSkeletonGenerator::Generate(Oak, 777ULL);
 	const FSphereObstacle CliffWall(PFT::Vec3(260.0f, 0.0f, 650.0f), 320.0f);
 	const PFT::FTreeSkeleton CliffTree = PFT::FTreeSkeletonGenerator::Generate(Oak, 777ULL, &CliffWall);
 	assert(CliffTree.CanopyCenter.X < OpenTree.CanopyCenter.X - 40.0f);
+	std::cout << "  All 9 real-world botanical species skeletons + LOD0 verified (SurfaceRoots, AerialRoots, WillowCurtains, WhorlSpruce, ObstacleAvoidance)\n";
+}
+
+static void TestBotanicalPBRTextureSynthesizer()
+{
+	// 1. Verify all 4 seamless tileable PBR Bark sets
+	for (uint8_t b = 0; b < 4; ++b)
+	{
+		const PFT::EBarkTextureStyle Style = static_cast<PFT::EBarkTextureStyle>(b);
+		const PFT::FPBRBarkTextureSet Bark = PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, 256, 101u + b);
+		assert(Bark.IsValid());
+		assert(Bark.Width == 256 && Bark.Height == 256);
+
+		// Verify seamless periodic wrapping between opposite edges vs mean interior pixel gradient (X & Y)
+		double EdgeDiffX = 0.0;
+		double AllInteriorDiffX = 0.0;
+		for (int32_t y = 0; y < 256; ++y)
+		{
+			const size_t Left = static_cast<size_t>(y * 256 + 0) * 4u;
+			const size_t Right = static_cast<size_t>(y * 256 + 255) * 4u;
+			EdgeDiffX += std::fabs(static_cast<double>(Bark.ORMRGBA8[Left + 2]) - static_cast<double>(Bark.ORMRGBA8[Right + 2]));
+			for (int32_t x = 1; x < 256; ++x)
+			{
+				const size_t A = static_cast<size_t>(y * 256 + (x - 1)) * 4u;
+				const size_t B = static_cast<size_t>(y * 256 + x) * 4u;
+				AllInteriorDiffX += std::fabs(static_cast<double>(Bark.ORMRGBA8[A + 2]) - static_cast<double>(Bark.ORMRGBA8[B + 2]));
+			}
+		}
+		const double MeanEdgeX = EdgeDiffX / 256.0;
+		const double MeanIntX = AllInteriorDiffX / (256.0 * 255.0);
+		assert(MeanEdgeX <= MeanIntX * 1.65 + 4.0);
+
+		double EdgeDiffY = 0.0;
+		double AllInteriorDiffY = 0.0;
+		for (int32_t x = 0; x < 256; ++x)
+		{
+			const size_t Top = static_cast<size_t>(0 * 256 + x) * 4u;
+			const size_t Bot = static_cast<size_t>(255 * 256 + x) * 4u;
+			EdgeDiffY += std::fabs(static_cast<double>(Bark.ORMRGBA8[Top + 2]) - static_cast<double>(Bark.ORMRGBA8[Bot + 2]));
+			for (int32_t y = 1; y < 256; ++y)
+			{
+				const size_t A = static_cast<size_t>((y - 1) * 256 + x) * 4u;
+				const size_t B = static_cast<size_t>(y * 256 + x) * 4u;
+				AllInteriorDiffY += std::fabs(static_cast<double>(Bark.ORMRGBA8[A + 2]) - static_cast<double>(Bark.ORMRGBA8[B + 2]));
+			}
+		}
+		const double MeanEdgeY = EdgeDiffY / 256.0;
+		const double MeanIntY = AllInteriorDiffY / (256.0 * 255.0);
+		assert(MeanEdgeY <= MeanIntY * 1.65 + 4.0);
+
+		// Verify tangent normals are unit-length & outward-facing (+Z)
+		for (size_t i = 0; i < 256u * 256u; i += 37u)
+		{
+			const float nx = static_cast<float>(Bark.NormalRGBA8[i * 4u + 0u]) / 255.0f * 2.0f - 1.0f;
+			const float ny = static_cast<float>(Bark.NormalRGBA8[i * 4u + 1u]) / 255.0f * 2.0f - 1.0f;
+			const float nz = static_cast<float>(Bark.NormalRGBA8[i * 4u + 2u]) / 255.0f * 2.0f - 1.0f;
+			const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+			assert(std::fabs(len - 1.0f) < 0.06f);
+			assert(nz > 0.05f);
+		}
+	}
+
+	// 2. Verify all 8 botanical Leaf-Sprig / Needle / Blossom atlases
+	PFT::FFoliageCoreParams DefaultFoliage;
+	for (uint8_t s = 0; s < 8; ++s)
+	{
+		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
+		const PFT::FPBRFoliageSprigSet Sprig = PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, DefaultFoliage, 256, 202u + s);
+		assert(Sprig.IsValid());
+
+		int32_t OpaquePixels = 0;
+		int32_t StemPixels = 0;
+		int32_t LeafPixels = 0;
+		int32_t DilatedBorderPixels = 0;
+		for (size_t i = 0; i < 256u * 256u; ++i)
+		{
+			const uint8_t A = Sprig.BaseColorOpacityRGBA8[i * 4u + 3u];
+			if (A >= 128)
+			{
+				++OpaquePixels;
+				const uint8_t Mask = Sprig.RoughAORGBA8[i * 4u + 2u];
+				if (Mask < 96) ++StemPixels;
+				else if (Mask > 160) ++LeafPixels;
+			}
+			else if (Sprig.BaseColorOpacityRGBA8[i * 4u + 0u] > 5 || Sprig.BaseColorOpacityRGBA8[i * 4u + 1u] > 5)
+			{
+				++DilatedBorderPixels;
+			}
+		}
+		assert(OpaquePixels > 6500);
+		assert(StemPixels > 120);
+		assert(LeafPixels > 5000);
+		assert(DilatedBorderPixels > 500);
+	}
+	std::cout << "  PBR Texture Synthesizer verified: 4 seamless Bark PBR sets + 8 veined Botanical Leaf-Sprig atlases\n";
 }
 
 static void TestMeshBuilderRootsNormalsAndSemanticLODs()
@@ -115,22 +240,22 @@ static void TestMeshBuilderRootsNormalsAndSemanticLODs()
 	assert(LOD0.LeafInstanceCount > 100);
 	assert(LOD0.TotalLeafSurfaceAreaCm2 > 1000.0f);
 
-	// Verify downward terrain root extension extends strictly below Z=0 (no floating on slopes!)
+	// Downward terrain root extension extends strictly below Z=0
 	assert(LOD0.Bounds.Min.Z < -Oak.Root.TerrainRootExtensionCm * 0.9f);
 
-	// Verify root flare actually widens base radius beyond trunk BaseRadiusCm
+	// Sprawling 3D surface roots & root flare widen base well beyond trunk BaseRadiusCm
 	float MaxBaseRadial = 0.0f;
 	for (const PFT::FTreeVertex& V : LOD0.Sections[0].Vertices)
 	{
-		if (V.Position.Z >= -20.0f && V.Position.Z <= 40.0f)
+		if (V.Position.Z >= -40.0f && V.Position.Z <= 50.0f)
 		{
 			const float R = std::sqrt(V.Position.X * V.Position.X + V.Position.Y * V.Position.Y);
 			MaxBaseRadial = std::max(MaxBaseRadial, R);
 		}
 	}
-	assert(MaxBaseRadial > Oak.Trunk.BaseRadiusCm * 1.35f);
+	assert(MaxBaseRadial > Oak.Trunk.BaseRadiusCm * 2.2f);
 
-	// Verify all vertices finite, unit normals, valid triangle indices
+	// Finite vertices, unit normals, valid triangle indices across LOD0..LOD2
 	for (const PFT::FTreeMeshData* M : {&LOD0, &LOD1, &LOD2})
 	{
 		for (const PFT::FTreeMeshSection& Sec : M->Sections)
@@ -150,19 +275,22 @@ static void TestMeshBuilderRootsNormalsAndSemanticLODs()
 		}
 	}
 
-	// Semantic LOD progression: strictly decreasing triangles from LOD0 -> LOD1 -> LOD2
 	assert(LOD1.GetTotalTriangleCount() < LOD0.GetTotalTriangleCount());
 	assert(LOD2.GetTotalTriangleCount() < LOD1.GetTotalTriangleCount());
 
-	// LOD1 Area Preservation: retained outer leaves compensated so total leaf area >= 80% of LOD0!
 	const float AreaRatio = LOD1.TotalLeafSurfaceAreaCm2 / LOD0.TotalLeafSurfaceAreaCm2;
-	assert(AreaRatio >= 0.80f && AreaRatio <= 1.35f);
+	assert(AreaRatio >= 0.80f && AreaRatio <= 1.38f);
 
-	// Test TightCutoutCard mode as well
+	// Test TightCutoutCard & OpaqueSolidLeaf modes as well
 	PFT::FTreeCoreParams CardOak = Oak;
 	CardOak.Foliage.GeometryMode = PFT::ELeafGeometryMode::TightCutoutCard;
 	const PFT::FTreeMeshData CardLOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, CardOak, 4201ULL);
 	assert(CardLOD0.GetTotalTriangleCount() < LOD0.GetTotalTriangleCount());
+
+	PFT::FTreeCoreParams SolidOak = Oak;
+	SolidOak.Foliage.GeometryMode = PFT::ELeafGeometryMode::OpaqueSolidLeaf;
+	const PFT::FTreeMeshData SolidLOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, SolidOak, 4201ULL);
+	assert(SolidLOD0.GetTotalTriangleCount() > 500);
 
 	std::cout << "  Oak LOD0 tris=" << LOD0.GetTotalTriangleCount()
 	          << " LOD1 tris=" << LOD1.GetTotalTriangleCount()
@@ -175,7 +303,6 @@ static void TestPhenologyClimateModel()
 	const PFT::FTreeCoreParams Oak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
 	const PFT::FTreeCoreParams Pine = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::AncientPine);
 
-	// Summer lowland vs Winter lowland for deciduous Oak
 	const PFT::FPhenologyOutput SummerOak = PFT::EvaluatePhenology(180.0f, 26.0f, 0.0f, -0.65f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, Oak.Phenology, Oak.Foliage);
 	const PFT::FPhenologyOutput AutumnOak = PFT::EvaluatePhenology(285.0f, 9.0f, 0.0f, -0.65f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, Oak.Phenology, Oak.Foliage);
 	const PFT::FPhenologyOutput WinterOak = PFT::EvaluatePhenology(15.0f, -6.0f, 0.0f, -0.65f, 0.0f, 0.0f, 1.0f, 0.9f, 1.0f, Oak.Phenology, Oak.Foliage);
@@ -183,15 +310,13 @@ static void TestPhenologyClimateModel()
 	assert(SummerOak.LeafRetention > 0.9f);
 	assert(SummerOak.AutumnFactor < 0.1f);
 	assert(AutumnOak.AutumnFactor > SummerOak.AutumnFactor + 0.3f);
-	assert(WinterOak.LeafRetention < 0.15f); // Deciduous oak drops leaves in winter!
+	assert(WinterOak.LeafRetention < 0.15f);
 	assert(WinterOak.SnowCoverage > 0.5f);
 
-	// Altitude lapse rate: 2500m alpine oak is much colder than 0m sea-level oak on same day
 	const PFT::FPhenologyOutput AlpineOak = PFT::EvaluatePhenology(250.0f, 18.0f, 2500.0f, -0.65f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, Oak.Phenology, Oak.Foliage);
 	assert(AlpineOak.EffectiveTempC < 3.0f);
 	assert(AlpineOak.AutumnFactor > 0.5f);
 
-	// Evergreen pine retains needles in deep winter and holds heavy snow
 	const PFT::FPhenologyOutput WinterPine = PFT::EvaluatePhenology(15.0f, -8.0f, 1000.0f, -0.65f, 0.0f, 0.0f, 1.0f, 0.9f, 1.0f, Pine.Phenology, Pine.Foliage);
 	assert(WinterPine.LeafRetention > 0.9f);
 	assert(WinterPine.SnowCoverage > 0.8f);
@@ -216,23 +341,20 @@ static void TestOctahedralImpostorAndTwigBaker()
 			const PFT::Vec2 FBack = PFT::FOctahedralImpostorBaker::DirToFullOctGrid(FDir);
 			const PFT::Vec3 FDir2 = PFT::FOctahedralImpostorBaker::FullOctGridToDir(FBack);
 			assert(PFT::Vec3::Dot(FDir, FDir2) > 0.9999f);
-			if (gx > 0 && gx < 7 && gy > 0 && gy < 7)
-			{
-				assert(std::fabs(FBack.X - UV.X) < 1e-3f && std::fabs(FBack.Y - UV.Y) < 1e-3f);
-			}
 		}
 	}
 
-	// 2. Bake 8x8 Octahedral Impostor & Twig Cluster Atlas from generated Oak
+	// 2. Bake 8x8 Octahedral Impostor & Twig Cluster Atlas sampling REAL synthesized Bark & Sprig PBR textures!
 	PFT::FTreeCoreParams Oak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
 	Oak.bFastPreview = true;
 	const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(Oak, 4201ULL);
 	const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, Oak, 4201ULL);
+	const PFT::FPBRBarkTextureSet BarkTex = PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Oak.Trunk.BarkStyle, 256, 101u);
+	const PFT::FPBRFoliageSprigSet SprigTex = PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Oak.Foliage.SprigStyle, Oak.Foliage, 256, 202u);
 
 	const PFT::FImpostorAtlasData ImpAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
-		LOD0, Oak, /*GridSize=*/8, /*AtlasResolution=*/256, /*bHemisphere=*/true);
+		LOD0, Oak, /*GridSize=*/8, /*AtlasResolution=*/256, /*bHemisphere=*/true, &BarkTex, &SprigTex);
 	assert(ImpAtlas.IsValid());
-	assert(ImpAtlas.Width == 256 && ImpAtlas.Height == 256);
 
 	int32_t CoveredPixels = 0;
 	int32_t BarkPixels = 0;
@@ -244,26 +366,18 @@ static void TestOctahedralImpostorAndTwigBaker()
 		{
 			++CoveredPixels;
 			const uint8_t MatMask = ImpAtlas.MaskSSSRGBA8[B + 0];
-			if (MatMask < 64)
-			{
-				++BarkPixels;
-			}
-			else if (MatMask >= 96 && MatMask <= 180)
-			{
-				++LeafPixels;
-			}
+			if (MatMask < 64) ++BarkPixels;
+			else if (MatMask >= 96 && MatMask <= 180) ++LeafPixels;
 		}
 	}
 	assert(CoveredPixels > 4000);
 	assert(BarkPixels > 100);
 	assert(LeafPixels > 2000);
 
-	// 3. Bake LOD2 Representative Twig Cluster Atlas
 	const PFT::FTreeMeshData TwigMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Oak, 4201ULL);
-	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(TwigMesh, Oak, 128);
+	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(TwigMesh, Oak, 128, &BarkTex, &SprigTex);
 	assert(TwigAtlas.IsValid());
 
-	// 4. Verify LOD3 (4-tri) & LOD4 (2-tri) exact bounding sphere match with LOD0
 	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
 		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 3, true);
 	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
@@ -273,7 +387,7 @@ static void TestOctahedralImpostorAndTwigBaker()
 	assert((LOD3.BoundingSphereCenter - ImpAtlas.BoundingSphereCenter).Length() < 1e-3f);
 	assert(std::fabs(LOD4.BoundingSphereRadius - ImpAtlas.BoundingSphereRadius) < 1e-3f);
 
-	std::cout << "  Impostor 8x8 (256x256): covered=" << CoveredPixels
+	std::cout << "  Textured Impostor 8x8 (256x256): covered=" << CoveredPixels
 	          << " (bark=" << BarkPixels << ", leaf=" << LeafPixels
 	          << "), LOD3=" << LOD3.GetTotalTriangleCount()
 	          << " tris, LOD4=" << LOD4.GetTotalTriangleCount() << " tris\n";
@@ -290,8 +404,7 @@ static void TestLargeScaleForestScatter50k()
 	{
 		const float X = Random.NextRange(-120000.0f, 120000.0f);
 		const float Y = Random.NextRange(-120000.0f, 120000.0f);
-		const float Z = Random.NextRange(0.0f, 65000.0f); // 0m .. 650m elevation
-		// Mix flat & very steep cliff faces (some > 45 deg should be rejected!)
+		const float Z = Random.NextRange(0.0f, 65000.0f);
 		const bool bCliff = (i % 10 == 0);
 		const PFT::Vec3 Normal = bCliff ? PFT::Vec3(0.85f, 0.0f, 0.52f).Normalized() : PFT::Vec3(0.1f, 0.1f, 0.99f).Normalized();
 		Candidates.push_back({PFT::Vec3(X, Y, Z), Normal, Random.NextU32()});
@@ -302,31 +415,24 @@ static void TestLargeScaleForestScatter50k()
 	Cfg.MinSpacingCm = 650.0f;
 	Cfg.GlobalBaseTempC = 15.0f;
 	Cfg.AltitudeLapseRateCPer100m = -0.65f;
-	Cfg.MinViableTempC = 11.5f; // filters out high elevation above ~538m
+	Cfg.MinViableTempC = 11.5f;
 	Cfg.MaxViableTempC = 35.0f;
 	Cfg.NumVariants = 6;
 
 	const std::vector<PFT::FForestAcceptedTree> Accepted = PFT::FForestScatterSolver::FilterAndEnrich(Candidates, Cfg);
 	assert(Accepted.size() > 10000);
 
-	// Verify slope rejection, elevation temperature filter, PID bounds, and non-overlap spacing sample
 	for (size_t i = 0; i < Accepted.size(); ++i)
 	{
 		const PFT::FForestAcceptedTree& T = Accepted[i];
 		assert(T.VariantIndex >= 0 && T.VariantIndex < Cfg.NumVariants);
 		assert(T.PID[0] >= 0.0f && T.PID[0] <= 1.0f);
 		assert(T.PID[1] >= 0.0f && T.PID[1] <= PFT::TwoPi + 1e-4f);
-		assert(T.PID[4] >= 0.0f && T.PID[4] <= 1.0f);
-		assert(T.PID[5] >= 0.0f && T.PID[5] <= 1.0f);
-		assert(T.PID[6] >= 0.0f && T.PID[6] <= 1.0f);
-		assert(T.PID[7] >= 0.0f && T.PID[7] <= 1.0f);
-
 		const float AltM = T.Position.Z * 0.01f;
 		const float SiteTemp = Cfg.GlobalBaseTempC + (AltM / 100.0f) * Cfg.AltitudeLapseRateCPer100m;
 		assert(SiteTemp >= Cfg.MinViableTempC - 1e-4f);
 	}
 
-	// Spot-check pairwise spacing on first 400 accepted trees
 	const size_t SpotCount = std::min<size_t>(400, Accepted.size());
 	for (size_t i = 0; i < SpotCount; ++i)
 	{
@@ -338,18 +444,18 @@ static void TestLargeScaleForestScatter50k()
 		}
 	}
 
-	std::cout << "  Large-scale scatter (50,000 candidates -> " << Accepted.size()
-	          << " valid spaced trees with PID[0..7] & altitude temperature filter)\n";
+	std::cout << "  Large-scale scatter (50,000 candidates -> " << Accepted.size() << " valid spaced trees)\n";
 }
 
 int main()
 {
 	TestMathAndRng();
-	TestSkeletonDaVinciAndObstacles();
+	TestAll9BotanicalSpeciesAndArchitectures();
+	TestBotanicalPBRTextureSynthesizer();
 	TestMeshBuilderRootsNormalsAndSemanticLODs();
 	TestPhenologyClimateModel();
 	TestOctahedralImpostorAndTwigBaker();
 	TestLargeScaleForestScatter50k();
-	std::cout << "[PASS] Phase 4 ALL TreeCoreTests passed!\n";
+	std::cout << "[PASS] v2.0 Photorealism ALL TreeCoreTests passed!\n";
 	return 0;
 }

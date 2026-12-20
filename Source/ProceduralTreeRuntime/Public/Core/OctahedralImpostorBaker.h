@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/BotanicalTextureSynthesizer.h"
 #include "Core/TreeCoreParams.h"
 #include "Core/TreeMathTypes.h"
 #include "Core/TreeMeshData.h"
@@ -54,19 +55,23 @@ namespace PFT
 		static Vec3 FullOctGridToDir(const Vec2& GridUV);
 		static Vec2 DirToFullOctGrid(const Vec3& Dir);
 
-		/** Bake an 8x8 or 12x12 Octahedral Impostor GBuffer atlas from LOD0 mesh */
+		/** Bake an 8x8 or 12x12 Octahedral Impostor GBuffer atlas from LOD0 mesh (sampling synthesized PBR bark & sprig textures when supplied) */
 		static FImpostorAtlasData BakeOctahedralImpostor(
 			const FTreeMeshData& SourceLOD0Mesh,
 			const FTreeCoreParams& Params,
 			int32_t GridSize = 8,
 			int32_t AtlasResolution = 1024,
-			bool bHemisphere = true);
+			bool bHemisphere = true,
+			const FPBRBarkTextureSet* BarkTextures = nullptr,
+			const FPBRFoliageSprigSet* FoliageTextures = nullptr);
 
 		/** Bake a single front-projected Twig Cluster Card GBuffer atlas for LOD2 */
 		static FImpostorAtlasData BakeTwigClusterAtlas(
 			const FTreeMeshData& RepresentativeTwigMesh,
 			const FTreeCoreParams& Params,
-			int32_t AtlasResolution = 512);
+			int32_t AtlasResolution = 512,
+			const FPBRBarkTextureSet* BarkTextures = nullptr,
+			const FPBRFoliageSprigSet* FoliageTextures = nullptr);
 
 		/**
 		 * Build strictly bounds-aligned LOD3 (4-tri crossed) or LOD4 (2-tri billboard) Impostor mesh.

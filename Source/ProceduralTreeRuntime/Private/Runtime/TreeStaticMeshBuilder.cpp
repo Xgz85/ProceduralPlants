@@ -249,6 +249,12 @@ bool FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(
 		MeshDescPtrs.Add(&MeshDescs[LodIdx]);
 
 		FStaticMeshSourceModel& SrcModel = TargetStaticMesh->GetSourceModel(LodIdx);
+		// Explicitly disable UE auto-decimation so our custom semantic LOD1, LOD2 (Twig Cards) & LOD3/LOD4 (Impostors) are preserved verbatim!
+		SrcModel.ReductionSettings = FMeshReductionSettings();
+		SrcModel.ReductionSettings.PercentTriangles = 1.0f;
+		SrcModel.ReductionSettings.PercentVertices = 1.0f;
+		SrcModel.ReductionSettings.MaxDeviation = 0.0f;
+		SrcModel.ReductionSettings.BaseLODModel = LodIdx;
 		SrcModel.BuildSettings.bRecomputeNormals = false;
 		SrcModel.BuildSettings.bRecomputeTangents = true;
 		SrcModel.BuildSettings.bUseMikkTSpace = true;
@@ -290,7 +296,34 @@ bool FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(
 	}
 	TargetStaticMesh->SetNaniteSettings(NaniteSettings);
 
-	// Build from MeshDescriptions
+	// Explicitly bind every LOD's sections to the exact StaticMaterials slot (Bark=0, Foliage=1, TwigCard=2, Impostor=3, etc.)
+	// Without this, UE5 BuildFromMeshDescriptions defaults section 0 of LOD3/LOD4 to material index 0 (Bark)!
+	TargetStaticMesh->GetSectionInfoMap().Clear();
+	TargetStaticMesh->GetOriginalSectionInfoMap().Clear();
+	for (int32 LodIdx = 0; LodIdx < NumLODsToBuild; ++LodIdx)
+	{
+		int32 SectionIdx = 0;
+		for (const PFT::FTreeMeshSection& Sec : LODMeshes[LodIdx].Sections)
+		{
+			if (Sec.Vertices.empty() || Sec.Indices.size() < 3)
+			{
+				continue;
+			}
+			const PFT::ETreeMaterialSlot Slot = static_cast<PFT::ETreeMaterialSlot>(Sec.MaterialSlot);
+			const int32 MatIdx = UsedSlots.IndexOfByKey(Slot);
+			if (MatIdx != INDEX_NONE)
+			{
+				FMeshSectionInfo SecInfo(MatIdx);
+				SecInfo.bCastShadow = true;
+				SecInfo.bEnableCollision = (LodIdx == 0 && Slot == PFT::ETreeMaterialSlot::Bark);
+				TargetStaticMesh->GetSectionInfoMap().Set(LodIdx, SectionIdx, SecInfo);
+				TargetStaticMesh->GetOriginalSectionInfoMap().Set(LodIdx, SectionIdx, SecInfo);
+			}
+			++SectionIdx;
+		}
+	}
+
+	// Build from MeshDescriptions (already commits all custom LOD MeshDescriptions and rebuilds RenderData — do NOT double-build with PostEditChange!)
 	UStaticMesh::FBuildMeshDescriptionsParams BuildParams;
 	BuildParams.bBuildSimpleCollision = false; // We construct tight botanical trunk capsules below
 	BuildParams.bFastBuild = false;
@@ -299,7 +332,6 @@ bool FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(
 
 	BuildSimpleTrunkCollision(TargetStaticMesh, Skeleton, Params);
 
-	TargetStaticMesh->PostEditChange();
 	if (bMarkPackageDirty)
 	{
 		TargetStaticMesh->MarkPackageDirty();

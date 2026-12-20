@@ -9,6 +9,7 @@ add_executable(tree_core_tests
     Source/ProceduralTreeRuntime/Private/Core/TreeCoreParams.cpp
     Source/ProceduralTreeRuntime/Private/Core/TreeSkeletonGenerator.cpp
     Source/ProceduralTreeRuntime/Private/Core/TreeMeshBuilder.cpp
+    Source/ProceduralTreeRuntime/Private/Core/BotanicalTextureSynthesizer.cpp
     Source/ProceduralTreeRuntime/Private/Core/OctahedralImpostorBaker.cpp
 )
 

@@ -9,8 +9,10 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
-#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
 #include "ProceduralMeshComponent.h"
 #include "ProceduralTreeEditorModule.h"
 #include "ProceduralTreeRuntimeModule.h"
@@ -25,19 +27,25 @@ namespace
 		const float NX = XCm / FMath::Max(1.0f, AreaHalfCm);
 		const float NY = YCm / FMath::Max(1.0f, AreaHalfCm);
 		const float DistFromCenter = FMath::Sqrt(NX * NX + NY * NY);
-		// Valley in center-south rising smoothly to alpine ridge on north/outer rim
 		const float RidgeBias = PFT::SmoothStep(-0.6f, 0.95f, NY * 0.65f + DistFromCenter * 0.45f);
 		const float Hills = 0.5f + 0.5f * FMath::Sin(NX * 4.2f) * FMath::Cos(NY * 3.8f);
-		const float Z = MaxElevCm * PFT::Clamp(RidgeBias * 0.82f + Hills * 0.18f, 0.0f, 1.0f);
+		const float SubHills = 0.5f + 0.5f * FMath::Sin(NX * 9.5f + 1.2f) * FMath::Sin(NY * 8.7f - 0.8f);
+		const float Z = MaxElevCm * PFT::Clamp(RidgeBias * 0.78f + Hills * 0.16f + SubHills * 0.06f, 0.0f, 1.0f);
 
-		// Finite difference normal
 		const float Eps = 250.0f;
-		const float NX2 = (XCm + Eps) / FMath::Max(1.0f, AreaHalfCm);
-		const float NY2 = (YCm + Eps) / FMath::Max(1.0f, AreaHalfCm);
-		const float RidgeX = PFT::SmoothStep(-0.6f, 0.95f, NY * 0.65f + FMath::Sqrt(NX2 * NX2 + NY * NY) * 0.45f);
-		const float RidgeY = PFT::SmoothStep(-0.6f, 0.95f, NY2 * 0.65f + FMath::Sqrt(NX * NX + NY2 * NY2) * 0.45f);
-		const float ZX = MaxElevCm * PFT::Clamp(RidgeX * 0.82f + (0.5f + 0.5f * FMath::Sin(NX2 * 4.2f) * FMath::Cos(NY * 3.8f)) * 0.18f, 0.0f, 1.0f);
-		const float ZY = MaxElevCm * PFT::Clamp(RidgeY * 0.82f + (0.5f + 0.5f * FMath::Sin(NX * 4.2f) * FMath::Cos(NY2 * 3.8f)) * 0.18f, 0.0f, 1.0f);
+		auto EvalZ = [&](float QX, float QY) -> float
+		{
+			const float QNX = QX / FMath::Max(1.0f, AreaHalfCm);
+			const float QNY = QY / FMath::Max(1.0f, AreaHalfCm);
+			const float QDist = FMath::Sqrt(QNX * QNX + QNY * QNY);
+			const float QRidge = PFT::SmoothStep(-0.6f, 0.95f, QNY * 0.65f + QDist * 0.45f);
+			const float QHills = 0.5f + 0.5f * FMath::Sin(QNX * 4.2f) * FMath::Cos(QNY * 3.8f);
+			const float QSub = 0.5f + 0.5f * FMath::Sin(QNX * 9.5f + 1.2f) * FMath::Sin(QNY * 8.7f - 0.8f);
+			return MaxElevCm * PFT::Clamp(QRidge * 0.78f + QHills * 0.16f + QSub * 0.06f, 0.0f, 1.0f);
+		};
+
+		const float ZX = EvalZ(XCm + Eps, YCm);
+		const float ZY = EvalZ(XCm, YCm + Eps);
 
 		const PFT::Vec3 TanX(Eps, 0.0f, ZX - Z);
 		const PFT::Vec3 TanY(0.0f, Eps, ZY - Z);
@@ -49,7 +57,7 @@ namespace
 		return Z;
 	}
 
-	/** Build a matching procedural mountain-valley terrain mesh so all 20,000 trees sit firmly grounded */
+	/** Build procedural mountain-valley terrain with realistic multi-frequency forest floor shading (moss, leaf litter, rock & alpine snow) */
 	void BuildBenchmarkTerrainMesh(
 		AActor* OwnerActor,
 		USceneComponent* ParentComp,
@@ -61,7 +69,7 @@ namespace
 		TerrainMesh->SetupAttachment(ParentComp);
 		TerrainMesh->RegisterComponent();
 
-		constexpr int32 GridN = 96;
+		constexpr int32 GridN = 112;
 		const int32 VertsPerRow = GridN + 1;
 		TArray<FVector> Verts;
 		TArray<FVector> Normals;
@@ -89,16 +97,12 @@ namespace
 				const float Z = SampleBenchmarkTerrainZCm(X, Y, AreaHalfCm, MaxElevCm, N);
 				Verts.Add(FVector(X, Y, Z - 20.0f));
 				Normals.Add(PFT::ToFVector(N));
-				UVs.Add(FVector2D(U * 32.0f, V * 32.0f));
+				UVs.Add(FVector2D(U * 40.0f, V * 40.0f));
 
-				// Ecological altitude coloring: lush valley meadow -> warm autumn slope -> alpine snowline ridge
+				// Encode normalized altitude (R) & steepness (G) in vertex color for world-space procedural PBR forest floor shader
 				const float H01 = PFT::Saturate(Z / FMath::Max(1.0f, MaxElevCm));
-				const FLinearColor ValleyCol(0.09f, 0.16f, 0.05f, 1.0f);
-				const FLinearColor MidCol(0.18f, 0.14f, 0.07f, 1.0f);
-				const FLinearColor SnowCol(0.76f, 0.81f, 0.87f, 1.0f);
-				FLinearColor Col = FMath::Lerp(ValleyCol, MidCol, PFT::SmoothStep(0.15f, 0.58f, H01));
-				Col = FMath::Lerp(Col, SnowCol, PFT::SmoothStep(0.62f, 0.90f, H01));
-				Colors.Add(Col);
+				const float Steep01 = PFT::Saturate(1.0f - N.Z);
+				Colors.Add(FLinearColor(H01, Steep01, 0.0f, 1.0f));
 			}
 		}
 
@@ -118,17 +122,63 @@ namespace
 		TArray<FProcMeshTangent> EmptyTangents;
 		TerrainMesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, Colors, EmptyTangents, false, false);
 
-		// Lightweight transient vertex-color matte terrain material
+		// Multi-frequency organic forest-floor material (dark damp humus/moss -> fallen amber leaf litter -> granite scree -> clumpy alpine snow)
 		UMaterial* TerrainMat = NewObject<UMaterial>(GetTransientPackage(), NAME_None, RF_Transient);
 		TerrainMat->BlendMode = BLEND_Opaque;
 		TerrainMat->SetShadingModel(MSM_DefaultLit);
+
+		UMaterialExpressionWorldPosition* WP = NewObject<UMaterialExpressionWorldPosition>(TerrainMat);
 		UMaterialExpressionVertexColor* VC = NewObject<UMaterialExpressionVertexColor>(TerrainMat);
-		UMaterialExpressionConstant* Rough = NewObject<UMaterialExpressionConstant>(TerrainMat);
-		Rough->R = 0.92f;
+		UMaterialExpressionVertexNormalWS* VN = NewObject<UMaterialExpressionVertexNormalWS>(TerrainMat);
+		UMaterialExpressionCustom* FloorCustom = NewObject<UMaterialExpressionCustom>(TerrainMat);
+		FloorCustom->Description = TEXT("PFT_ProceduralForestFloor");
+		FloorCustom->OutputType = CMOT_Float3;
+		FloorCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
+		FloorCustom->Inputs.Empty();
+		FloorCustom->AdditionalOutputs.Empty();
+
+		FCustomOutput& OutRough = FloorCustom->AdditionalOutputs.AddDefaulted_GetRef();
+		OutRough.OutputName = TEXT("OutRough");
+		OutRough.OutputType = CMOT_Float1;
+
+		auto WireIn = [&](FName Name, UMaterialExpression* Expr)
+		{
+			FCustomInput& In = FloorCustom->Inputs.AddDefaulted_GetRef();
+			In.InputName = Name;
+			In.Input.Connect(0, Expr);
+		};
+		WireIn(TEXT("WorldPos"), WP);
+		WireIn(TEXT("VertCol"), VC);
+		WireIn(TEXT("WorldNorm"), VN);
+
+		FloorCustom->Code = TEXT(
+			"float H01 = VertCol.r;\n"
+			"float Steep = saturate(1.0f - WorldNorm.z);\n"
+			"float MacroN = PFT_Fbm3D(WorldPos * 0.00045f);\n"
+			"float MidN   = PFT_Fbm3D(WorldPos * 0.0042f + float3(11.3f, 5.7f, 2.1f));\n"
+			"float MicroN = PFT_Fbm3D(WorldPos * 0.032f  + float3(3.1f, 17.9f, 8.4f));\n"
+			"// Physically grounded linear forest floor palette (never washed out!)\n"
+			"float3 DampMossSoil = lerp(float3(0.028f, 0.044f, 0.018f), float3(0.055f, 0.042f, 0.025f), MidN);\n"
+			"float3 LeafLitter   = lerp(float3(0.078f, 0.045f, 0.018f), float3(0.125f, 0.068f, 0.022f), MicroN);\n"
+			"float3 GraniteRock  = lerp(float3(0.065f, 0.062f, 0.058f), float3(0.145f, 0.138f, 0.132f), MidN * 0.6f + MicroN * 0.4f);\n"
+			"float3 AlpineSnow   = float3(0.62f, 0.68f, 0.76f) * lerp(0.86f, 1.04f, MidN);\n"
+			"float LitterMask = smoothstep(0.12f, 0.56f, H01 + (MacroN - 0.5f) * 0.25f) * (1.0f - smoothstep(0.55f, 0.80f, H01));\n"
+			"float3 Ground = lerp(DampMossSoil, LeafLitter, saturate(LitterMask * (0.45f + 0.55f * MidN)));\n"
+			"float RockMask = smoothstep(0.09f, 0.24f, Steep + (MidN - 0.5f) * 0.08f);\n"
+			"Ground = lerp(Ground, GraniteRock, RockMask);\n"
+			"float SnowMask = smoothstep(0.58f, 0.84f, H01 + (MacroN - 0.48f) * 0.22f) * (1.0f - smoothstep(0.18f, 0.36f, Steep));\n"
+			"Ground = lerp(Ground, AlpineSnow, SnowMask);\n"
+			"Ground *= lerp(0.76f, 1.16f, MicroN);\n"
+			"OutRough = lerp(lerp(0.94f, 0.84f, RockMask), 0.46f, SnowMask);\n"
+			"return Ground;\n");
+		FloorCustom->RebuildOutputs();
+
+		TerrainMat->GetExpressionCollection().AddExpression(WP);
 		TerrainMat->GetExpressionCollection().AddExpression(VC);
-		TerrainMat->GetExpressionCollection().AddExpression(Rough);
-		TerrainMat->GetEditorOnlyData()->BaseColor.Connect(0, VC);
-		TerrainMat->GetEditorOnlyData()->Roughness.Connect(0, Rough);
+		TerrainMat->GetExpressionCollection().AddExpression(VN);
+		TerrainMat->GetExpressionCollection().AddExpression(FloorCustom);
+		TerrainMat->GetEditorOnlyData()->BaseColor.Connect(0, FloorCustom);
+		TerrainMat->GetEditorOnlyData()->Roughness.Connect(1, FloorCustom);
 		TerrainMat->PreEditChange(nullptr);
 		TerrainMat->PostEditChange();
 		TerrainMesh->SetMaterial(0, TerrainMat);
@@ -152,40 +202,54 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	const FString ModeTag = bUseNanitePipeline ? TEXT("Nanite") : TEXT("ClassicLOD");
 	const FString BenchFolder = FString::Printf(TEXT("/Game/ProceduralTrees/Benchmark_%s"), *ModeTag);
 
-	// 1. Ensure Core Assets & Presets exist
+	// 1. Ensure all 9 Core Species Presets & 1024x1024 PBR Textures exist
 	const FTreeCoreAssetBundle Core = FTreeAssetFactory::InitializeOrRebuildCoreAssets();
-	if (Core.PresetSpeciesAssets.Num() < 2)
+	if (Core.PresetSpeciesAssets.Num() < 8)
 	{
-		UE_LOG(LogProceduralTreeEditor, Error, TEXT("Failed to initialize core species presets for benchmark."));
+		UE_LOG(LogProceduralTreeEditor, Error, TEXT("Failed to initialize v2.0 species presets for multi-biome benchmark."));
 		return nullptr;
 	}
 
-	UTreeSpeciesDataAsset* OakSpecies = Core.PresetSpeciesAssets[0];
-	UTreeSpeciesDataAsset* PineSpecies = Core.PresetSpeciesAssets[1];
+	// Select 4 ecologically distinct species across mountain elevation zones:
+	//   [0] BroadleafOak    (Valley & lower foothill canopy backbone)
+	//   [4] JapaneseMaple   (Crimson autumn accents along valley & foothill slopes)
+	//   [7] SilverBirch     (Chalk-white multi-stem birch groves in mid-slopes)
+	//   [5] AlpineSpruce    (Snowy dark-emerald conifer spires dominating upper ridges)
+	UTreeSpeciesDataAsset* OakSpecies    = Core.PresetSpeciesAssets[0];
+	UTreeSpeciesDataAsset* MapleSpecies  = Core.PresetSpeciesAssets[4];
+	UTreeSpeciesDataAsset* BirchSpecies  = Core.PresetSpeciesAssets[7];
+	UTreeSpeciesDataAsset* SpruceSpecies = Core.PresetSpeciesAssets[5];
+
 	const ETreeRenderPipelineModeBP TargetPipe = bUseNanitePipeline
 		? ETreeRenderPipelineModeBP::NaniteFoliage
 		: ETreeRenderPipelineModeBP::ClassicMultiLODWithImpostor;
 
 	OakSpecies->LODPipeline.PipelineMode = TargetPipe;
-	PineSpecies->LODPipeline.PipelineMode = TargetPipe;
+	MapleSpecies->LODPipeline.PipelineMode = TargetPipe;
+	BirchSpecies->LODPipeline.PipelineMode = TargetPipe;
+	SpruceSpecies->LODPipeline.PipelineMode = TargetPipe;
 
-	// 2. Bake 4-variant Oak pool (low/mid elevation broadleaf) & 4-variant Pine pool (mid/high alpine evergreen)
+	// 2. Bake 3 variants per species (12 unique high-detail multi-LOD + Impostor static meshes!)
 	UTreeVariantPoolAsset* OakPool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		OakSpecies, 4, 1001, BenchFolder, FString::Printf(TEXT("Pool_BenchOak_%s"), *ModeTag));
-	UTreeVariantPoolAsset* PinePool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		PineSpecies, 4, 2001, BenchFolder, FString::Printf(TEXT("Pool_BenchPine_%s"), *ModeTag));
+		OakSpecies, 3, 1001, BenchFolder, FString::Printf(TEXT("Pool_BenchOak_%s"), *ModeTag));
+	UTreeVariantPoolAsset* MaplePool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
+		MapleSpecies, 3, 2001, BenchFolder, FString::Printf(TEXT("Pool_BenchMaple_%s"), *ModeTag));
+	UTreeVariantPoolAsset* BirchPool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
+		BirchSpecies, 3, 3001, BenchFolder, FString::Printf(TEXT("Pool_BenchBirch_%s"), *ModeTag));
+	UTreeVariantPoolAsset* SprucePool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
+		SpruceSpecies, 3, 4001, BenchFolder, FString::Printf(TEXT("Pool_BenchSpruce_%s"), *ModeTag));
 
-	if (!OakPool || !PinePool)
+	if (!OakPool || !MaplePool || !BirchPool || !SprucePool)
 	{
 		return nullptr;
 	}
 
-	// 3. Configure World Climate Subsystem to crisp late-autumn (so valley=green/gold, mid=crimson, peaks=snowy pines!)
+	// 3. Configure crisp golden-autumn mountain climate (warm sunlit golden/crimson valleys -> snowy alpine spruce ridge!)
 	if (UClimateSeasonSubsystem* ClimateSub = World->GetSubsystem<UClimateSeasonSubsystem>())
 	{
 		ClimateSub->SetClimateMPC(Core.ClimateMPC);
-		ClimateSub->SetSeasonAndTemperature(/*DayOfYear=*/285.0f, /*BaseTempC=*/11.5f, /*Snow=*/0.85f);
-		ClimateSub->SetWindParameters(FVector2D(0.92f, 0.39f), 5.5f, 0.55f);
+		ClimateSub->SetSeasonAndTemperature(/*DayOfYear=*/284.0f, /*BaseTempC=*/14.5f, /*Snow=*/0.88f);
+		ClimateSub->SetWindParameters(FVector2D(0.92f, 0.39f), 5.0f, 0.45f);
 	}
 
 	// 4. Spawn a single container Actor (ZERO per-tree Actors, ZERO per-tree Tick!)
@@ -206,26 +270,28 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	ForestActor->SetRootComponent(RootComp);
 	RootComp->RegisterComponent();
 
-	// 5. Build matching procedural mountain-valley terrain mesh & dense candidate cloud
+	// 5. Build procedural multi-biome terrain & scatter components
 	const float AreaHalfCm = AreaSizeMeters * 50.0f;
 	const float MaxElevCm = MaxElevationMeters * 100.0f;
 	BuildBenchmarkTerrainMesh(ForestActor, RootComp, AreaHalfCm, MaxElevCm);
 
-	UProceduralTreeForestComponent* OakForest = NewObject<UProceduralTreeForestComponent>(ForestActor, TEXT("OakForestPool"));
-	OakForest->VariantPool = OakPool;
-	OakForest->bUseISMForNaniteVariants = true;
-	OakForest->SetupAttachment(RootComp);
-	OakForest->RegisterComponent();
+	auto MakeForestComp = [&](const TCHAR* Name, UTreeVariantPoolAsset* Pool) -> UProceduralTreeForestComponent*
+	{
+		UProceduralTreeForestComponent* Comp = NewObject<UProceduralTreeForestComponent>(ForestActor, Name);
+		Comp->VariantPool = Pool;
+		Comp->bUseISMForNaniteVariants = true;
+		Comp->SetupAttachment(RootComp);
+		Comp->RegisterComponent();
+		return Comp;
+	};
 
-	UProceduralTreeForestComponent* PineForest = NewObject<UProceduralTreeForestComponent>(ForestActor, TEXT("PineForestPool"));
-	PineForest->VariantPool = PinePool;
-	PineForest->bUseISMForNaniteVariants = true;
-	PineForest->SetupAttachment(RootComp);
-	PineForest->RegisterComponent();
+	UProceduralTreeForestComponent* OakForest    = MakeForestComp(TEXT("OakForestPool"), OakPool);
+	UProceduralTreeForestComponent* MapleForest  = MakeForestComp(TEXT("MapleForestPool"), MaplePool);
+	UProceduralTreeForestComponent* BirchForest  = MakeForestComp(TEXT("BirchForestPool"), BirchPool);
+	UProceduralTreeForestComponent* SpruceForest = MakeForestComp(TEXT("SpruceForestPool"), SprucePool);
 
 	const int32 CandidateCount = static_cast<int32>(ClampedTrees * 3.0f);
-
-	PFT::Rng Random(20261216ULL);
+	PFT::Rng Random(20261219ULL);
 	std::vector<PFT::FForestCandidatePoint> Candidates;
 	Candidates.reserve(static_cast<size_t>(CandidateCount));
 
@@ -238,26 +304,21 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 		Candidates.push_back({PFT::Vec3(X, Y, Z), SurfN, Random.NextU32()});
 	}
 
-	// Compute spacing dynamically so we hit TargetTreeCount cleanly across AreaSizeMeters
 	const float AreaCm2 = (AreaHalfCm * 2.0f) * (AreaHalfCm * 2.0f);
 	const float TargetSpacingCm = FMath::Clamp(FMath::Sqrt(AreaCm2 / static_cast<float>(ClampedTrees)) * 0.56f, 240.0f, 1600.0f);
 
 	PFT::FForestScatterConfig ScatterCfg;
 	ScatterCfg.MaxSlopeDegrees = 42.0f;
 	ScatterCfg.MinSpacingCm = TargetSpacingCm;
-	ScatterCfg.GlobalBaseTempC = 11.5f;
+	ScatterCfg.GlobalBaseTempC = 14.5f;
 	ScatterCfg.AltitudeLapseRateCPer100m = -0.65f;
-	ScatterCfg.MinViableTempC = -20.0f;
+	ScatterCfg.MinViableTempC = -22.0f;
 	ScatterCfg.MaxViableTempC = 40.0f;
-	ScatterCfg.NumVariants = 4;
+	ScatterCfg.NumVariants = 3;
 
 	const std::vector<PFT::FForestAcceptedTree> Accepted = PFT::FForestScatterSolver::FilterAndEnrich(Candidates, ScatterCfg);
 
-	TArray<FTreeInstanceSpawnRecord> OakRecords;
-	TArray<FTreeInstanceSpawnRecord> PineRecords;
-	OakRecords.Reserve(static_cast<int32>(Accepted.size()) / 2);
-	PineRecords.Reserve(static_cast<int32>(Accepted.size()) / 2);
-
+	TArray<FTreeInstanceSpawnRecord> OakRecords, MapleRecords, BirchRecords, SpruceRecords;
 	const int32 SpawnCap = FMath::Min(static_cast<int32>(Accepted.size()), ClampedTrees);
 	for (int32 i = 0; i < SpawnCap; ++i)
 	{
@@ -267,7 +328,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 			FQuat(FVector::UpVector, FMath::DegreesToRadians(T.YawDeg)),
 			PFT::ToFVector(T.Position),
 			FVector(T.UniformScale));
-		Rec.VariantIndex = T.VariantIndex;
+		Rec.VariantIndex = T.VariantIndex % 3;
 		Rec.ColorSeed01 = T.PID[0];
 		Rec.WindPhaseRad = T.PID[1];
 		Rec.LocalTempOffsetC = T.PID[2];
@@ -277,12 +338,23 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 		Rec.NormalizedAge = T.PID[6];
 		Rec.BarkMossOverride = T.PID[7];
 
-		// Ecological elevation zonation: broadleaf oak dominates valley/mid slopes, evergreen pine dominates alpine slopes
+		// Ecological elevation + cluster-noise zonation so real species groves emerge naturally!
 		const float ElevFrac = PFT::Saturate(T.Position.Z / FMath::Max(1.0f, MaxElevCm));
-		const float PineProb = PFT::SmoothStep(0.32f, 0.72f, ElevFrac);
-		if (T.PID[0] < PineProb)
+		const float GroveNoise = 0.5f + 0.5f * PFT::Fbm3D(T.Position * 0.00018f, 2, 91u);
+		const float Selector = PFT::Saturate(T.PID[0] * 0.65f + GroveNoise * 0.35f);
+
+		const float SpruceProb = PFT::SmoothStep(0.36f, 0.72f, ElevFrac);
+		if (Selector < SpruceProb)
 		{
-			PineRecords.Add(Rec);
+			SpruceRecords.Add(Rec);
+		}
+		else if (ElevFrac > 0.22f && ElevFrac < 0.65f && GroveNoise > 0.58f)
+		{
+			BirchRecords.Add(Rec);
+		}
+		else if (ElevFrac < 0.55f && T.PID[0] > 0.72f)
+		{
+			MapleRecords.Add(Rec);
 		}
 		else
 		{
@@ -290,13 +362,16 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 		}
 	}
 
-	const int32 SpawnedOaks = OakForest->PopulateInstancesBatch(OakRecords, true);
-	const int32 SpawnedPines = PineForest->PopulateInstancesBatch(PineRecords, true);
-	const double ElapsedSec = FPlatformTime::Seconds() - StartSec;
+	const int32 SpawnedOaks    = OakForest->PopulateInstancesBatch(OakRecords, true);
+	const int32 SpawnedMaples  = MapleForest->PopulateInstancesBatch(MapleRecords, true);
+	const int32 SpawnedBirches = BirchForest->PopulateInstancesBatch(BirchRecords, true);
+	const int32 SpawnedSpruces = SpruceForest->PopulateInstancesBatch(SpruceRecords, true);
+	const int32 TotalSpawned   = SpawnedOaks + SpawnedMaples + SpawnedBirches + SpawnedSpruces;
+	const double ElapsedSec    = FPlatformTime::Seconds() - StartSec;
 
 	UE_LOG(LogProceduralTreeEditor, Log,
-		TEXT("Spawned Benchmark Forest '%s': %d Oaks + %d Pines = %d total trees in %.2f s."),
-		*ModeTag, SpawnedOaks, SpawnedPines, SpawnedOaks + SpawnedPines, ElapsedSec);
+		TEXT("Spawned Multi-Biome Benchmark Forest '%s': %d Oaks + %d Maples + %d Birches + %d Spruces = %d total trees in %.2f s."),
+		*ModeTag, SpawnedOaks, SpawnedMaples, SpawnedBirches, SpawnedSpruces, TotalSpawned, ElapsedSec);
 
 	GeneratePerformanceAuditReport(World);
 	return ForestActor;

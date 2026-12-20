@@ -3,6 +3,7 @@
 #include "Baking/TreeAssetFactory.h"
 #include "Baking/TreeStaticMeshExporter.h"
 #include "Benchmark/TreeBenchmarkSceneBuilder.h"
+#include "Components/StaticMeshComponent.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -177,11 +178,34 @@ bool UProceduralTreeEditorLibrary::ExecViewportCommand(const FString& Command)
 	{
 		return false;
 	}
+	if (Command.StartsWith(TEXT("stat "), ESearchCase::IgnoreCase))
+	{
+		const FString StatName = Command.Mid(5).TrimStartAndEnd();
+		TArray<FString> Stats;
+		if (const TArray<FString>* Existing = Client->GetEnabledStats())
+		{
+			Stats = *Existing;
+		}
+		Stats.AddUnique(StatName);
+		Client->SetEnabledStats(Stats);
+		// Also execute via GEngine so stat group counters (RHI, Unit, ShadowRendering) activate in FStatGroupEnableManager!
+		if (UWorld* World = Client->GetWorld())
+		{
+			if (GEngine)
+			{
+				GEngine->Exec(World, *Command, *GLog);
+			}
+		}
+		Client->Invalidate();
+		return true;
+	}
 	if (UWorld* World = Client->GetWorld())
 	{
 		if (GEngine)
 		{
-			return GEngine->Exec(World, *Command, *GLog);
+			const bool bOk = GEngine->Exec(World, *Command, *GLog);
+			Client->Invalidate();
+			return bOk;
 		}
 	}
 	return false;
@@ -252,6 +276,17 @@ bool UProceduralTreeEditorLibrary::CaptureEditorWindowToPng(const FString& Outpu
 	const bool bSaved = WriteFColorArrayAsPng(Pixels, Size.X, Size.Y, OutputPngPath, true);
 	UE_LOG(LogProceduralTreeEditor, Log, TEXT("Captured Editor Window (%dx%d) -> %s (ok=%d)"), Size.X, Size.Y, *OutputPngPath, bSaved ? 1 : 0);
 	return bSaved;
+}
+
+bool UProceduralTreeEditorLibrary::ForceStaticMeshComponentLOD(UStaticMeshComponent* StaticMeshComponent, int32 ForcedLodModel)
+{
+	if (!StaticMeshComponent)
+	{
+		return false;
+	}
+	StaticMeshComponent->SetForcedLodModel(FMath::Max(0, ForcedLodModel));
+	StaticMeshComponent->MarkRenderStateDirty();
+	return true;
 }
 
 bool UProceduralTreeEditorLibrary::ExportTexture2DToPng(UTexture2D* Texture, const FString& OutputPngPath)

@@ -2,6 +2,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Baking/TreeAssetFactory.h"
+#include "Core/BotanicalTextureSynthesizer.h"
 #include "Core/OctahedralImpostorBaker.h"
 #include "Core/TreeMeshBuilder.h"
 #include "Core/TreeSkeletonGenerator.h"
@@ -78,6 +79,29 @@ namespace
 		MIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MossColor")),
 			FLinearColor(Params.Trunk.MossColor.X, Params.Trunk.MossColor.Y, Params.Trunk.MossColor.Z, 1.0f));
 	}
+
+	/** Cached 512px CPU copies of synthesized PBR bark/sprig maps for ultra-fast Impostor & LOD2 Twig baking */
+	const PFT::FPBRBarkTextureSet& GetCachedCPUBarkSet(PFT::EBarkTextureStyle Style)
+	{
+		static TMap<PFT::EBarkTextureStyle, PFT::FPBRBarkTextureSet> Cache;
+		if (const PFT::FPBRBarkTextureSet* Found = Cache.Find(Style))
+		{
+			return *Found;
+		}
+		const uint32 Seed = 101u + static_cast<uint32>(Style) * 919u;
+		return Cache.Add(Style, PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, 512, Seed));
+	}
+
+	const PFT::FPBRFoliageSprigSet& GetCachedCPUFoliageSet(PFT::EFoliageSprigStyle Style, const PFT::FFoliageCoreParams& FoliageParams)
+	{
+		static TMap<PFT::EFoliageSprigStyle, PFT::FPBRFoliageSprigSet> Cache;
+		if (const PFT::FPBRFoliageSprigSet* Found = Cache.Find(Style))
+		{
+			return *Found;
+		}
+		const uint32 Seed = 202u + static_cast<uint32>(Style) * 1237u;
+		return Cache.Add(Style, PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, FoliageParams, 512, Seed));
+	}
 } // namespace
 
 UTexture2D* FTreeStaticMeshExporter::SaveAtlasToTexture2D(
@@ -113,7 +137,10 @@ UTexture2D* FTreeStaticMeshExporter::SaveAtlasToTexture2D(
 
 	Tex->PreEditChange(nullptr);
 	Tex->SRGB = bSRGB;
-	Tex->CompressionSettings = bSRGB ? TC_Default : TC_VectorDisplacementmap;
+	// Use DXT5/BC3 compression (TC_Default) for both sRGB and linear RGBA atlases — 4x less VRAM than uncompressed TC_VectorDisplacementmap!
+	Tex->CompressionSettings = TC_Default;
+	// Keep Mip 0 resident because Octahedral Impostor samples TextureObjectParameter inside Custom HLSL (opaque to Texture Streamer UV metrics)!
+	Tex->NeverStream = true;
 	Tex->AddressX = TA_Clamp;
 	Tex->AddressY = TA_Clamp;
 	Tex->MipGenSettings = TMGS_FromTextureGroup;
@@ -146,17 +173,23 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	const PFT::FTreeMeshData LOD2 = PFT::FTreeMeshBuilder::BuildSemanticLOD2(Skeleton, Params, Seed64);
 
 	// 2. Offscreen-bake LOD2 Twig Cluster Atlas & LOD3/LOD4 Octahedral Impostor Atlases
+	//    sampling the real synthesized PBR Bark & Botanical Foliage Sprig textures!
+	const PFT::FPBRBarkTextureSet& CPUBarkTex = GetCachedCPUBarkSet(Params.Trunk.BarkStyle);
+	const PFT::FPBRFoliageSprigSet& CPUFoliageTex = GetCachedCPUFoliageSet(Params.Foliage.SprigStyle, Params.Foliage);
+
 	const PFT::FTreeMeshData TwigClusterMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Params, Seed64);
 	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(
-		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution);
+		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution, &CPUBarkTex, &CPUFoliageTex);
 
 	const PFT::FImpostorAtlasData ImpostorAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
-		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron);
+		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron,
+		&CPUBarkTex, &CPUFoliageTex);
 
 	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
 		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, /*bCrossedFourTriangles=*/true);
+	// Use 4-triangle orthogonal crossed planes for zero-WPO LOD4 so all 360-degree random tree yaws stay full-width with zero VSM shadow invalidation!
 	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, /*bCrossedFourTriangles=*/false);
+		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, /*bCrossedFourTriangles=*/true);
 
 	// 3. Save baked atlas textures
 	const FString TexFolder = OutputPackageFolder / TEXT("Textures");
@@ -174,7 +207,7 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_MaskSSS"), *BaseAssetName),
 		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.MaskSSSRGBA8, false);
 
-	// 4. Resolve or auto-initialize Master Materials & create Species Material Instances
+	// 4. Resolve or auto-initialize Master Materials & 1024x1024 PBR Bark/Sprig Textures
 	UMaterialInterface* BarkMaster = (SpeciesAsset && !SpeciesAsset->BarkMasterMaterial.IsNull())
 		? SpeciesAsset->BarkMasterMaterial.LoadSynchronous() : nullptr;
 	UMaterialInterface* FoliageMaster = (SpeciesAsset && !SpeciesAsset->FoliageMasterMaterial.IsNull())
@@ -193,14 +226,47 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		if (!ImpostorMaster) ImpostorMaster = CoreBundle.ImpostorMasterMaterial;
 	}
 
+	// Resolve PBR Bark & Botanical Sprig Texture2D assets (user overrides or built-in 1024x1024 synthesized sets)
+	FTreeBarkTextureAssetSet BarkTexSet;
+	if (SpeciesAsset)
+	{
+		BarkTexSet.Albedo = SpeciesAsset->BarkAlbedoTex.LoadSynchronous();
+		BarkTexSet.Normal = SpeciesAsset->BarkNormalTex.LoadSynchronous();
+		BarkTexSet.ORM    = SpeciesAsset->BarkORMTex.LoadSynchronous();
+	}
+	if (!BarkTexSet.Albedo || !BarkTexSet.Normal || !BarkTexSet.ORM)
+	{
+		BarkTexSet = FTreeAssetFactory::GetOrSynthesizeBarkTextureSet(Params.Trunk.BarkStyle);
+	}
+
+	FTreeFoliageTextureAssetSet FoliageTexSet;
+	if (SpeciesAsset)
+	{
+		FoliageTexSet.BaseColorAlpha = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous();
+		FoliageTexSet.NormalSSS      = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous();
+		FoliageTexSet.RoughAO        = SpeciesAsset->FoliageRoughAOTex.LoadSynchronous();
+	}
+	if (!FoliageTexSet.BaseColorAlpha || !FoliageTexSet.NormalSSS || !FoliageTexSet.RoughAO)
+	{
+		FoliageTexSet = FTreeAssetFactory::GetOrSynthesizeFoliageTextureSet(Params.Foliage.SprigStyle);
+	}
+
 	const FString MatFolder = OutputPackageFolder / TEXT("Materials");
 	FTreeStaticMeshMaterialSet MatSet;
 
 	if (UMaterialInstanceConstant* BarkMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Bark"), *BaseAssetName)))
 	{
 		BarkMIC->SetParentEditorOnly(BarkMaster);
-		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
-			FLinearColor(Params.Trunk.BarkBaseColor.X, Params.Trunk.BarkBaseColor.Y, Params.Trunk.BarkBaseColor.Z, 1.0f));
+		const PFT::Vec3 RefCol = PFT::FBotanicalTextureSynthesizer::GetBarkStyleReferenceColor(Params.Trunk.BarkStyle);
+		const FLinearColor NormalizedBarkTint(
+			FMath::Clamp(Params.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), 0.45f, 1.75f),
+			FMath::Clamp(Params.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), 0.45f, 1.75f),
+			FMath::Clamp(Params.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
+			1.0f);
+		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")), NormalizedBarkTint);
+		if (BarkTexSet.Albedo) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkAlbedoTex")), BarkTexSet.Albedo);
+		if (BarkTexSet.Normal) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkNormalTex")), BarkTexSet.Normal);
+		if (BarkTexSet.ORM)    BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkORMTex")), BarkTexSet.ORM);
 		ApplySpeciesPhenologyParamsToMIC(BarkMIC, Params);
 		BarkMIC->PostEditChange();
 		SavePackageToDisk(BarkMIC);
@@ -209,10 +275,16 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 
 	if (UMaterialInstanceConstant* LeafMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Foliage"), *BaseAssetName)))
 	{
+		const bool bUsesSprigAtlas = (Params.Foliage.GeometryMode != PFT::ELeafGeometryMode::OpaqueSolidLeaf);
 		LeafMIC->SetParentEditorOnly(FoliageMaster);
 		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
 			FLinearColor(Params.Foliage.SummerLeafColor.X, Params.Foliage.SummerLeafColor.Y, Params.Foliage.SummerLeafColor.Z, 1.0f));
-		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 0.0f);
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), bUsesSprigAtlas ? 1.0f : 0.0f);
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 0.0f);
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), bUsesSprigAtlas ? 1.0f : 0.0f);
+		if (FoliageTexSet.BaseColorAlpha) LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), FoliageTexSet.BaseColorAlpha);
+		if (FoliageTexSet.NormalSSS)      LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageNormalSSSTex")), FoliageTexSet.NormalSSS);
+		if (FoliageTexSet.RoughAO)        LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageRoughAOTex")), FoliageTexSet.RoughAO);
 		ApplySpeciesPhenologyParamsToMIC(LeafMIC, Params);
 		LeafMIC->PostEditChange();
 		SavePackageToDisk(LeafMIC);
@@ -223,7 +295,12 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		TwigMIC->SetParentEditorOnly(FoliageMaster);
 		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 1.0f);
-		TwigMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("AlphaCardTexture")), Result.TwigCardBaseColorTex);
+		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 1.0f);
+		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), 0.0f);
+		if (Result.TwigCardBaseColorTex)
+		{
+			TwigMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), Result.TwigCardBaseColorTex);
+		}
 		ApplySpeciesPhenologyParamsToMIC(TwigMIC, Params);
 		TwigMIC->PostEditChange();
 		SavePackageToDisk(TwigMIC);
@@ -237,6 +314,8 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 			BlossomMIC->SetParentEditorOnly(BlossomMaster);
 			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
 				FLinearColor(Params.Foliage.BlossomFruitColor.X, Params.Foliage.BlossomFruitColor.Y, Params.Foliage.BlossomFruitColor.Z, 1.0f));
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 0.0f);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 1.0f);
 			ApplySpeciesPhenologyParamsToMIC(BlossomMIC, Params);
 			BlossomMIC->PostEditChange();
 			SavePackageToDisk(BlossomMIC);

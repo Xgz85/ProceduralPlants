@@ -7,6 +7,7 @@
 
 class AActor;
 class UStaticMesh;
+class UStaticMeshComponent;
 class UTexture2D;
 class UTreeVariantPoolAsset;
 
@@ -73,6 +74,10 @@ public:
 	/** Capture the entire top-level UE 5.9 Editor Slate window (Viewport + Outliner + Details) to PNG */
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
 	static bool CaptureEditorWindowToPng(const FString& OutputPngPath);
+
+	/** Force a discrete LOD index (1 = LOD0 .. 5 = LOD4, 0 = Auto) and recreate its render state immediately */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
+	static bool ForceStaticMeshComponentLOD(UStaticMeshComponent* StaticMeshComponent, int32 ForcedLodModel);
 
 	/** Export any baked Texture2D asset (e.g. Octahedral Impostor atlas) straight to a PNG for inspection */
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")

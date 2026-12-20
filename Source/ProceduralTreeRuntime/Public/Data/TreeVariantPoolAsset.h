@@ -69,11 +69,11 @@ public:
 
 	/** Default cull start distance (cm) for HISM/ISM instances */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "500000"))
-	int32 InstanceStartCullDistanceCm = 65000;
+	int32 InstanceStartCullDistanceCm = 115000;
 
 	/** Default cull end distance (cm) for HISM/ISM instances */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "600000"))
-	int32 InstanceEndCullDistanceCm = 90000;
+	int32 InstanceEndCullDistanceCm = 165000;
 
 	/** Hard WPO cutoff distance (cm) protecting Virtual Shadow Maps cache pages */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "500", ClampMax = "25000"))

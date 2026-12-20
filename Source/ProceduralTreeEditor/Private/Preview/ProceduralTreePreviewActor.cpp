@@ -1,13 +1,17 @@
 #include "Preview/ProceduralTreePreviewActor.h"
 
 #include "Async/Async.h"
+#include "Baking/TreeAssetFactory.h"
 #include "Baking/TreeStaticMeshExporter.h"
 #include "Climate/ClimateSeasonSubsystem.h"
+#include "Core/BotanicalTextureSynthesizer.h"
 #include "Core/TreeMeshBuilder.h"
 #include "Core/TreeSkeletonGenerator.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "ProceduralMeshComponent.h"
@@ -336,28 +340,72 @@ void AProceduralTreePreviewActor::ApplyGeneratedMeshOnGameThread(
 			/*bCreateCollision=*/false,
 			/*bSRGBConversion=*/false);
 
-		// Assign matching material from SpeciesAsset if available
+		// Assign species-configured dynamic PBR material instance so live Preview shows real 1024x1024 bark & sprigs!
 		if (SpeciesAsset)
 		{
-			UMaterialInterface* Mat = nullptr;
-			if (Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::Bark) && !SpeciesAsset->BarkMasterMaterial.IsNull())
+			const PFT::FTreeCoreParams LiveParams = BuildActiveCoreParams(/*bForceHighRes=*/false);
+			UMaterialInterface* BaseMat = nullptr;
+			const bool bIsBarkSlot = (Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::Bark));
+			const bool bIsFoliageSlot = (Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::Foliage)
+				|| Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::TwigCard));
+			const bool bIsBlossomSlot = (Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::BlossomFruit));
+
+			if (bIsBarkSlot && !SpeciesAsset->BarkMasterMaterial.IsNull())
 			{
-				Mat = SpeciesAsset->BarkMasterMaterial.LoadSynchronous();
+				BaseMat = SpeciesAsset->BarkMasterMaterial.LoadSynchronous();
 			}
-			else if ((Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::Foliage)
-				|| Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::TwigCard))
-				&& !SpeciesAsset->FoliageMasterMaterial.IsNull())
+			else if (bIsFoliageSlot && !SpeciesAsset->FoliageMasterMaterial.IsNull())
 			{
-				Mat = SpeciesAsset->FoliageMasterMaterial.LoadSynchronous();
+				BaseMat = SpeciesAsset->FoliageMasterMaterial.LoadSynchronous();
 			}
-			else if (Src.MaterialSlot == static_cast<int32>(PFT::ETreeMaterialSlot::BlossomFruit)
-				&& !SpeciesAsset->BlossomFruitMasterMaterial.IsNull())
+			else if (bIsBlossomSlot && !SpeciesAsset->BlossomFruitMasterMaterial.IsNull())
 			{
-				Mat = SpeciesAsset->BlossomFruitMasterMaterial.LoadSynchronous();
+				BaseMat = SpeciesAsset->BlossomFruitMasterMaterial.LoadSynchronous();
 			}
-			if (Mat)
+
+			if (BaseMat)
 			{
-				PreviewMeshComponent->SetMaterial(SecIdx, Mat);
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, PreviewMeshComponent);
+				if (MID)
+				{
+					MID->SetScalarParameterValue(TEXT("IsEvergreen"), LiveParams.Phenology.bIsEvergreen ? 1.0f : 0.0f);
+					MID->SetScalarParameterValue(TEXT("BudburstTempC"), LiveParams.Phenology.BudburstTempC);
+					MID->SetScalarParameterValue(TEXT("AutumnStartTempC"), LiveParams.Phenology.AutumnStartTempC);
+					MID->SetScalarParameterValue(TEXT("LeafDropTempC"), LiveParams.Phenology.LeafDropTempC);
+					MID->SetScalarParameterValue(TEXT("SnowRetentionFactor"), LiveParams.Phenology.SnowRetentionFactor);
+					MID->SetVectorParameterValue(TEXT("SpringLeafColor"), FLinearColor(LiveParams.Foliage.SpringLeafColor.X, LiveParams.Foliage.SpringLeafColor.Y, LiveParams.Foliage.SpringLeafColor.Z, 1.0f));
+					MID->SetVectorParameterValue(TEXT("SummerLeafColor"), FLinearColor(LiveParams.Foliage.SummerLeafColor.X, LiveParams.Foliage.SummerLeafColor.Y, LiveParams.Foliage.SummerLeafColor.Z, 1.0f));
+					MID->SetVectorParameterValue(TEXT("AutumnLeafColor"), FLinearColor(LiveParams.Foliage.AutumnLeafColor.X, LiveParams.Foliage.AutumnLeafColor.Y, LiveParams.Foliage.AutumnLeafColor.Z, 1.0f));
+					MID->SetVectorParameterValue(TEXT("MossColor"), FLinearColor(LiveParams.Trunk.MossColor.X, LiveParams.Trunk.MossColor.Y, LiveParams.Trunk.MossColor.Z, 1.0f));
+
+					if (bIsBarkSlot)
+					{
+						const PFT::Vec3 RefCol = PFT::FBotanicalTextureSynthesizer::GetBarkStyleReferenceColor(LiveParams.Trunk.BarkStyle);
+						MID->SetVectorParameterValue(TEXT("BaseAlbedoColor"), FLinearColor(
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), 0.45f, 1.75f),
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), 0.45f, 1.75f),
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
+							1.0f));
+						if (UTexture2D* T = SpeciesAsset->BarkAlbedoTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkAlbedoTex"), T);
+						if (UTexture2D* T = SpeciesAsset->BarkNormalTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkNormalTex"), T);
+						if (UTexture2D* T = SpeciesAsset->BarkORMTex.LoadSynchronous())    MID->SetTextureParameterValue(TEXT("BarkORMTex"), T);
+					}
+					else if (bIsFoliageSlot)
+					{
+						const bool bUsesSprig = (LiveParams.Foliage.GeometryMode != PFT::ELeafGeometryMode::OpaqueSolidLeaf);
+						MID->SetScalarParameterValue(TEXT("UseAlphaTexture"), bUsesSprig ? 1.0f : 0.0f);
+						MID->SetScalarParameterValue(TEXT("IsPreTintedCard"), 0.0f);
+						MID->SetScalarParameterValue(TEXT("UseSprigNormalMap"), bUsesSprig ? 1.0f : 0.0f);
+						if (UTexture2D* T = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("FoliageBaseColorAlphaTex"), T);
+						if (UTexture2D* T = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous())      MID->SetTextureParameterValue(TEXT("FoliageNormalSSSTex"), T);
+						if (UTexture2D* T = SpeciesAsset->FoliageRoughAOTex.LoadSynchronous())        MID->SetTextureParameterValue(TEXT("FoliageRoughAOTex"), T);
+					}
+					PreviewMeshComponent->SetMaterial(SecIdx, MID);
+				}
+				else
+				{
+					PreviewMeshComponent->SetMaterial(SecIdx, BaseMat);
+				}
 			}
 		}
 	}

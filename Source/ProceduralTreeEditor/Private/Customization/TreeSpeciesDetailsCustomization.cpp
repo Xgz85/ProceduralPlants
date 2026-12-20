@@ -44,7 +44,7 @@ void FTreeSpeciesDetailsCustomization::CustomizeDetails(IDetailLayoutBuilder& De
 			});
 	};
 
-	ActionsCat.AddCustomRow(LOCTEXT("PresetsRowFilter", "Apply Botanical Preset"))
+	ActionsCat.AddCustomRow(LOCTEXT("PresetsRowFilter", "Apply Botanical Preset Row 1"))
 	.WholeRowContent()
 	[
 		SNew(SHorizontalBox)
@@ -54,7 +54,29 @@ void FTreeSpeciesDetailsCustomization::CustomizeDetails(IDetailLayoutBuilder& De
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
 		[
+			MakePresetButton(LOCTEXT("PresetMaple", "Japanese Maple"), ETreeSpeciesPresetBP::JapaneseMaple)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+		[
 			MakePresetButton(LOCTEXT("PresetPine", "Ancient Pine"), ETreeSpeciesPresetBP::AncientPine)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+		[
+			MakePresetButton(LOCTEXT("PresetSpruce", "Alpine Spruce"), ETreeSpeciesPresetBP::AlpineSpruce)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+		[
+			MakePresetButton(LOCTEXT("PresetWillow", "Weeping Willow"), ETreeSpeciesPresetBP::WeepingWillow)
+		]
+	];
+
+	ActionsCat.AddCustomRow(LOCTEXT("PresetsRowFilter2", "Apply Botanical Preset Row 2"))
+	.WholeRowContent()
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+		[
+			MakePresetButton(LOCTEXT("PresetBirch", "Silver Birch"), ETreeSpeciesPresetBP::SilverBirch)
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
 		[
@@ -62,7 +84,11 @@ void FTreeSpeciesDetailsCustomization::CustomizeDetails(IDetailLayoutBuilder& De
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
 		[
-			MakePresetButton(LOCTEXT("PresetDeadwood", "Deadwood / Sapling"), ETreeSpeciesPresetBP::DeadwoodSapling)
+			MakePresetButton(LOCTEXT("PresetSakura", "Sakura Cherry"), ETreeSpeciesPresetBP::SakuraCherry)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+		[
+			MakePresetButton(LOCTEXT("PresetDeadwood", "Deadwood Snag"), ETreeSpeciesPresetBP::DeadwoodSapling)
 		]
 	];
 }

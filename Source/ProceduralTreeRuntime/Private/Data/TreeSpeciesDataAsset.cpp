@@ -47,12 +47,14 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	const PFT::FTreeCoreParams Core = PFT::MakePresetParams(static_cast<PFT::ETreeSpeciesPreset>(InPreset));
 
 	DefaultAgeNormalized = Core.AgeNormalized;
+	Architecture = static_cast<ETreeArchitectureModelBP>(Core.Architecture);
 	SelfPruningStrength = Core.SelfPruningStrength;
 	EnvironmentalBias = PFT::ToFVector(Core.EnvironmentalBias);
 
 	Trunk.TreeHeightCm = Core.Trunk.TreeHeightCm;
 	Trunk.BaseRadiusCm = Core.Trunk.BaseRadiusCm;
 	Trunk.CrownBaseRatio = Core.Trunk.CrownBaseRatio;
+	Trunk.MainStemCount = Core.Trunk.MainStemCount;
 	Trunk.PipeModelExponent = Core.Trunk.PipeModelExponent;
 	Trunk.MinTipRadiusCm = Core.Trunk.MinTipRadiusCm;
 	Trunk.TrunkTwistDeg = Core.Trunk.TrunkTwistDeg;
@@ -60,6 +62,7 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Trunk.KnotBumpStrength = Core.Trunk.KnotBumpStrength;
 	Trunk.LOD0RadialSegments = Core.Trunk.LOD0RadialSegments;
 	Trunk.BarkUVTilingPerMeter = Core.Trunk.BarkUVTilingPerMeter;
+	Trunk.BarkStyle = static_cast<EBarkTextureStyleBP>(Core.Trunk.BarkStyle);
 	Trunk.BarkBaseColor = FLinearColor(Core.Trunk.BarkBaseColor.X, Core.Trunk.BarkBaseColor.Y, Core.Trunk.BarkBaseColor.Z, 1.0f);
 	Trunk.MossColor = FLinearColor(Core.Trunk.MossColor.X, Core.Trunk.MossColor.Y, Core.Trunk.MossColor.Z, 1.0f);
 	Trunk.BarkMossHeightRatio = Core.Trunk.BarkMossHeightRatio;
@@ -70,6 +73,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	RootFlare.FlareRadiusMultiplier = Core.Root.FlareRadiusMultiplier;
 	RootFlare.ButtressRidgeSharpness = Core.Root.ButtressRidgeSharpness;
 	RootFlare.RootNoiseAmplitude = Core.Root.RootNoiseAmplitude;
+	RootFlare.SurfaceRootCount = Core.Root.SurfaceRootCount;
+	RootFlare.SurfaceRootReachMultiplier = Core.Root.SurfaceRootReachMultiplier;
 	RootFlare.TerrainRootExtensionCm = Core.Root.TerrainRootExtensionCm;
 	RootFlare.TerrainSlopeDegrees = Core.Root.TerrainSlopeDegrees;
 	RootFlare.TerrainSlopeAzimuthDeg = Core.Root.TerrainSlopeAzimuthDeg;
@@ -77,6 +82,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Crown.Shape = static_cast<ETreeCrownEnvelopeBP>(Core.Crown.Shape);
 	Crown.CrownRadiusCm = Core.Crown.CrownRadiusCm;
 	Crown.CrownHeightCm = Core.Crown.CrownHeightCm;
+	Crown.SubCrownLobeCount = Core.Crown.SubCrownLobeCount;
+	Crown.WhorlTierCount = Core.Crown.WhorlTierCount;
 	Crown.CrownAsymmetryOffsetCm = FVector2D(Core.Crown.CrownAsymmetryOffsetCm.X, Core.Crown.CrownAsymmetryOffsetCm.Y);
 	Crown.AttractorCount = Core.Crown.AttractorCount;
 	Crown.AttractionRadiusCm = Core.Crown.AttractionRadiusCm;
@@ -101,6 +108,7 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Foliage.bGenerateFoliage = Core.Foliage.bGenerateFoliage;
 	Foliage.Phyllotaxis = static_cast<ETreePhyllotaxisBP>(Core.Foliage.Phyllotaxis);
 	Foliage.GeometryMode = static_cast<ETreeLeafGeometryModeBP>(Core.Foliage.GeometryMode);
+	Foliage.SprigStyle = static_cast<EFoliageSprigStyleBP>(Core.Foliage.SprigStyle);
 	Foliage.LeavesPerNode = Core.Foliage.LeavesPerNode;
 	Foliage.MinFoliageBranchLevel = Core.Foliage.MinFoliageBranchLevel;
 	Foliage.LeafLengthCm = Core.Foliage.LeafLengthCm;
@@ -109,6 +117,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Foliage.LeafMidribFold = Core.Foliage.LeafMidribFold;
 	Foliage.CanopyNormalTransferWeight = Core.Foliage.CanopyNormalTransferWeight;
 	Foliage.FoliageDensity = Core.Foliage.FoliageDensity;
+	Foliage.WeepingCurtainLengthCm = Core.Foliage.WeepingCurtainLengthCm;
+	Foliage.AerialRootCount = Core.Foliage.AerialRootCount;
 	Foliage.BlossomFruitRatio = Core.Foliage.BlossomFruitRatio;
 	Foliage.BlossomSizeCm = Core.Foliage.BlossomSizeCm;
 	Foliage.SummerLeafColor = FLinearColor(Core.Foliage.SummerLeafColor.X, Core.Foliage.SummerLeafColor.Y, Core.Foliage.SummerLeafColor.Z, 1.0f);
@@ -143,6 +153,7 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 {
 	PFT::FTreeCoreParams Out;
 	Out.Preset = static_cast<PFT::ETreeSpeciesPreset>(SpeciesPreset);
+	Out.Architecture = static_cast<PFT::ETreeArchitectureModel>(Architecture);
 	Out.AgeNormalized = (AgeOverride >= 0.0f) ? FMath::Clamp(AgeOverride, 0.0f, 1.0f) : DefaultAgeNormalized;
 	Out.SelfPruningStrength = SelfPruningStrength;
 	Out.EnvironmentalBias = PFT::FromFVector(EnvironmentalBias);
@@ -151,6 +162,7 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Trunk.TreeHeightCm = Trunk.TreeHeightCm;
 	Out.Trunk.BaseRadiusCm = Trunk.BaseRadiusCm;
 	Out.Trunk.CrownBaseRatio = Trunk.CrownBaseRatio;
+	Out.Trunk.MainStemCount = Trunk.MainStemCount;
 	Out.Trunk.PipeModelExponent = Trunk.PipeModelExponent;
 	Out.Trunk.MinTipRadiusCm = Trunk.MinTipRadiusCm;
 	Out.Trunk.TrunkTwistDeg = Trunk.TrunkTwistDeg;
@@ -158,6 +170,7 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Trunk.KnotBumpStrength = Trunk.KnotBumpStrength;
 	Out.Trunk.LOD0RadialSegments = Trunk.LOD0RadialSegments;
 	Out.Trunk.BarkUVTilingPerMeter = Trunk.BarkUVTilingPerMeter;
+	Out.Trunk.BarkStyle = static_cast<PFT::EBarkTextureStyle>(Trunk.BarkStyle);
 	Out.Trunk.BarkBaseColor = {Trunk.BarkBaseColor.R, Trunk.BarkBaseColor.G, Trunk.BarkBaseColor.B};
 	Out.Trunk.MossColor = {Trunk.MossColor.R, Trunk.MossColor.G, Trunk.MossColor.B};
 	Out.Trunk.BarkMossHeightRatio = Trunk.BarkMossHeightRatio;
@@ -169,6 +182,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Root.FlareRadiusMultiplier = RootFlare.FlareRadiusMultiplier;
 	Out.Root.ButtressRidgeSharpness = RootFlare.ButtressRidgeSharpness;
 	Out.Root.RootNoiseAmplitude = RootFlare.RootNoiseAmplitude;
+	Out.Root.SurfaceRootCount = RootFlare.SurfaceRootCount;
+	Out.Root.SurfaceRootReachMultiplier = RootFlare.SurfaceRootReachMultiplier;
 	Out.Root.TerrainRootExtensionCm = RootFlare.TerrainRootExtensionCm;
 	Out.Root.TerrainSlopeDegrees = RootFlare.TerrainSlopeDegrees;
 	Out.Root.TerrainSlopeAzimuthDeg = RootFlare.TerrainSlopeAzimuthDeg;
@@ -176,6 +191,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Crown.Shape = static_cast<PFT::ECrownEnvelopeShape>(Crown.Shape);
 	Out.Crown.CrownRadiusCm = Crown.CrownRadiusCm;
 	Out.Crown.CrownHeightCm = Crown.CrownHeightCm;
+	Out.Crown.SubCrownLobeCount = Crown.SubCrownLobeCount;
+	Out.Crown.WhorlTierCount = Crown.WhorlTierCount;
 	Out.Crown.CrownAsymmetryOffsetCm = {static_cast<float>(Crown.CrownAsymmetryOffsetCm.X), static_cast<float>(Crown.CrownAsymmetryOffsetCm.Y)};
 	Out.Crown.AttractorCount = Crown.AttractorCount;
 	Out.Crown.AttractionRadiusCm = Crown.AttractionRadiusCm;
@@ -204,6 +221,7 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Foliage.bGenerateFoliage = Foliage.bGenerateFoliage;
 	Out.Foliage.Phyllotaxis = static_cast<PFT::EPhyllotaxisMode>(Foliage.Phyllotaxis);
 	Out.Foliage.GeometryMode = static_cast<PFT::ELeafGeometryMode>(Foliage.GeometryMode);
+	Out.Foliage.SprigStyle = static_cast<PFT::EFoliageSprigStyle>(Foliage.SprigStyle);
 	Out.Foliage.LeavesPerNode = Foliage.LeavesPerNode;
 	Out.Foliage.MinFoliageBranchLevel = Foliage.MinFoliageBranchLevel;
 	Out.Foliage.LeafLengthCm = Foliage.LeafLengthCm;
@@ -212,6 +230,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Foliage.LeafMidribFold = Foliage.LeafMidribFold;
 	Out.Foliage.CanopyNormalTransferWeight = Foliage.CanopyNormalTransferWeight;
 	Out.Foliage.FoliageDensity = Foliage.FoliageDensity;
+	Out.Foliage.WeepingCurtainLengthCm = Foliage.WeepingCurtainLengthCm;
+	Out.Foliage.AerialRootCount = Foliage.AerialRootCount;
 	Out.Foliage.BlossomFruitRatio = Foliage.BlossomFruitRatio;
 	Out.Foliage.BlossomSizeCm = Foliage.BlossomSizeCm;
 	Out.Foliage.SummerLeafColor = {Foliage.SummerLeafColor.R, Foliage.SummerLeafColor.G, Foliage.SummerLeafColor.B};

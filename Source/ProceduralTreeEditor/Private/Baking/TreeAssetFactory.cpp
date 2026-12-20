@@ -2,18 +2,19 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Climate/ClimateSeasonSubsystem.h"
+#include "Core/BotanicalTextureSynthesizer.h"
 #include "Data/TreeSpeciesDataAsset.h"
+#include "Engine/Texture2D.h"
 #include "Materials/Material.h"
-#include "Materials/MaterialExpressionAppendVector.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionObjectPositionWS.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
-#include "Materials/MaterialExpressionPixelNormalWS.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -64,6 +65,81 @@ namespace
 		Args.TopLevelFlags = RF_Public | RF_Standalone;
 		Args.SaveFlags = SAVE_NoError;
 		return UPackage::SavePackage(Pkg, Asset, *Filename, Args);
+	}
+
+	UTexture2D* SaveSynthesizedTexture2D(
+		const FString& Folder,
+		const FString& Name,
+		int32 Width,
+		int32 Height,
+		const std::vector<uint8_t>& RGBA8Data,
+		bool bSRGB,
+		TextureCompressionSettings Compression,
+		TextureAddress AddressMode)
+	{
+		if (Width <= 0 || Height <= 0 || RGBA8Data.size() != static_cast<size_t>(Width) * static_cast<size_t>(Height) * 4u)
+		{
+			return nullptr;
+		}
+
+		UTexture2D* Tex = FindOrCreateAsset<UTexture2D>(Folder, Name);
+		if (!Tex)
+		{
+			return nullptr;
+		}
+
+		// UE FTextureSource TSF_BGRA8 expects BGRA byte ordering
+		TArray<uint8> BGRA;
+		BGRA.SetNumUninitialized(Width * Height * 4);
+		for (int32 i = 0; i < Width * Height; ++i)
+		{
+			const int32 Base = i * 4;
+			BGRA[Base + 0] = RGBA8Data[static_cast<size_t>(Base + 2)]; // B
+			BGRA[Base + 1] = RGBA8Data[static_cast<size_t>(Base + 1)]; // G
+			BGRA[Base + 2] = RGBA8Data[static_cast<size_t>(Base + 0)]; // R
+			BGRA[Base + 3] = RGBA8Data[static_cast<size_t>(Base + 3)]; // A
+		}
+
+		Tex->PreEditChange(nullptr);
+		Tex->SRGB = bSRGB;
+		Tex->CompressionSettings = Compression;
+		Tex->AddressX = AddressMode;
+		Tex->AddressY = AddressMode;
+		Tex->MipGenSettings = TMGS_FromTextureGroup;
+		Tex->Source.Init(Width, Height, 1, 1, TSF_BGRA8, BGRA.GetData());
+		Tex->UpdateResource();
+		Tex->PostEditChange();
+
+		SaveAssetPackage(Tex);
+		return Tex;
+	}
+
+	const TCHAR* GetBarkStyleName(PFT::EBarkTextureStyle Style)
+	{
+		switch (Style)
+		{
+			case PFT::EBarkTextureStyle::FissuredBroadleaf: return TEXT("FissuredBroadleaf");
+			case PFT::EBarkTextureStyle::PlatedConifer:     return TEXT("PlatedConifer");
+			case PFT::EBarkTextureStyle::PeelingBirch:      return TEXT("PeelingBirch");
+			case PFT::EBarkTextureStyle::FibrousAncient:    return TEXT("FibrousAncient");
+			default:                                        return TEXT("FissuredBroadleaf");
+		}
+	}
+
+	const TCHAR* GetSprigStyleName(PFT::EFoliageSprigStyle Style)
+	{
+		switch (Style)
+		{
+			case PFT::EFoliageSprigStyle::OakLobedSprig:      return TEXT("OakLobed");
+			case PFT::EFoliageSprigStyle::MaplePalmateSprig:  return TEXT("MaplePalmate");
+			case PFT::EFoliageSprigStyle::PineNeedleFan:      return TEXT("PineNeedleFan");
+			case PFT::EFoliageSprigStyle::SpruceNeedleSpray:  return TEXT("SpruceNeedleSpray");
+			case PFT::EFoliageSprigStyle::WillowHangingFrond: return TEXT("WillowHangingFrond");
+			case PFT::EFoliageSprigStyle::BirchSerratedSprig: return TEXT("BirchSerrated");
+			case PFT::EFoliageSprigStyle::BanyanLaurelSprig:  return TEXT("BanyanLaurel");
+			case PFT::EFoliageSprigStyle::SakuraBlossomSprig: return TEXT("SakuraBlossom");
+			default:                                          return TEXT("OakLobed");
+		}
 	}
 
 	template <typename TExpr>
@@ -150,6 +226,26 @@ namespace
 		return Node;
 	}
 
+	UMaterialExpressionTextureSampleParameter2D* AddTexSampleParam(
+		UMaterial* Mat,
+		FName Name,
+		UTexture2D* DefaultTex,
+		EMaterialSamplerType SamplerType,
+		UMaterialExpressionTextureCoordinate* UVNode,
+		int32 X,
+		int32 Y)
+	{
+		UMaterialExpressionTextureSampleParameter2D* Node = AddExpr<UMaterialExpressionTextureSampleParameter2D>(Mat, X, Y);
+		Node->ParameterName = Name;
+		Node->Texture = DefaultTex;
+		Node->SamplerType = SamplerType;
+		if (UVNode)
+		{
+			Node->Coordinates.Connect(0, UVNode);
+		}
+		return Node;
+	}
+
 	void AddCustomInput(UMaterialExpressionCustom* Custom, FName Name, UMaterialExpression* SourceExpr, int32 OutputIndex = 0)
 	{
 		FCustomInput& Input = Custom->Inputs.AddDefaulted_GetRef();
@@ -169,18 +265,18 @@ namespace
 		UMaterialExpressionPerInstanceCustomData* PID1_WindPhase,
 		UMaterialExpressionPerInstanceCustomData* PID6_Age)
 	{
-		UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -900, 720);
+		UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -900, 760);
 		UV2->CoordinateIndex = 2;
 
-		UMaterialExpressionCollectionParameter* MPC_WindTime = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindTimeAccumulated, -900, 820);
-		UMaterialExpressionCollectionParameter* MPC_WindDir = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindDirAndPrecip, -900, 900);
-		UMaterialExpressionCollectionParameter* MPC_WindSpeed = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindSpeedMps, -900, 980);
-		UMaterialExpressionCollectionParameter* MPC_WindGust = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindGustStrength, -900, 1060);
-		UMaterialExpressionCollectionParameter* MPC_WPOFade = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WPOFadeStartCm, -900, 1140);
-		UMaterialExpressionCollectionParameter* MPC_WPODisable = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WPODisableDistanceCm, -900, 1220);
-		UMaterialExpressionCollectionParameter* MPC_FreezeVSM = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_FreezeFarWindForVSM, -900, 1300);
+		UMaterialExpressionCollectionParameter* MPC_WindTime = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindTimeAccumulated, -900, 860);
+		UMaterialExpressionCollectionParameter* MPC_WindDir = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindDirAndPrecip, -900, 940);
+		UMaterialExpressionCollectionParameter* MPC_WindSpeed = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindSpeedMps, -900, 1020);
+		UMaterialExpressionCollectionParameter* MPC_WindGust = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WindGustStrength, -900, 1100);
+		UMaterialExpressionCollectionParameter* MPC_WPOFade = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WPOFadeStartCm, -900, 1180);
+		UMaterialExpressionCollectionParameter* MPC_WPODisable = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_WPODisableDistanceCm, -900, 1260);
+		UMaterialExpressionCollectionParameter* MPC_FreezeVSM = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_FreezeFarWindForVSM, -900, 1340);
 
-		UMaterialExpressionCustom* WindCustom = AddExpr<UMaterialExpressionCustom>(Mat, -420, 860);
+		UMaterialExpressionCustom* WindCustom = AddExpr<UMaterialExpressionCustom>(Mat, -420, 900);
 		WindCustom->Description = TEXT("PFT_HierarchicalWindWPO_VSMProtected");
 		WindCustom->OutputType = CMOT_Float3;
 		WindCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreeWind.ush"));
@@ -213,13 +309,7 @@ namespace
 		Mat->MaxWorldPositionOffsetDisplacement = 45.0f;
 	}
 
-	/** Helper that wires TreePhenologyClimate.ush onto Bark, Foliage, or Blossom master material */
-	void BuildStandardTreeMaterial(
-		UMaterial* Mat,
-		UMaterialParameterCollection* MPC,
-		float MaterialMaskType,
-		const FLinearColor& DefaultBaseAlbedo,
-		bool bMaskedTwoSidedFoliage)
+	void ClearMaterialPins(UMaterial* Mat)
 	{
 		UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
 		Ed->BaseColor.Expression = nullptr;
@@ -227,169 +317,93 @@ namespace
 		Ed->OpacityMask.Expression = nullptr;
 		Ed->SubsurfaceColor.Expression = nullptr;
 		Ed->Normal.Expression = nullptr;
+		Ed->AmbientOcclusion.Expression = nullptr;
 		Ed->WorldPositionOffset.Expression = nullptr;
 		Mat->GetExpressionCollection().Empty();
-		Mat->DitheredLODTransition = true;
-
-		if (bMaskedTwoSidedFoliage)
-		{
-			Mat->BlendMode = BLEND_Masked;
-			Mat->SetShadingModel(MSM_TwoSidedFoliage);
-			Mat->TwoSided = true;
-			Mat->OpacityMaskClipValue = 0.35f;
-		}
-		else
-		{
-			Mat->BlendMode = BLEND_Opaque;
-			Mat->SetShadingModel(MSM_DefaultLit);
-			Mat->TwoSided = false;
-		}
-
-		// Core geometric & instance inputs (VertexNormalWS is valid in both VS & PS!)
-		UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1200, -400);
-		UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1200, -300);
-		UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1200, -140);
-		UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1200, -80);
-		UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1200, -20);
-		UV0->CoordinateIndex = 0;
-
-		// Unpack PID[0..7] with sensible defaults for preview meshes
-		UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1200, 60);
-		UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1200, 120);
-		UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1200, 180);
-		UMaterialExpressionPerInstanceCustomData* PID3 = AddPID(Mat, 3, 0.0f, -1200, 240);
-		UMaterialExpressionPerInstanceCustomData* PID4 = AddPID(Mat, 4, 1.0f, -1200, 300);
-		UMaterialExpressionPerInstanceCustomData* PID5 = AddPID(Mat, 5, 0.8f, -1200, 360);
-		UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1200, 420);
-		UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1200, 480);
-
-		// Global MPC climate parameters
-		UMaterialExpressionCollectionParameter* MPC_Day = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -950, -520);
-		UMaterialExpressionCollectionParameter* MPC_Temp = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -950, -450);
-		UMaterialExpressionCollectionParameter* MPC_Lapse = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -950, -380);
-		UMaterialExpressionCollectionParameter* MPC_SeaZ = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -950, -310);
-		UMaterialExpressionCollectionParameter* MPC_Snow = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -950, -240);
-		UMaterialExpressionCollectionParameter* MPC_SSSDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -950, -170);
-		UMaterialExpressionCollectionParameter* MPC_NormDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_DetailNormalDisableDistanceCm, -950, -100);
-
-		// Species Material Instance overrides
-		UMaterialExpressionVectorParameter* P_BaseColor = AddVectorParam(Mat, TEXT("BaseAlbedoColor"), DefaultBaseAlbedo, -950, 0);
-		UMaterialExpressionVectorParameter* P_SpringCol = AddVectorParam(Mat, TEXT("SpringLeafColor"), FLinearColor(0.28f, 0.46f, 0.08f, 1.0f), -950, 100);
-		UMaterialExpressionVectorParameter* P_SummerCol = AddVectorParam(Mat, TEXT("SummerLeafColor"), FLinearColor(0.10f, 0.26f, 0.06f, 1.0f), -950, 200);
-		UMaterialExpressionVectorParameter* P_AutumnCol = AddVectorParam(Mat, TEXT("AutumnLeafColor"), FLinearColor(0.64f, 0.24f, 0.03f, 1.0f), -950, 300);
-		UMaterialExpressionVectorParameter* P_MossCol = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.11f, 0.22f, 0.08f, 1.0f), -950, 400);
-
-		UMaterialExpressionScalarParameter* P_Evergreen = AddScalarParam(Mat, TEXT("IsEvergreen"), 0.0f, -720, -420);
-		UMaterialExpressionScalarParameter* P_BudTemp = AddScalarParam(Mat, TEXT("BudburstTempC"), 11.0f, -720, -350);
-		UMaterialExpressionScalarParameter* P_AutumnTemp = AddScalarParam(Mat, TEXT("AutumnStartTempC"), 14.5f, -720, -280);
-		UMaterialExpressionScalarParameter* P_DropTemp = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -720, -210);
-		UMaterialExpressionScalarParameter* P_SnowRet = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.9f, -720, -140);
-		UMaterialExpressionScalarParameter* P_UseAlphaTex = AddScalarParam(Mat, TEXT("UseAlphaTexture"), 0.0f, -720, -70);
-		UMaterialExpressionTextureObjectParameter* P_AlphaCardTex = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -720, 0);
-		P_AlphaCardTex->ParameterName = TEXT("AlphaCardTexture");
-
-		// Phenology Custom HLSL node with multiple outputs
-		UMaterialExpressionCustom* PhenoCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -100);
-		PhenoCustom->Description = TEXT("PFT_ClimatePhenologyShading");
-		PhenoCustom->OutputType = CMOT_Float3; // Main output = Final Albedo
-		PhenoCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
-		PhenoCustom->Inputs.Empty();
-		PhenoCustom->AdditionalOutputs.Empty();
-
-		FCustomOutput& OutRough = PhenoCustom->AdditionalOutputs.AddDefaulted_GetRef();
-		OutRough.OutputName = TEXT("OutRoughness");
-		OutRough.OutputType = CMOT_Float1;
-
-		FCustomOutput& OutMask = PhenoCustom->AdditionalOutputs.AddDefaulted_GetRef();
-		OutMask.OutputName = TEXT("OutOpacityMask");
-		OutMask.OutputType = CMOT_Float1;
-
-		FCustomOutput& OutSSS = PhenoCustom->AdditionalOutputs.AddDefaulted_GetRef();
-		OutSSS.OutputName = TEXT("OutSSS");
-		OutSSS.OutputType = CMOT_Float3;
-
-		AddCustomInput(PhenoCustom, TEXT("BaseAlbedo"), P_BaseColor);
-		AddCustomInput(PhenoCustom, TEXT("WorldPos"), WorldPos);
-		AddCustomInput(PhenoCustom, TEXT("CamPos"), CamPos);
-		AddCustomInput(PhenoCustom, TEXT("WorldNorm"), VertNorm);
-		AddCustomInput(PhenoCustom, TEXT("VertColRGB"), VertCol, 0);
-		AddCustomInput(PhenoCustom, TEXT("VertColA"), VertCol, 4);
-		AddCustomInput(PhenoCustom, TEXT("UV0"), UV0);
-		AddCustomInput(PhenoCustom, TEXT("UseAlphaTex"), P_UseAlphaTex);
-		AddCustomInput(PhenoCustom, TEXT("AlphaCardTex"), P_AlphaCardTex);
-		AddCustomInput(PhenoCustom, TEXT("PID0"), PID0);
-		AddCustomInput(PhenoCustom, TEXT("PID1"), PID1);
-		AddCustomInput(PhenoCustom, TEXT("PID2"), PID2);
-		AddCustomInput(PhenoCustom, TEXT("PID3"), PID3);
-		AddCustomInput(PhenoCustom, TEXT("PID4"), PID4);
-		AddCustomInput(PhenoCustom, TEXT("PID5"), PID5);
-		AddCustomInput(PhenoCustom, TEXT("PID6"), PID6);
-		AddCustomInput(PhenoCustom, TEXT("PID7"), PID7);
-		AddCustomInput(PhenoCustom, TEXT("SeasonDay"), MPC_Day);
-		AddCustomInput(PhenoCustom, TEXT("BaseTempC"), MPC_Temp);
-		AddCustomInput(PhenoCustom, TEXT("LapseRate"), MPC_Lapse);
-		AddCustomInput(PhenoCustom, TEXT("SeaLevelZ"), MPC_SeaZ);
-		AddCustomInput(PhenoCustom, TEXT("GlobalSnow"), MPC_Snow);
-		AddCustomInput(PhenoCustom, TEXT("SSSDist"), MPC_SSSDist);
-		AddCustomInput(PhenoCustom, TEXT("DetailNormDist"), MPC_NormDist);
-		AddCustomInput(PhenoCustom, TEXT("IsEvergreen"), P_Evergreen);
-		AddCustomInput(PhenoCustom, TEXT("BudTemp"), P_BudTemp);
-		AddCustomInput(PhenoCustom, TEXT("AutumnTemp"), P_AutumnTemp);
-		AddCustomInput(PhenoCustom, TEXT("DropTemp"), P_DropTemp);
-		AddCustomInput(PhenoCustom, TEXT("SnowRet"), P_SnowRet);
-		AddCustomInput(PhenoCustom, TEXT("SpringCol"), P_SpringCol);
-		AddCustomInput(PhenoCustom, TEXT("SummerCol"), P_SummerCol);
-		AddCustomInput(PhenoCustom, TEXT("AutumnCol"), P_AutumnCol);
-		AddCustomInput(PhenoCustom, TEXT("MossCol"), P_MossCol);
-
-		PhenoCustom->Code = FString::Printf(TEXT(
-			"float3 AlbedoIn = BaseAlbedo.rgb;\n"
-			"float  OpacityIn = 1.0f;\n"
-			"if (UseAlphaTex > 0.5f)\n"
-			"{\n"
-			"    float4 CardSample = AlphaCardTex.Sample(AlphaCardTexSampler, UV0);\n"
-			"    AlbedoIn = CardSample.rgb;\n"
-			"    OpacityIn = CardSample.a;\n"
-			"}\n"
-			"else\n"
-			"{\n"
-			"    float Furrow1 = sin(UV0.x * 62.8318f + sin(UV0.y * 4.5f) * 1.4f);\n"
-			"    float Furrow2 = sin(UV0.x * 138.23f - UV0.y * 11.0f);\n"
-			"    float BarkRidge = 0.65f + 0.35f * saturate(0.55f + 0.30f * Furrow1 + 0.18f * Furrow2);\n"
-			"    float LeafVar = lerp(0.76f, 1.24f, VertColA) * (0.88f + 0.18f * sin(UV0.y * 3.14159f));\n"
-			"    AlbedoIn *= lerp(BarkRidge, LeafVar, step(0.25f, %.2ff));\n"
-			"}\n"
-			"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
-			"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-			"    AlbedoIn, OpacityIn, WorldPos, CamPos, WorldNorm,\n"
-			"    VertColA, VertColRGB.b, %.2ff, Inst,\n"
-			"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
-			"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
-			"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
-			"OutRoughness = R.Roughness;\n"
-			"OutOpacityMask = R.OpacityMask;\n"
-			"OutSSS = R.SubsurfaceColor;\n"
-			"return R.Albedo;\n"),
-			MaterialMaskType, MaterialMaskType);
-		PhenoCustom->RebuildOutputs();
-
-		Ed->BaseColor.Connect(0, PhenoCustom);
-		Ed->Roughness.Connect(1, PhenoCustom);
-		if (bMaskedTwoSidedFoliage)
-		{
-			Ed->OpacityMask.Connect(2, PhenoCustom);
-			Ed->SubsurfaceColor.Connect(3, PhenoCustom);
-		}
-
-		// Wire hierarchical wind WPO with VSM cutoff (uses VertexNormalWS for vertex shader!)
-		WireWindWPOGraph(Mat, MPC, bMaskedTwoSidedFoliage ? 1.0f : 0.0f, WorldPos, CamPos, VertNorm, VertCol, PID1, PID6);
-
-		Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
-		Mat->SetMaterialUsage(MATUSAGE_Nanite);
-		Mat->PreEditChange(nullptr);
-		Mat->PostEditChange();
 	}
 } // namespace
+
+FTreeBarkTextureAssetSet FTreeAssetFactory::GetOrSynthesizeBarkTextureSet(
+	PFT::EBarkTextureStyle Style,
+	const FString& RootPackageFolder,
+	int32 Resolution,
+	bool bForceRegenerate)
+{
+	const FString BarkTexFolder = RootPackageFolder / TEXT("Textures") / TEXT("Bark");
+	const FString StyleTag = GetBarkStyleName(Style);
+
+	const FString AlbedoName = FString::Printf(TEXT("T_Bark_%s_Albedo"), *StyleTag);
+	const FString NormalName = FString::Printf(TEXT("T_Bark_%s_Normal"), *StyleTag);
+	const FString ORMName    = FString::Printf(TEXT("T_Bark_%s_ORM"), *StyleTag);
+
+	FTreeBarkTextureAssetSet Out;
+	if (!bForceRegenerate)
+	{
+		const FString P1 = BarkTexFolder / AlbedoName + TEXT(".") + AlbedoName;
+		const FString P2 = BarkTexFolder / NormalName + TEXT(".") + NormalName;
+		const FString P3 = BarkTexFolder / ORMName    + TEXT(".") + ORMName;
+		UTexture2D* E1 = LoadObject<UTexture2D>(nullptr, *P1);
+		UTexture2D* E2 = LoadObject<UTexture2D>(nullptr, *P2);
+		UTexture2D* E3 = LoadObject<UTexture2D>(nullptr, *P3);
+		if (E1 && E2 && E3 && E1->Source.GetSizeX() == Resolution)
+		{
+			Out.Albedo = E1;
+			Out.Normal = E2;
+			Out.ORM = E3;
+			return Out;
+		}
+	}
+
+	const uint32 Seed = 101u + static_cast<uint32>(Style) * 919u;
+	const PFT::FPBRBarkTextureSet Synth = PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, Resolution, Seed);
+
+	Out.Albedo = SaveSynthesizedTexture2D(BarkTexFolder, AlbedoName, Synth.Width, Synth.Height, Synth.AlbedoRGBA8, true, TC_Default, TA_Wrap);
+	Out.Normal = SaveSynthesizedTexture2D(BarkTexFolder, NormalName, Synth.Width, Synth.Height, Synth.NormalRGBA8, false, TC_Normalmap, TA_Wrap);
+	Out.ORM    = SaveSynthesizedTexture2D(BarkTexFolder, ORMName,    Synth.Width, Synth.Height, Synth.ORMRGBA8,    false, TC_Masks, TA_Wrap);
+	return Out;
+}
+
+FTreeFoliageTextureAssetSet FTreeAssetFactory::GetOrSynthesizeFoliageTextureSet(
+	PFT::EFoliageSprigStyle Style,
+	const FString& RootPackageFolder,
+	int32 Resolution,
+	bool bForceRegenerate)
+{
+	const FString FoliageTexFolder = RootPackageFolder / TEXT("Textures") / TEXT("Foliage");
+	const FString StyleTag = GetSprigStyleName(Style);
+
+	const FString BCName   = FString::Printf(TEXT("T_Sprig_%s_BC_A"), *StyleTag);
+	const FString NormName = FString::Printf(TEXT("T_Sprig_%s_NormalSSS"), *StyleTag);
+	const FString RAOName  = FString::Printf(TEXT("T_Sprig_%s_RoughAO"), *StyleTag);
+
+	FTreeFoliageTextureAssetSet Out;
+	if (!bForceRegenerate)
+	{
+		const FString P1 = FoliageTexFolder / BCName   + TEXT(".") + BCName;
+		const FString P2 = FoliageTexFolder / NormName + TEXT(".") + NormName;
+		const FString P3 = FoliageTexFolder / RAOName  + TEXT(".") + RAOName;
+		UTexture2D* E1 = LoadObject<UTexture2D>(nullptr, *P1);
+		UTexture2D* E2 = LoadObject<UTexture2D>(nullptr, *P2);
+		UTexture2D* E3 = LoadObject<UTexture2D>(nullptr, *P3);
+		if (E1 && E2 && E3 && E1->Source.GetSizeX() == Resolution)
+		{
+			Out.BaseColorAlpha = E1;
+			Out.NormalSSS = E2;
+			Out.RoughAO = E3;
+			return Out;
+		}
+	}
+
+	const uint32 Seed = 202u + static_cast<uint32>(Style) * 1237u;
+	PFT::FFoliageCoreParams DefaultFoliage;
+	const PFT::FPBRFoliageSprigSet Synth = PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, DefaultFoliage, Resolution, Seed);
+
+	// Note: NormalSSS & RoughAO store 4 linear channels (including Alpha=SSSThickness), so use TC_Default + SRGB=false (not BC5 TC_Normalmap!)
+	Out.BaseColorAlpha = SaveSynthesizedTexture2D(FoliageTexFolder, BCName,   Synth.Width, Synth.Height, Synth.BaseColorOpacityRGBA8, true,  TC_Default, TA_Clamp);
+	Out.NormalSSS      = SaveSynthesizedTexture2D(FoliageTexFolder, NormName, Synth.Width, Synth.Height, Synth.NormalSSSRGBA8,        false, TC_Default, TA_Clamp);
+	Out.RoughAO        = SaveSynthesizedTexture2D(FoliageTexFolder, RAOName,  Synth.Width, Synth.Height, Synth.RoughAORGBA8,          false, TC_Default, TA_Clamp);
+	return Out;
+}
 
 UMaterialParameterCollection* FTreeAssetFactory::CreateOrUpdateClimateMPC(const FString& PackagePath)
 {
@@ -455,19 +469,147 @@ UMaterialParameterCollection* FTreeAssetFactory::CreateOrUpdateClimateMPC(const 
 	return MPC;
 }
 
-UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(const FString& PackagePath, UMaterialParameterCollection* MPC)
+UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
+	const FString& PackagePath,
+	UMaterialParameterCollection* MPC,
+	const FTreeBarkTextureAssetSet& DefaultBarkTextures)
 {
 	UMaterial* Mat = FindOrCreateAsset<UMaterial>(PackagePath, TEXT("M_TreeBark_Master"));
 	if (!Mat)
 	{
 		return nullptr;
 	}
-	BuildStandardTreeMaterial(Mat, MPC, 0.0f, FLinearColor(0.20f, 0.15f, 0.11f, 1.0f), /*bMaskedTwoSidedFoliage=*/false);
+
+	ClearMaterialPins(Mat);
+	Mat->DitheredLODTransition = true;
+	Mat->BlendMode = BLEND_Opaque;
+	Mat->SetShadingModel(MSM_DefaultLit);
+	Mat->TwoSided = false;
+	Mat->bTangentSpaceNormal = true;
+
+	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1350, -440);
+	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1350, -340);
+	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1350, -200);
+	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1350, -100);
+	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, 0);
+	UV0->CoordinateIndex = 0;
+
+	// PBR Bark Texture Parameters (wired to 1024x1024 synthesized PBR textures by default!)
+	UMaterialExpressionTextureSampleParameter2D* TexBarkAlbedo = AddTexSampleParam(
+		Mat, TEXT("BarkAlbedoTex"), DefaultBarkTextures.Albedo, SAMPLERTYPE_Color, UV0, -1050, -680);
+	UMaterialExpressionTextureSampleParameter2D* TexBarkNormal = AddTexSampleParam(
+		Mat, TEXT("BarkNormalTex"), DefaultBarkTextures.Normal, SAMPLERTYPE_Normal, UV0, -1050, -480);
+	UMaterialExpressionTextureSampleParameter2D* TexBarkORM = AddTexSampleParam(
+		Mat, TEXT("BarkORMTex"), DefaultBarkTextures.ORM, SAMPLERTYPE_Masks, UV0, -1050, -280);
+
+	UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1350, 100);
+	UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1350, 160);
+	UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1350, 220);
+	UMaterialExpressionPerInstanceCustomData* PID3 = AddPID(Mat, 3, 0.0f, -1350, 280);
+	UMaterialExpressionPerInstanceCustomData* PID4 = AddPID(Mat, 4, 1.0f, -1350, 340);
+	UMaterialExpressionPerInstanceCustomData* PID5 = AddPID(Mat, 5, 0.8f, -1350, 400);
+	UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1350, 460);
+	UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1350, 520);
+
+	UMaterialExpressionCollectionParameter* MPC_Day      = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -1050, -80);
+	UMaterialExpressionCollectionParameter* MPC_Temp     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -1050, -10);
+	UMaterialExpressionCollectionParameter* MPC_Lapse    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -1050, 60);
+	UMaterialExpressionCollectionParameter* MPC_SeaZ     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -1050, 130);
+	UMaterialExpressionCollectionParameter* MPC_Snow     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -1050, 200);
+	UMaterialExpressionCollectionParameter* MPC_SSSDist  = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -1050, 270);
+	UMaterialExpressionCollectionParameter* MPC_NormDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_DetailNormalDisableDistanceCm, -1050, 340);
+
+	// Species Material Instance overrides (BaseAlbedoColor acts as normalized artistic tint around 1.0!)
+	UMaterialExpressionVectorParameter* P_BarkTint = AddVectorParam(Mat, TEXT("BaseAlbedoColor"), FLinearColor(1.0f, 1.0f, 1.0f, 1.0f), -780, -320);
+	UMaterialExpressionVectorParameter* P_MossCol  = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.045f, 0.085f, 0.025f, 1.0f), -780, -210);
+	UMaterialExpressionScalarParameter* P_SnowRet  = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -780, -100);
+	UMaterialExpressionScalarParameter* P_NormStr  = AddScalarParam(Mat, TEXT("NormalStrength"), 1.15f, -780, -20);
+
+	UMaterialExpressionCustom* BarkCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -160);
+	BarkCustom->Description = TEXT("PFT_PBRBark_CreviceMoss_Snow");
+	BarkCustom->OutputType = CMOT_Float3;
+	BarkCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
+	BarkCustom->Inputs.Empty();
+	BarkCustom->AdditionalOutputs.Empty();
+
+	auto AddOut = [&](FName Name, ECustomMaterialOutputType Type)
+	{
+		FCustomOutput& O = BarkCustom->AdditionalOutputs.AddDefaulted_GetRef();
+		O.OutputName = Name;
+		O.OutputType = Type;
+	};
+	AddOut(TEXT("OutRoughness"), CMOT_Float1);
+	AddOut(TEXT("OutTangentNormal"), CMOT_Float3);
+	AddOut(TEXT("OutAO"), CMOT_Float1);
+
+	AddCustomInput(BarkCustom, TEXT("BarkAlbedoSample"), TexBarkAlbedo, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkNormalSample"), TexBarkNormal, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkORMSample"), TexBarkORM, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkTint"), P_BarkTint);
+	AddCustomInput(BarkCustom, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(BarkCustom, TEXT("CamPos"), CamPos);
+	AddCustomInput(BarkCustom, TEXT("WorldNorm"), VertNorm);
+	AddCustomInput(BarkCustom, TEXT("VertColRGB"), VertCol, 0);
+	AddCustomInput(BarkCustom, TEXT("VertColA"), VertCol, 4);
+	AddCustomInput(BarkCustom, TEXT("PID0"), PID0);
+	AddCustomInput(BarkCustom, TEXT("PID1"), PID1);
+	AddCustomInput(BarkCustom, TEXT("PID2"), PID2);
+	AddCustomInput(BarkCustom, TEXT("PID3"), PID3);
+	AddCustomInput(BarkCustom, TEXT("PID4"), PID4);
+	AddCustomInput(BarkCustom, TEXT("PID5"), PID5);
+	AddCustomInput(BarkCustom, TEXT("PID6"), PID6);
+	AddCustomInput(BarkCustom, TEXT("PID7"), PID7);
+	AddCustomInput(BarkCustom, TEXT("SeasonDay"), MPC_Day);
+	AddCustomInput(BarkCustom, TEXT("BaseTempC"), MPC_Temp);
+	AddCustomInput(BarkCustom, TEXT("LapseRate"), MPC_Lapse);
+	AddCustomInput(BarkCustom, TEXT("SeaLevelZ"), MPC_SeaZ);
+	AddCustomInput(BarkCustom, TEXT("GlobalSnow"), MPC_Snow);
+	AddCustomInput(BarkCustom, TEXT("SSSDist"), MPC_SSSDist);
+	AddCustomInput(BarkCustom, TEXT("DetailNormDist"), MPC_NormDist);
+	AddCustomInput(BarkCustom, TEXT("SnowRet"), P_SnowRet);
+	AddCustomInput(BarkCustom, TEXT("MossCol"), P_MossCol);
+	AddCustomInput(BarkCustom, TEXT("NormStr"), P_NormStr);
+
+	BarkCustom->Code = TEXT(
+		"float3 AlbedoIn = BarkAlbedoSample * BarkTint.rgb;\n"
+		"float  CavityAO = lerp(0.42f, 1.0f, BarkORMSample.r * VertColA);\n"
+		"float  RoughIn  = clamp(BarkORMSample.g, 0.45f, 0.96f);\n"
+		"float  HeightIn = BarkORMSample.b;\n"
+		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
+		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
+		"    AlbedoIn, 1.0f, RoughIn, CavityAO, HeightIn, 0.0f, 0.0f,\n"
+		"    WorldPos, CamPos, WorldNorm, 0.5f, VertColRGB.b, 0.0f, Inst,\n"
+		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
+		"    1.0f, 10.0f, 14.0f, 2.0f, SnowRet,\n"
+		"    float3(0.05f, 0.1f, 0.03f), float3(0.05f, 0.1f, 0.03f), float3(0.2f, 0.1f, 0.03f), MossCol.rgb);\n"
+		"float3 DetailN = normalize(float3(BarkNormalSample.xy * NormStr, max(0.15f, BarkNormalSample.z)));\n"
+		"OutRoughness = R.Roughness;\n"
+		"OutTangentNormal = normalize(lerp(float3(0.0f, 0.0f, 1.0f), DetailN, R.DetailNormalWeight * (1.0f - R.SnowAmount * 0.65f)));\n"
+		"OutAO = CavityAO;\n"
+		"return R.Albedo;\n");
+	BarkCustom->RebuildOutputs();
+
+	UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
+	Ed->BaseColor.Connect(0, BarkCustom);
+	Ed->Roughness.Connect(1, BarkCustom);
+	Ed->Normal.Connect(2, BarkCustom);
+	Ed->AmbientOcclusion.Connect(3, BarkCustom);
+
+	WireWindWPOGraph(Mat, MPC, 0.0f, WorldPos, CamPos, VertNorm, VertCol, PID1, PID6);
+
+	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
+	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+	Mat->PreEditChange(nullptr);
+	Mat->PostEditChange();
 	SaveAssetPackage(Mat);
 	return Mat;
 }
 
-UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(const FString& PackagePath, UMaterialParameterCollection* MPC, bool bIsBlossomVariant)
+UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
+	const FString& PackagePath,
+	UMaterialParameterCollection* MPC,
+	const FTreeFoliageTextureAssetSet& DefaultFoliageTextures,
+	bool bIsBlossomVariant)
 {
 	const FString AssetName = bIsBlossomVariant ? TEXT("M_TreeBlossomFruit_Master") : TEXT("M_TreeFoliage_Master");
 	UMaterial* Mat = FindOrCreateAsset<UMaterial>(PackagePath, AssetName);
@@ -475,17 +617,245 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(const FString&
 	{
 		return nullptr;
 	}
-	BuildStandardTreeMaterial(
-		Mat,
-		MPC,
-		bIsBlossomVariant ? 1.0f : 0.5f,
-		bIsBlossomVariant ? FLinearColor(0.85f, 0.62f, 0.68f, 1.0f) : FLinearColor(0.11f, 0.27f, 0.07f, 1.0f),
-		/*bMaskedTwoSidedFoliage=*/true);
+
+	ClearMaterialPins(Mat);
+	Mat->DitheredLODTransition = true;
+	Mat->BlendMode = BLEND_Masked;
+	Mat->SetShadingModel(MSM_TwoSidedFoliage);
+	Mat->TwoSided = true;
+	Mat->OpacityMaskClipValue = 0.35f;
+	Mat->bTangentSpaceNormal = true;
+
+	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1350, -480);
+	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1350, -380);
+	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1350, -240);
+	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1350, -140);
+	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, -40);
+	UV0->CoordinateIndex = 0;
+	UMaterialExpressionTextureCoordinate* UV1 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, 20);
+	UV1->CoordinateIndex = 1;
+	UMaterialExpressionTextureCoordinate* UV3 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, 80);
+	UV3->CoordinateIndex = 3;
+
+	// PBR Botanical Leaf-Sprig Atlas Parameters
+	UMaterialExpressionTextureSampleParameter2D* TexSprigBC = AddTexSampleParam(
+		Mat, TEXT("FoliageBaseColorAlphaTex"), DefaultFoliageTextures.BaseColorAlpha, SAMPLERTYPE_Color, UV0, -1050, -720);
+	UMaterialExpressionTextureSampleParameter2D* TexSprigNormSSS = AddTexSampleParam(
+		Mat, TEXT("FoliageNormalSSSTex"), DefaultFoliageTextures.NormalSSS, SAMPLERTYPE_LinearColor, UV0, -1050, -520);
+	UMaterialExpressionTextureSampleParameter2D* TexSprigRoughAO = AddTexSampleParam(
+		Mat, TEXT("FoliageRoughAOTex"), DefaultFoliageTextures.RoughAO, SAMPLERTYPE_LinearColor, UV0, -1050, -320);
+
+	UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1350, 160);
+	UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1350, 220);
+	UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1350, 280);
+	UMaterialExpressionPerInstanceCustomData* PID3 = AddPID(Mat, 3, 0.0f, -1350, 340);
+	UMaterialExpressionPerInstanceCustomData* PID4 = AddPID(Mat, 4, 1.0f, -1350, 400);
+	UMaterialExpressionPerInstanceCustomData* PID5 = AddPID(Mat, 5, 0.8f, -1350, 460);
+	UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1350, 520);
+	UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1350, 580);
+
+	UMaterialExpressionCollectionParameter* MPC_Day      = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -1050, -100);
+	UMaterialExpressionCollectionParameter* MPC_Temp     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -1050, -30);
+	UMaterialExpressionCollectionParameter* MPC_Lapse    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -1050, 40);
+	UMaterialExpressionCollectionParameter* MPC_SeaZ     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -1050, 110);
+	UMaterialExpressionCollectionParameter* MPC_Snow     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -1050, 180);
+	UMaterialExpressionCollectionParameter* MPC_SSSDist  = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -1050, 250);
+	UMaterialExpressionCollectionParameter* MPC_NormDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_DetailNormalDisableDistanceCm, -1050, 320);
+
+	const FLinearColor DefaultBase = bIsBlossomVariant
+		? FLinearColor(0.76f, 0.44f, 0.50f, 1.0f)
+		: FLinearColor(0.048f, 0.105f, 0.024f, 1.0f);
+
+	UMaterialExpressionVectorParameter* P_BaseColor = AddVectorParam(Mat, TEXT("BaseAlbedoColor"), DefaultBase, -780, -480);
+	UMaterialExpressionVectorParameter* P_SpringCol = AddVectorParam(Mat, TEXT("SpringLeafColor"), FLinearColor(0.105f, 0.195f, 0.032f, 1.0f), -780, -370);
+	UMaterialExpressionVectorParameter* P_SummerCol = AddVectorParam(Mat, TEXT("SummerLeafColor"), FLinearColor(0.048f, 0.105f, 0.024f, 1.0f), -780, -260);
+	UMaterialExpressionVectorParameter* P_AutumnCol = AddVectorParam(Mat, TEXT("AutumnLeafColor"), FLinearColor(0.340f, 0.095f, 0.012f, 1.0f), -780, -150);
+	UMaterialExpressionVectorParameter* P_MossCol   = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.045f, 0.085f, 0.025f, 1.0f), -780, -40);
+
+	UMaterialExpressionScalarParameter* P_Evergreen      = AddScalarParam(Mat, TEXT("IsEvergreen"), 0.0f, -780, 70);
+	UMaterialExpressionScalarParameter* P_BudTemp        = AddScalarParam(Mat, TEXT("BudburstTempC"), 11.0f, -780, 130);
+	UMaterialExpressionScalarParameter* P_AutumnTemp     = AddScalarParam(Mat, TEXT("AutumnStartTempC"), 14.5f, -780, 190);
+	UMaterialExpressionScalarParameter* P_DropTemp       = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -780, 250);
+	UMaterialExpressionScalarParameter* P_SnowRet        = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -780, 310);
+	UMaterialExpressionScalarParameter* P_UseAlphaTex    = AddScalarParam(Mat, TEXT("UseAlphaTexture"), bIsBlossomVariant ? 0.0f : 1.0f, -780, 370);
+	UMaterialExpressionScalarParameter* P_IsPreTinted    = AddScalarParam(Mat, TEXT("IsPreTintedCard"), 0.0f, -780, 430);
+	UMaterialExpressionScalarParameter* P_UseSprigNormal = AddScalarParam(Mat, TEXT("UseSprigNormalMap"), bIsBlossomVariant ? 0.0f : 1.0f, -780, 490);
+
+	const float DefaultRole = bIsBlossomVariant ? 1.0f : 0.5f;
+
+	// 1. Dedicated lightweight OpacityMask Custom Node (fast Depth/ShadowDepth pass, drops full deciduous sprig cards in winter!)
+	UMaterialExpressionCustom* OpacityCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -500);
+	OpacityCustom->Description = TEXT("PFT_FoliageOpacityMask_Abscission");
+	OpacityCustom->OutputType = CMOT_Float1;
+	OpacityCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
+	OpacityCustom->Inputs.Empty();
+	AddCustomInput(OpacityCustom, TEXT("SprigBCA"), TexSprigBC, 4);
+	AddCustomInput(OpacityCustom, TEXT("UseAlphaTex"), P_UseAlphaTex);
+	AddCustomInput(OpacityCustom, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(OpacityCustom, TEXT("VertColA"), VertCol, 4);
+	AddCustomInput(OpacityCustom, TEXT("PID2"), PID2);
+	AddCustomInput(OpacityCustom, TEXT("PID3"), PID3);
+	AddCustomInput(OpacityCustom, TEXT("PID4"), PID4);
+	AddCustomInput(OpacityCustom, TEXT("SeasonDay"), MPC_Day);
+	AddCustomInput(OpacityCustom, TEXT("BaseTempC"), MPC_Temp);
+	AddCustomInput(OpacityCustom, TEXT("LapseRate"), MPC_Lapse);
+	AddCustomInput(OpacityCustom, TEXT("SeaLevelZ"), MPC_SeaZ);
+	AddCustomInput(OpacityCustom, TEXT("IsEvergreen"), P_Evergreen);
+	AddCustomInput(OpacityCustom, TEXT("BudTemp"), P_BudTemp);
+	AddCustomInput(OpacityCustom, TEXT("DropTemp"), P_DropTemp);
+	OpacityCustom->Code = FString::Printf(TEXT(
+		"float OpIn = (UseAlphaTex > 0.5f) ? SprigBCA : 1.0f;\n"
+		"return PFT_EvaluateFoliageOpacityMask(\n"
+		"    OpIn, WorldPos, VertColA, %.2ff,\n"
+		"    PID2, PID3, PID4,\n"
+		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ,\n"
+		"    IsEvergreen, BudTemp, DropTemp);\n"),
+		DefaultRole);
+	OpacityCustom->RebuildOutputs();
+
+	// 2. Dedicated Tangent-Space Detail Normal Custom Node (veined leaf relief faded cleanly at far distance!)
+	UMaterialExpressionCustom* NormalCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -320);
+	NormalCustom->Description = TEXT("PFT_FoliageDetailNormal");
+	NormalCustom->OutputType = CMOT_Float3;
+	NormalCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/ProceduralFoliageTreeCommon.ush"));
+	NormalCustom->Inputs.Empty();
+	AddCustomInput(NormalCustom, TEXT("SprigNormRGB"), TexSprigNormSSS, 0);
+	AddCustomInput(NormalCustom, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(NormalCustom, TEXT("CamPos"), CamPos);
+	AddCustomInput(NormalCustom, TEXT("DetailNormDist"), MPC_NormDist);
+	AddCustomInput(NormalCustom, TEXT("UseAlphaTex"), P_UseAlphaTex);
+	AddCustomInput(NormalCustom, TEXT("IsPreTinted"), P_IsPreTinted);
+	AddCustomInput(NormalCustom, TEXT("UseSprigNormal"), P_UseSprigNormal);
+	NormalCustom->Code = TEXT(
+		"float3 N = float3(0.0f, 0.0f, 1.0f);\n"
+		"if (UseAlphaTex > 0.5f && IsPreTinted < 0.5f && UseSprigNormal > 0.5f)\n"
+		"{\n"
+		"    float DistFade = PFT_DistanceFadeFactor(length(WorldPos - CamPos), DetailNormDist * 0.60f, DetailNormDist);\n"
+		"    float3 MapN = normalize(SprigNormRGB * 2.0f - 1.0f);\n"
+		"    N = normalize(lerp(float3(0.0f, 0.0f, 1.0f), MapN, DistFade));\n"
+		"}\n"
+		"return N;\n");
+	NormalCustom->RebuildOutputs();
+
+	// 3. PBR Seasonal BaseColor + Roughness + Backlit Subsurface Scattering Custom Node
+	UMaterialExpressionCustom* FoliageCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -80);
+	FoliageCustom->Description = TEXT("PFT_BotanicalSprig_PBR_Phenology");
+	FoliageCustom->OutputType = CMOT_Float3;
+	FoliageCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
+	FoliageCustom->Inputs.Empty();
+	FoliageCustom->AdditionalOutputs.Empty();
+
+	auto AddOut = [&](FName Name, ECustomMaterialOutputType Type)
+	{
+		FCustomOutput& O = FoliageCustom->AdditionalOutputs.AddDefaulted_GetRef();
+		O.OutputName = Name;
+		O.OutputType = Type;
+	};
+	AddOut(TEXT("OutRoughness"), CMOT_Float1);
+	AddOut(TEXT("OutSSS"), CMOT_Float3);
+
+	AddCustomInput(FoliageCustom, TEXT("SprigBCRGB"), TexSprigBC, 0);
+	AddCustomInput(FoliageCustom, TEXT("SprigSSSA"), TexSprigNormSSS, 4);
+	AddCustomInput(FoliageCustom, TEXT("SprigRoughAORGB"), TexSprigRoughAO, 0);
+	AddCustomInput(FoliageCustom, TEXT("BaseAlbedo"), P_BaseColor);
+	AddCustomInput(FoliageCustom, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(FoliageCustom, TEXT("CamPos"), CamPos);
+	AddCustomInput(FoliageCustom, TEXT("WorldNorm"), VertNorm);
+	AddCustomInput(FoliageCustom, TEXT("VertColA"), VertCol, 4);
+	AddCustomInput(FoliageCustom, TEXT("UV1"), UV1);
+	AddCustomInput(FoliageCustom, TEXT("UV3"), UV3);
+	AddCustomInput(FoliageCustom, TEXT("UseAlphaTex"), P_UseAlphaTex);
+	AddCustomInput(FoliageCustom, TEXT("IsPreTinted"), P_IsPreTinted);
+	AddCustomInput(FoliageCustom, TEXT("PID0"), PID0);
+	AddCustomInput(FoliageCustom, TEXT("PID1"), PID1);
+	AddCustomInput(FoliageCustom, TEXT("PID2"), PID2);
+	AddCustomInput(FoliageCustom, TEXT("PID3"), PID3);
+	AddCustomInput(FoliageCustom, TEXT("PID4"), PID4);
+	AddCustomInput(FoliageCustom, TEXT("PID5"), PID5);
+	AddCustomInput(FoliageCustom, TEXT("PID6"), PID6);
+	AddCustomInput(FoliageCustom, TEXT("PID7"), PID7);
+	AddCustomInput(FoliageCustom, TEXT("SeasonDay"), MPC_Day);
+	AddCustomInput(FoliageCustom, TEXT("BaseTempC"), MPC_Temp);
+	AddCustomInput(FoliageCustom, TEXT("LapseRate"), MPC_Lapse);
+	AddCustomInput(FoliageCustom, TEXT("SeaLevelZ"), MPC_SeaZ);
+	AddCustomInput(FoliageCustom, TEXT("GlobalSnow"), MPC_Snow);
+	AddCustomInput(FoliageCustom, TEXT("SSSDist"), MPC_SSSDist);
+	AddCustomInput(FoliageCustom, TEXT("DetailNormDist"), MPC_NormDist);
+	AddCustomInput(FoliageCustom, TEXT("IsEvergreen"), P_Evergreen);
+	AddCustomInput(FoliageCustom, TEXT("BudTemp"), P_BudTemp);
+	AddCustomInput(FoliageCustom, TEXT("AutumnTemp"), P_AutumnTemp);
+	AddCustomInput(FoliageCustom, TEXT("DropTemp"), P_DropTemp);
+	AddCustomInput(FoliageCustom, TEXT("SnowRet"), P_SnowRet);
+	AddCustomInput(FoliageCustom, TEXT("SpringCol"), P_SpringCol);
+	AddCustomInput(FoliageCustom, TEXT("SummerCol"), P_SummerCol);
+	AddCustomInput(FoliageCustom, TEXT("AutumnCol"), P_AutumnCol);
+	AddCustomInput(FoliageCustom, TEXT("MossCol"), P_MossCol);
+
+	FoliageCustom->Code = FString::Printf(TEXT(
+		"float CanopyExposure = saturate(UV3.y * 0.65f + UV1.x * 0.22f + UV1.y * 0.22f);\n"
+		"float InteriorCanopyAO = lerp(0.48f, 1.08f, CanopyExposure);\n"
+		"float3 AlbedoIn = BaseAlbedo.rgb;\n"
+		"float  RoughIn = 0.42f;\n"
+		"float  LeafSelfAO = 1.0f;\n"
+		"float  SSSThick = 0.85f;\n"
+		"float  EffectiveRole = %.2ff;\n"
+		"float  PreTintFlag = IsPreTinted;\n"
+		"if (UseAlphaTex > 0.5f)\n"
+		"{\n"
+		"    AlbedoIn = SprigBCRGB;\n"
+		"    if (IsPreTinted < 0.5f)\n"
+		"    {\n"
+		"        LeafSelfAO = lerp(0.56f, 1.0f, SprigRoughAORGB.r);\n"
+		"        RoughIn = clamp(SprigRoughAORGB.g, 0.26f, 0.88f);\n"
+		"        float LeafVsStem = SprigRoughAORGB.b;\n"
+		"        EffectiveRole = lerp(0.0f, %.2ff, smoothstep(0.35f, 0.65f, LeafVsStem));\n"
+		"        SSSThick = SprigSSSA;\n"
+		"    }\n"
+		"    else\n"
+		"    {\n"
+		"        RoughIn = 0.50f;\n"
+		"    }\n"
+		"}\n"
+		"else\n"
+		"{\n"
+		"    PreTintFlag = 1.0f;\n"
+		"}\n"
+		"float SurfaceAO = LeafSelfAO * InteriorCanopyAO;\n"
+		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
+		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
+		"    AlbedoIn, 1.0f, RoughIn, SurfaceAO, 0.5f, SSSThick, PreTintFlag,\n"
+		"    WorldPos, CamPos, WorldNorm,\n"
+		"    VertColA, 0.0f, EffectiveRole, Inst,\n"
+		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
+		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
+		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
+		"OutRoughness = R.Roughness;\n"
+		"OutSSS = R.SubsurfaceColor;\n"
+		"return R.Albedo;\n"),
+		DefaultRole, DefaultRole);
+	FoliageCustom->RebuildOutputs();
+
+	UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
+	Ed->BaseColor.Connect(0, FoliageCustom);
+	Ed->Roughness.Connect(1, FoliageCustom);
+	Ed->SubsurfaceColor.Connect(2, FoliageCustom);
+	Ed->OpacityMask.Connect(0, OpacityCustom);
+	Ed->Normal.Connect(0, NormalCustom);
+
+	WireWindWPOGraph(Mat, MPC, 1.0f, WorldPos, CamPos, VertNorm, VertCol, PID1, PID6);
+
+	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
+	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+	Mat->PreEditChange(nullptr);
+	Mat->PostEditChange();
 	SaveAssetPackage(Mat);
 	return Mat;
 }
 
-UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString& PackagePath, UMaterialParameterCollection* MPC)
+UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
+	const FString& PackagePath,
+	UMaterialParameterCollection* MPC,
+	const FTreeFoliageTextureAssetSet& DefaultPlaceholderTextures)
 {
 	UMaterial* Mat = FindOrCreateAsset<UMaterial>(PackagePath, TEXT("M_TreeImpostor_Master"));
 	if (!Mat)
@@ -493,33 +863,39 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 		return nullptr;
 	}
 
-	Mat->GetExpressionCollection().Empty();
+	ClearMaterialPins(Mat);
 	Mat->DitheredLODTransition = true;
-	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->BlendMode = BLEND_Masked;
 	Mat->SetShadingModel(MSM_TwoSidedFoliage);
 	Mat->TwoSided = true;
-	Mat->OpacityMaskClipValue = 0.38f;
-	Mat->bTangentSpaceNormal = false; // Impostor outputs reconstructed World-Space normal directly!
+	Mat->OpacityMaskClipValue = 0.36f;
+	Mat->bTangentSpaceNormal = false; // Outputs reconstructed World-Space normal directly!
 
 	UMaterialExpressionTextureObjectParameter* TexBase = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1250, -520);
 	TexBase->ParameterName = TEXT("ImpostorBaseColorOpacity");
+	TexBase->SamplerType = SAMPLERTYPE_Color;
+	if (DefaultPlaceholderTextures.BaseColorAlpha) TexBase->Texture = DefaultPlaceholderTextures.BaseColorAlpha;
+
 	UMaterialExpressionTextureObjectParameter* TexNorm = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1250, -360);
 	TexNorm->ParameterName = TEXT("ImpostorNormalDepth");
+	TexNorm->SamplerType = SAMPLERTYPE_LinearColor;
+	if (DefaultPlaceholderTextures.NormalSSS) TexNorm->Texture = DefaultPlaceholderTextures.NormalSSS;
+
 	UMaterialExpressionTextureObjectParameter* TexMask = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1250, -200);
 	TexMask->ParameterName = TEXT("ImpostorMaskSSS");
+	TexMask->SamplerType = SAMPLERTYPE_LinearColor;
+	if (DefaultPlaceholderTextures.RoughAO) TexMask->Texture = DefaultPlaceholderTextures.RoughAO;
 
 	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, -40);
 	UV0->CoordinateIndex = 0;
 
 	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1250, 60);
-	UMaterialExpressionObjectPositionWS* ObjPos = AddExpr<UMaterialExpressionObjectPositionWS>(Mat, -1250, 140);
-	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1250, 220);
+	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1250, 140);
+	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1250, 220);
 
 	UMaterialExpressionScalarParameter* P_GridSize = AddScalarParam(Mat, TEXT("ImpostorGridSize"), 8.0f, -950, -520);
-	UMaterialExpressionScalarParameter* P_Hemi = AddScalarParam(Mat, TEXT("IsHemisphereOctahedron"), 1.0f, -950, -450);
+	UMaterialExpressionScalarParameter* P_Hemi     = AddScalarParam(Mat, TEXT("IsHemisphereOctahedron"), 1.0f, -950, -450);
 
-	// PID[0..7]
 	UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1250, 320);
 	UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1250, 380);
 	UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1250, 440);
@@ -529,28 +905,26 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1250, 680);
 	UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1250, 740);
 
-	// Global climate MPC
-	UMaterialExpressionCollectionParameter* MPC_Day = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -950, -360);
-	UMaterialExpressionCollectionParameter* MPC_Temp = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -950, -290);
-	UMaterialExpressionCollectionParameter* MPC_Lapse = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -950, -220);
-	UMaterialExpressionCollectionParameter* MPC_SeaZ = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -950, -150);
-	UMaterialExpressionCollectionParameter* MPC_Snow = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -950, -80);
+	UMaterialExpressionCollectionParameter* MPC_Day     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -950, -360);
+	UMaterialExpressionCollectionParameter* MPC_Temp    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -950, -290);
+	UMaterialExpressionCollectionParameter* MPC_Lapse   = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -950, -220);
+	UMaterialExpressionCollectionParameter* MPC_SeaZ    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -950, -150);
+	UMaterialExpressionCollectionParameter* MPC_Snow    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -950, -80);
 	UMaterialExpressionCollectionParameter* MPC_SSSDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -950, -10);
 
-	// Species phenology colors & thresholds
-	UMaterialExpressionVectorParameter* P_SpringCol = AddVectorParam(Mat, TEXT("SpringLeafColor"), FLinearColor(0.28f, 0.46f, 0.08f, 1.0f), -950, 100);
-	UMaterialExpressionVectorParameter* P_SummerCol = AddVectorParam(Mat, TEXT("SummerLeafColor"), FLinearColor(0.10f, 0.26f, 0.06f, 1.0f), -950, 200);
-	UMaterialExpressionVectorParameter* P_AutumnCol = AddVectorParam(Mat, TEXT("AutumnLeafColor"), FLinearColor(0.64f, 0.24f, 0.03f, 1.0f), -950, 300);
-	UMaterialExpressionVectorParameter* P_MossCol = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.11f, 0.22f, 0.08f, 1.0f), -950, 400);
-	UMaterialExpressionScalarParameter* P_Evergreen = AddScalarParam(Mat, TEXT("IsEvergreen"), 0.0f, -720, -340);
-	UMaterialExpressionScalarParameter* P_BudTemp = AddScalarParam(Mat, TEXT("BudburstTempC"), 11.0f, -720, -270);
+	UMaterialExpressionVectorParameter* P_SpringCol = AddVectorParam(Mat, TEXT("SpringLeafColor"), FLinearColor(0.105f, 0.195f, 0.032f, 1.0f), -950, 100);
+	UMaterialExpressionVectorParameter* P_SummerCol = AddVectorParam(Mat, TEXT("SummerLeafColor"), FLinearColor(0.048f, 0.105f, 0.024f, 1.0f), -950, 200);
+	UMaterialExpressionVectorParameter* P_AutumnCol = AddVectorParam(Mat, TEXT("AutumnLeafColor"), FLinearColor(0.340f, 0.095f, 0.012f, 1.0f), -950, 300);
+	UMaterialExpressionVectorParameter* P_MossCol   = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.045f, 0.085f, 0.025f, 1.0f), -950, 400);
+	UMaterialExpressionScalarParameter* P_Evergreen  = AddScalarParam(Mat, TEXT("IsEvergreen"), 0.0f, -720, -340);
+	UMaterialExpressionScalarParameter* P_BudTemp    = AddScalarParam(Mat, TEXT("BudburstTempC"), 11.0f, -720, -270);
 	UMaterialExpressionScalarParameter* P_AutumnTemp = AddScalarParam(Mat, TEXT("AutumnStartTempC"), 14.5f, -720, -200);
-	UMaterialExpressionScalarParameter* P_DropTemp = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -720, -130);
-	UMaterialExpressionScalarParameter* P_SnowRet = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.9f, -720, -60);
+	UMaterialExpressionScalarParameter* P_DropTemp   = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -720, -130);
+	UMaterialExpressionScalarParameter* P_SnowRet    = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -720, -60);
 
 	UMaterialExpressionCustom* ImpCustom = AddExpr<UMaterialExpressionCustom>(Mat, -320, -80);
 	ImpCustom->Description = TEXT("PFT_OctahedralImpostor_SeasonalSync");
-	ImpCustom->OutputType = CMOT_Float3; // Main output = Albedo
+	ImpCustom->OutputType = CMOT_Float3;
 	ImpCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreeOctahedralImpostor.ush"));
 	ImpCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
 	ImpCustom->Inputs.Empty();
@@ -572,8 +946,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	AddCustomInput(ImpCustom, TEXT("MaskTex"), TexMask);
 	AddCustomInput(ImpCustom, TEXT("CardUV"), UV0);
 	AddCustomInput(ImpCustom, TEXT("WorldPos"), WorldPos);
-	AddCustomInput(ImpCustom, TEXT("ObjPos"), ObjPos);
 	AddCustomInput(ImpCustom, TEXT("CamPos"), CamPos);
+	AddCustomInput(ImpCustom, TEXT("VertNorm"), VertNorm);
 	AddCustomInput(ImpCustom, TEXT("GridSize"), P_GridSize);
 	AddCustomInput(ImpCustom, TEXT("IsHemi"), P_Hemi);
 	AddCustomInput(ImpCustom, TEXT("PID0"), PID0);
@@ -601,23 +975,33 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	AddCustomInput(ImpCustom, TEXT("MossCol"), P_MossCol);
 
 	ImpCustom->Code = TEXT(
-		"float3x3 L2W = GetLocalToWorld3x3(Parameters);\n"
-		"float3 CamDirWS = normalize(CamPos - ObjPos);\n"
+		"FDFMatrix InstM = GetInstanceToWorldDF(Parameters);\n"
+		"float3x3 L2W = DFToFloat3x3(InstM);\n"
+		"float3 CamDirWS = normalize(CamPos - WorldPos);\n"
 		"float3 CamDirOS = normalize(float3(dot(CamDirWS, L2W[0]), dot(CamDirWS, L2W[1]), dot(CamDirWS, L2W[2])));\n"
+		"// Flip CardUV.x when viewing the back side of a static crossed plane so silhouette never mirrors!\n"
+		"float2 OrientedUV = CardUV;\n"
+		"if (dot(VertNorm, CamDirWS) < 0.0f) { OrientedUV.x = 1.0f - OrientedUV.x; }\n"
+		"// Smoothly fade out the nearly edge-on orthogonal plane so crossed 4-tri Impostors have ZERO vertical seam!\n"
+		"float2 HorzN = normalize(VertNorm.xy + float2(1e-5f, 0.0f));\n"
+		"float2 HorzV = normalize(CamDirWS.xy + float2(1e-5f, 0.0f));\n"
+		"float CardFacingWeight = smoothstep(0.54f, 0.72f, abs(dot(HorzN, HorzV)));\n"
 		"FPFTOctahedralSample S = PFT_SampleOctahedralImpostor(\n"
 		"    BaseTex, BaseTexSampler, NormTex, NormTexSampler, MaskTex, MaskTexSampler,\n"
-		"    CamDirOS, CardUV, GridSize, IsHemi);\n"
+		"    CamDirOS, OrientedUV, GridSize, IsHemi);\n"
 		"float3 WorldN = normalize(mul(S.ObjectNormal, L2W));\n"
 		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
+		"float BaseRough = lerp(0.84f, 0.50f, saturate(S.MaterialMask * 2.0f));\n"
 		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-		"    S.BaseColor, S.Opacity, WorldPos, CamPos, WorldN,\n"
+		"    S.BaseColor, S.Opacity, BaseRough, 1.0f, 0.5f, S.SSSWeight, 1.0f,\n"
+		"    WorldPos, CamPos, WorldN,\n"
 		"    S.PhenologyOrder, 0.0f, S.MaterialMask, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, 1000.0f,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
 		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
 		"OutNormalWS = WorldN;\n"
 		"OutRoughness = R.Roughness;\n"
-		"OutOpacityMask = R.OpacityMask;\n"
+		"OutOpacityMask = R.OpacityMask * CardFacingWeight;\n"
 		"OutSSS = R.SubsurfaceColor;\n"
 		"return R.Albedo;\n");
 	ImpCustom->RebuildOutputs();
@@ -629,37 +1013,10 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(const FString
 	Ed->OpacityMask.Connect(3, ImpCustom);
 	Ed->SubsurfaceColor.Connect(4, ImpCustom);
 
-	// Camera-facing billboard WPO strictly aligned to LOD0 bounding sphere (UV1=R,CenterZ; UV2=CenterXY; UV3=CornerSign)
-	UMaterialExpressionTextureCoordinate* UV1 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 500);
-	UV1->CoordinateIndex = 1;
-	UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 580);
-	UV2->CoordinateIndex = 2;
-	UMaterialExpressionTextureCoordinate* UV3 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -950, 660);
-	UV3->CoordinateIndex = 3;
+	// Zero-WPO static crossed octahedral Impostors: 100% VSM shadow-cache static + exact per-instance HISM ground alignment!
+	Mat->MaxWorldPositionOffsetDisplacement = 0.0f;
 
-	UMaterialExpressionCustom* BillboardWPO = AddExpr<UMaterialExpressionCustom>(Mat, -320, 520);
-	BillboardWPO->Description = TEXT("PFT_OctahedralBillboardWPO");
-	BillboardWPO->OutputType = CMOT_Float3;
-	BillboardWPO->Inputs.Empty();
-	AddCustomInput(BillboardWPO, TEXT("WorldPos"), WorldPos);
-	AddCustomInput(BillboardWPO, TEXT("ObjPos"), ObjPos);
-	AddCustomInput(BillboardWPO, TEXT("CamPos"), CamPos);
-	AddCustomInput(BillboardWPO, TEXT("UV1"), UV1);
-	AddCustomInput(BillboardWPO, TEXT("UV2"), UV2);
-	AddCustomInput(BillboardWPO, TEXT("UV3"), UV3);
-	BillboardWPO->Code = TEXT(
-		"float3x3 L2W = GetLocalToWorld3x3(Parameters);\n"
-		"float InstScale = max(1e-4f, length(L2W[0]));\n"
-		"float3 CenterWS = ObjPos + mul(float3(UV2.x, UV2.y, UV1.y), L2W);\n"
-		"float3 ViewDirWS = normalize(CamPos - CenterWS);\n"
-		"float3 WorldUp = (abs(ViewDirWS.z) < 0.995f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);\n"
-		"float3 CamRight = normalize(cross(WorldUp, ViewDirWS));\n"
-		"float3 CamUp = normalize(cross(ViewDirWS, CamRight));\n"
-		"float3 TargetWS = CenterWS + (CamRight * UV3.x + CamUp * UV3.y) * (UV1.x * InstScale);\n"
-		"return TargetWS - WorldPos;\n");
-	BillboardWPO->RebuildOutputs();
-	Ed->WorldPositionOffset.Connect(0, BillboardWPO);
-
+	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
 	SaveAssetPackage(Mat);
@@ -673,22 +1030,48 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	const FString MatFolder = RootPackageFolder / TEXT("Materials");
 	const FString PresetFolder = RootPackageFolder / TEXT("Presets");
 
-	Bundle.ClimateMPC = CreateOrUpdateClimateMPC(CoreFolder);
-	Bundle.BarkMasterMaterial = CreateOrUpdateBarkMasterMaterial(MatFolder, Bundle.ClimateMPC);
-	Bundle.FoliageMasterMaterial = CreateOrUpdateFoliageMasterMaterial(MatFolder, Bundle.ClimateMPC, false);
-	Bundle.BlossomFruitMasterMaterial = CreateOrUpdateFoliageMasterMaterial(MatFolder, Bundle.ClimateMPC, true);
-	Bundle.ImpostorMasterMaterial = CreateOrUpdateImpostorMasterMaterial(MatFolder, Bundle.ClimateMPC);
+	// 1. Synthesize all 4 seamless 1024x1024 PBR Bark sets & 8 botanical 1024x1024 Leaf-Sprig sets
+	TMap<PFT::EBarkTextureStyle, FTreeBarkTextureAssetSet> BarkLibrary;
+	for (uint8 b = 0; b < 4; ++b)
+	{
+		const PFT::EBarkTextureStyle Style = static_cast<PFT::EBarkTextureStyle>(b);
+		BarkLibrary.Add(Style, GetOrSynthesizeBarkTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
+	}
 
+	TMap<PFT::EFoliageSprigStyle, FTreeFoliageTextureAssetSet> SprigLibrary;
+	for (uint8 s = 0; s < 8; ++s)
+	{
+		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
+		SprigLibrary.Add(Style, GetOrSynthesizeFoliageTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
+	}
+
+	// 2. Build MPC & Master Materials (wired with default Oak PBR textures so Master Materials compile cleanly!)
+	Bundle.ClimateMPC = CreateOrUpdateClimateMPC(CoreFolder);
+	Bundle.BarkMasterMaterial = CreateOrUpdateBarkMasterMaterial(
+		MatFolder, Bundle.ClimateMPC, BarkLibrary[PFT::EBarkTextureStyle::FissuredBroadleaf]);
+	Bundle.FoliageMasterMaterial = CreateOrUpdateFoliageMasterMaterial(
+		MatFolder, Bundle.ClimateMPC, SprigLibrary[PFT::EFoliageSprigStyle::OakLobedSprig], false);
+	Bundle.BlossomFruitMasterMaterial = CreateOrUpdateFoliageMasterMaterial(
+		MatFolder, Bundle.ClimateMPC, SprigLibrary[PFT::EFoliageSprigStyle::SakuraBlossomSprig], true);
+	Bundle.ImpostorMasterMaterial = CreateOrUpdateImpostorMasterMaterial(
+		MatFolder, Bundle.ClimateMPC, SprigLibrary[PFT::EFoliageSprigStyle::OakLobedSprig]);
+
+	// 3. Build all 9 Real-World Botanical Species Presets (0..3 preserve v1.0 indices!)
 	struct FPresetSpec
 	{
 		const TCHAR* AssetName;
 		ETreeSpeciesPresetBP Preset;
 	};
-	const FPresetSpec Specs[4] = {
+	const FPresetSpec Specs[9] = {
 		{TEXT("DA_Tree_BroadleafOak"),    ETreeSpeciesPresetBP::BroadleafOak},
 		{TEXT("DA_Tree_AncientPine"),     ETreeSpeciesPresetBP::AncientPine},
 		{TEXT("DA_Tree_AncientBanyan"),   ETreeSpeciesPresetBP::AncientBanyan},
-		{TEXT("DA_Tree_DeadwoodSapling"), ETreeSpeciesPresetBP::DeadwoodSapling}
+		{TEXT("DA_Tree_DeadwoodSapling"), ETreeSpeciesPresetBP::DeadwoodSapling},
+		{TEXT("DA_Tree_JapaneseMaple"),   ETreeSpeciesPresetBP::JapaneseMaple},
+		{TEXT("DA_Tree_AlpineSpruce"),    ETreeSpeciesPresetBP::AlpineSpruce},
+		{TEXT("DA_Tree_WeepingWillow"),   ETreeSpeciesPresetBP::WeepingWillow},
+		{TEXT("DA_Tree_SilverBirch"),     ETreeSpeciesPresetBP::SilverBirch},
+		{TEXT("DA_Tree_SakuraCherry"),    ETreeSpeciesPresetBP::SakuraCherry}
 	};
 
 	for (const FPresetSpec& Spec : Specs)
@@ -701,11 +1084,29 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 			Species->BlossomFruitMasterMaterial = Bundle.BlossomFruitMasterMaterial;
 			Species->ImpostorMasterMaterial = Bundle.ImpostorMasterMaterial;
 			Species->ClimateMPC = Bundle.ClimateMPC;
+
+			const PFT::EBarkTextureStyle BarkStyle = static_cast<PFT::EBarkTextureStyle>(Species->Trunk.BarkStyle);
+			const PFT::EFoliageSprigStyle SprigStyle = static_cast<PFT::EFoliageSprigStyle>(Species->Foliage.SprigStyle);
+			if (const FTreeBarkTextureAssetSet* BSet = BarkLibrary.Find(BarkStyle))
+			{
+				Species->BarkAlbedoTex = BSet->Albedo;
+				Species->BarkNormalTex = BSet->Normal;
+				Species->BarkORMTex = BSet->ORM;
+			}
+			if (const FTreeFoliageTextureAssetSet* FSet = SprigLibrary.Find(SprigStyle))
+			{
+				Species->FoliageBaseColorAlphaTex = FSet->BaseColorAlpha;
+				Species->FoliageNormalSSSTex = FSet->NormalSSS;
+				Species->FoliageRoughAOTex = FSet->RoughAO;
+			}
+
 			SaveAssetPackage(Species);
 			Bundle.PresetSpeciesAssets.Add(Species);
 		}
 	}
 
-	UE_LOG(LogProceduralTreeEditor, Log, TEXT("Initialized ProceduralFoliageTree Core Assets under '%s' (MPC + 4 Master Materials + 4 Species Presets)."), *RootPackageFolder);
+	UE_LOG(LogProceduralTreeEditor, Log,
+		TEXT("Initialized ProceduralFoliageTree v2.0 Core Assets under '%s' (MPC + 4 PBR Bark Sets + 8 Botanical Sprig Sets + 4 Master Materials + 9 Species Presets)."),
+		*RootPackageFolder);
 	return Bundle;
 }

@@ -53,7 +53,9 @@ namespace PFT
 			const Vec3& Center,
 			float Radius,
 			const Vec3& ViewDir,
-			FRasterTileBuffer& TileBuf)
+			FRasterTileBuffer& TileBuf,
+			const FPBRBarkTextureSet* BarkTextures,
+			const FPBRFoliageSprigSet* FoliageTextures)
 		{
 			const Vec3 CamForward = (-ViewDir).Normalized(Vec3(0.0f, 0.0f, -1.0f)); // looking toward center
 			Vec3 CamRight, CamUp;
@@ -65,12 +67,23 @@ namespace PFT
 			const float SizeF = static_cast<float>(TileBuf.Size);
 			const float InvDepthRange = 1.0f / std::max(1.0f, Radius * 2.0f);
 
+			const bool bUseBarkTex = (BarkTextures != nullptr && BarkTextures->IsValid());
+			const bool bUseFoliageTex = (FoliageTextures != nullptr && FoliageTextures->IsValid()
+				&& Params.Foliage.GeometryMode != ELeafGeometryMode::OpaqueSolidLeaf);
+
+			// Normalized artist bark tint relative to synthesized bark style reference luminance
+			const Vec3 BarkRef = FBotanicalTextureSynthesizer::GetBarkStyleReferenceColor(Params.Trunk.BarkStyle);
+			const Vec3 BarkTint(
+				Clamp(Params.Trunk.BarkBaseColor.X / std::max(0.02f, BarkRef.X), 0.45f, 1.75f),
+				Clamp(Params.Trunk.BarkBaseColor.Y / std::max(0.02f, BarkRef.Y), 0.45f, 1.75f),
+				Clamp(Params.Trunk.BarkBaseColor.Z / std::max(0.02f, BarkRef.Z), 0.45f, 1.75f));
+
 			for (const FTreeMeshSection& Sec : SourceMesh.Sections)
 			{
 				const bool bIsBark = (Sec.MaterialSlot == static_cast<int32_t>(ETreeMaterialSlot::Bark));
 				const bool bIsBlossom = (Sec.MaterialSlot == static_cast<int32_t>(ETreeMaterialSlot::BlossomFruit));
-				const float MatMaskR = bIsBark ? 0.0f : (bIsBlossom ? 1.0f : 0.5f);
-				const float SSSWeight = bIsBark ? 0.0f : (bIsBlossom ? 0.70f : 0.85f);
+				const float BaseMatMaskR = bIsBark ? 0.0f : (bIsBlossom ? 1.0f : 0.5f);
+				const float BaseSSSWeight = bIsBark ? 0.0f : (bIsBlossom ? 0.70f : 0.85f);
 
 				const size_t NumIndices = Sec.Indices.size();
 				for (size_t i = 0; i + 2 < NumIndices; i += 3)
@@ -84,7 +97,6 @@ namespace PFT
 						const Vec3 Rel = V.Position - Center;
 						const float U = Vec3::Dot(Rel, CamRight) * InvSpan + 0.5f;
 						const float VCoord = 0.5f - Vec3::Dot(Rel, CamUp) * InvSpan;
-						// Distance along CamForward from front plane (-Radius) to back (+Radius)
 						const float DepthVal = Vec3::Dot(Rel, CamForward) + Radius;
 						OutPx = Vec2(U * SizeF, VCoord * SizeF);
 						OutDepth01 = Saturate(DepthVal * InvDepthRange);
@@ -104,9 +116,8 @@ namespace PFT
 					const float InvArea = 1.0f / Area;
 					const bool bFrontFace = (Area > 0.0f);
 
-					// Sub-pixel conservative rasterization margin for thin leaves & pine needles so small
-					// foliage blades never alias away into empty gaps in octahedral tiles
-					const float EdgeTolPx = bIsBark ? 0.0f : 0.42f;
+					// Use sub-pixel conservative margin for tiny OpaqueSolidLeaf micro-blades; alpha-tested sprig cards use exact edges
+					const float EdgeTolPx = (bIsBark || bUseFoliageTex) ? 0.0f : 0.42f;
 					const float Pad = EdgeTolPx + 0.01f;
 
 					const int32_t MinX = std::max(0, static_cast<int32_t>(std::floor(std::min({P0.X, P1.X, P2.X}) - Pad)));
@@ -155,12 +166,37 @@ namespace PFT
 								continue;
 							}
 
+							const Vec2 InterpUV0(
+								V0.UV0.X * W0 + V1.UV0.X * W1 + V2.UV0.X * W2,
+								V0.UV0.Y * W0 + V1.UV0.Y * W1 + V2.UV0.Y * W2);
+
+							// Alpha-test botanical foliage sprig texture BEFORE writing depth!
+							Vec4 SprigBC(1.0f, 1.0f, 1.0f, 1.0f);
+							Vec4 SprigNS(0.5f, 0.5f, 1.0f, 0.85f);
+							Vec4 SprigRA(1.0f, 0.45f, 1.0f, 1.0f);
+							if (!bIsBark && !bIsBlossom && bUseFoliageTex)
+							{
+								SprigBC = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
+									FoliageTextures->BaseColorOpacityRGBA8, FoliageTextures->Width, FoliageTextures->Height,
+									InterpUV0.X, InterpUV0.Y, false);
+								if (SprigBC.W < 0.35f)
+								{
+									continue;
+								}
+								SprigNS = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
+									FoliageTextures->NormalSSSRGBA8, FoliageTextures->Width, FoliageTextures->Height,
+									InterpUV0.X, InterpUV0.Y, false);
+								SprigRA = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
+									FoliageTextures->RoughAORGBA8, FoliageTextures->Width, FoliageTextures->Height,
+									InterpUV0.X, InterpUV0.Y, false);
+							}
+
 							TileBuf.Depth[PixIdx] = Depth;
 
 							Vec3 InterpN = (V0.Normal * W0 + V1.Normal * W1 + V2.Normal * W2).Normalized(ViewDir);
+							const Vec3 InterpT = (V0.Tangent * W0 + V1.Tangent * W1 + V2.Tangent * W2).Normalized(CamRight);
 							if (!bIsBark && !bFrontFace)
 							{
-								// Two-sided foliage keeps normal facing camera hemisphere while preserving canopy gradient
 								if (Vec3::Dot(InterpN, ViewDir) < -0.15f)
 								{
 									InterpN = -InterpN;
@@ -173,37 +209,97 @@ namespace PFT
 								V0.Color.Z * W0 + V1.Color.Z * W1 + V2.Color.Z * W2,
 								V0.Color.W * W0 + V1.Color.W * W1 + V2.Color.W * W2);
 
-							const Vec2 InterpUV0(
-								V0.UV0.X * W0 + V1.UV0.X * W1 + V2.UV0.X * W2,
-								V0.UV0.Y * W0 + V1.UV0.Y * W1 + V2.UV0.Y * W2);
-
 							const Vec2 InterpUV1(
 								V0.UV1.X * W0 + V1.UV1.X * W1 + V2.UV1.X * W2,
 								V0.UV1.Y * W0 + V1.UV1.Y * W1 + V2.UV1.Y * W2);
 
+							const Vec2 InterpUV3(
+								V0.UV3.X * W0 + V1.UV3.X * W1 + V2.UV3.X * W2,
+								V0.UV3.Y * W0 + V1.UV3.Y * W1 + V2.UV3.Y * W2);
+
+							float PixelMatMaskR = BaseMatMaskR;
+							float PixelSSSWeight = BaseSSSWeight;
 							Vec3 Albedo;
+
 							if (bIsBark)
 							{
-								const float Grain = 0.85f + 0.30f * (0.5f + 0.5f * std::sin(InterpUV0.X * TwoPi * 8.0f + InterpUV0.Y * 4.0f));
-								const Vec3 BarkCol = Params.Trunk.BarkBaseColor * Grain;
-								const float MossBlend = Saturate(InterpCol.Z * 0.85f);
-								Albedo = Vec3::Lerp(BarkCol, Params.Trunk.MossColor, MossBlend) * Lerp(0.55f, 1.0f, InterpCol.W);
+								if (bUseBarkTex)
+								{
+									const Vec4 BarkS = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
+										BarkTextures->AlbedoRGBA8, BarkTextures->Width, BarkTextures->Height,
+										InterpUV0.X, InterpUV0.Y, true);
+									const Vec4 BarkORM = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
+										BarkTextures->ORMRGBA8, BarkTextures->Width, BarkTextures->Height,
+										InterpUV0.X, InterpUV0.Y, true);
+									const Vec3 LinBark(
+										std::pow(Saturate(BarkS.X), 2.2f) * BarkTint.X,
+										std::pow(Saturate(BarkS.Y), 2.2f) * BarkTint.Y,
+										std::pow(Saturate(BarkS.Z), 2.2f) * BarkTint.Z);
+									// Organic crevice-broken moss (never a solid mint band!)
+									const Vec3 PosOS = V0.Position * W0 + V1.Position * W1 + V2.Position * W2;
+									const float MossNoise = 0.5f + 0.5f * Fbm3D(PosOS * 0.025f, 2, 77u);
+									const float CreviceMask = 1.0f - SmoothStep(0.25f, 0.78f, BarkORM.Z);
+									const float UpSlope = SmoothStep(-0.1f, 0.65f, InterpN.Z);
+									const float MossBlend = Saturate(InterpCol.Z * SmoothStep(0.32f, 0.72f, MossNoise) * (0.35f + 0.65f * CreviceMask) * (0.45f + 0.55f * UpSlope));
+									Albedo = Vec3::Lerp(LinBark, Params.Trunk.MossColor, MossBlend * 0.78f) * Lerp(0.45f, 1.0f, BarkORM.X * InterpCol.W);
+								}
+								else
+								{
+									const float Grain = 0.85f + 0.30f * (0.5f + 0.5f * std::sin(InterpUV0.X * TwoPi * 8.0f + InterpUV0.Y * 4.0f));
+									const Vec3 BarkCol = Params.Trunk.BarkBaseColor * Grain;
+									const float MossBlend = Saturate(InterpCol.Z * 0.45f);
+									Albedo = Vec3::Lerp(BarkCol, Params.Trunk.MossColor, MossBlend) * Lerp(0.55f, 1.0f, InterpCol.W);
+								}
 							}
 							else if (bIsBlossom)
 							{
 								Albedo = Params.Foliage.BlossomFruitColor * Lerp(0.82f, 1.12f, InterpUV0.Y);
 							}
+							else if (bUseFoliageTex)
+							{
+								const Vec3 TexLin(
+									std::pow(Saturate(SprigBC.X), 2.2f),
+									std::pow(Saturate(SprigBC.Y), 2.2f),
+									std::pow(Saturate(SprigBC.Z), 2.2f));
+								const float LeafVsStem = SprigRA.Z;
+								const float LeafAO = Lerp(0.45f, 1.0f, SprigRA.X);
+								const float CanopyAO = Lerp(0.32f, 1.06f, Saturate(InterpUV3.Y * 0.65f + InterpUV1.X * 0.25f + InterpUV1.Y * 0.25f));
+								const float LeafVar = Lerp(0.84f, 1.16f, InterpCol.W);
+
+								if (LeafVsStem < 0.45f)
+								{
+									// Woody twiglet embedded in sprig atlas!
+									Albedo = TexLin * (LeafAO * Lerp(0.55f, 1.0f, CanopyAO));
+									PixelMatMaskR = 0.0f;
+									PixelSSSWeight = 0.05f;
+								}
+								else
+								{
+									const Vec3 LeafBase = Vec3(
+										Params.Foliage.SummerLeafColor.X * TexLin.X,
+										Params.Foliage.SummerLeafColor.Y * TexLin.Y,
+										Params.Foliage.SummerLeafColor.Z * TexLin.Z);
+									Albedo = LeafBase * (LeafVar * CanopyAO * LeafAO);
+									PixelMatMaskR = 0.5f;
+									PixelSSSWeight = SprigNS.W * 0.90f;
+								}
+
+								// Subtle veined normal perturbation in object space
+								const Vec3 Bitangent = Vec3::Cross(InterpN, InterpT).Normalized();
+								const Vec3 TexTS(SprigNS.X * 2.0f - 1.0f, SprigNS.Y * 2.0f - 1.0f, std::max(0.15f, SprigNS.Z * 2.0f - 1.0f));
+								const Vec3 PerturbedN = (InterpT * TexTS.X + Bitangent * TexTS.Y + InterpN * TexTS.Z).Normalized(InterpN);
+								InterpN = Vec3::Lerp(InterpN, PerturbedN, 0.35f).Normalized(InterpN);
+							}
 							else
 							{
-								// Natural per-leaf micro-value variation + interior canopy AO
 								const float LeafVar = Lerp(0.82f, 1.18f, InterpCol.W);
-								const float CanopyAO = Lerp(0.52f, 1.05f, Saturate(InterpUV1.X * 0.65f + InterpUV1.Y * 0.45f));
+								const float CanopyAO = Lerp(0.38f, 1.05f, Saturate(InterpUV3.Y * 0.55f + InterpUV1.X * 0.35f + InterpUV1.Y * 0.25f));
 								Albedo = Params.Foliage.SummerLeafColor * (LeafVar * CanopyAO);
 							}
 
 							TileBuf.ColorOpacity[PixIdx] = Vec4(Saturate(Albedo.X), Saturate(Albedo.Y), Saturate(Albedo.Z), 1.0f);
 							TileBuf.NormalDepth[PixIdx] = Vec4(InterpN.X * 0.5f + 0.5f, InterpN.Y * 0.5f + 0.5f, InterpN.Z * 0.5f + 0.5f, Depth);
-							TileBuf.MaskSSS[PixIdx] = Vec4(MatMaskR, SSSWeight, Saturate(InterpCol.W), Saturate(InterpN.Z));
+							TileBuf.MaskSSS[PixIdx] = Vec4(PixelMatMaskR, PixelSSSWeight, Saturate(InterpCol.W), Saturate(InterpN.Z));
 						}
 					}
 				}
@@ -435,7 +531,9 @@ namespace PFT
 		const FTreeCoreParams& Params,
 		int32_t GridSize,
 		int32_t AtlasResolution,
-		bool bHemisphere)
+		bool bHemisphere,
+		const FPBRBarkTextureSet* BarkTextures,
+		const FPBRFoliageSprigSet* FoliageTextures)
 	{
 		FImpostorAtlasData Atlas;
 		Atlas.GridSize = std::max(2, std::min(16, GridSize));
@@ -471,7 +569,9 @@ namespace PFT
 					Atlas.BoundingSphereCenter,
 					Atlas.BoundingSphereRadius,
 					ViewDir,
-					HiResTile);
+					HiResTile,
+					BarkTextures,
+					FoliageTextures);
 
 				DownsampleTileIntoAtlas(HiResTile, gx * TileSize, gy * TileSize, TileSize, Atlas);
 			}
@@ -484,7 +584,9 @@ namespace PFT
 	FImpostorAtlasData FOctahedralImpostorBaker::BakeTwigClusterAtlas(
 		const FTreeMeshData& RepresentativeTwigMesh,
 		const FTreeCoreParams& Params,
-		int32_t AtlasResolution)
+		int32_t AtlasResolution,
+		const FPBRBarkTextureSet* BarkTextures,
+		const FPBRFoliageSprigSet* FoliageTextures)
 	{
 		FImpostorAtlasData Atlas;
 		Atlas.GridSize = 1;
@@ -500,14 +602,15 @@ namespace PFT
 		Atlas.MaskSSSRGBA8.assign(ByteCount, 0);
 
 		FRasterTileBuffer HiResTile(Atlas.Width * 2);
-		// Render twig cluster front-on along -Y looking toward +Y (upright along +Z)
 		RasterizeOrthographicView(
 			RepresentativeTwigMesh,
 			Params,
 			Atlas.BoundingSphereCenter,
 			Atlas.BoundingSphereRadius,
 			Vec3(0.0f, -1.0f, 0.0f),
-			HiResTile);
+			HiResTile,
+			BarkTextures,
+			FoliageTextures);
 
 		DownsampleTileIntoAtlas(HiResTile, 0, 0, Atlas.Width, Atlas);
 		DilateBorderPixels(Atlas, 5);

@@ -89,17 +89,21 @@ FPFTOctahedralSample PFT_SampleOctahedralImpostor(
 	float2 UVB = (CellB + SafeUV) * InvGrid;
 	float2 UVC = (CellC + SafeUV) * InvGrid;
 
-	float4 ColA  = BaseColorOpacityTex.Sample(BaseColorSampler, UVA);
-	float4 ColB  = BaseColorOpacityTex.Sample(BaseColorSampler, UVB);
-	float4 ColC  = BaseColorOpacityTex.Sample(BaseColorSampler, UVC);
+	// Use continuous per-card derivatives so atlas cell transitions NEVER trigger mip-blurs!
+	float2 dUVdx = ddx(LocalCardUV) * InvGrid;
+	float2 dUVdy = ddy(LocalCardUV) * InvGrid;
 
-	float4 NormA = NormalDepthTex.Sample(NormalSampler, UVA);
-	float4 NormB = NormalDepthTex.Sample(NormalSampler, UVB);
-	float4 NormC = NormalDepthTex.Sample(NormalSampler, UVC);
+	float4 ColA  = BaseColorOpacityTex.SampleGrad(BaseColorSampler, UVA, dUVdx, dUVdy);
+	float4 ColB  = BaseColorOpacityTex.SampleGrad(BaseColorSampler, UVB, dUVdx, dUVdy);
+	float4 ColC  = BaseColorOpacityTex.SampleGrad(BaseColorSampler, UVC, dUVdx, dUVdy);
 
-	float4 MaskA = MaskSSSTex.Sample(MaskSampler, UVA);
-	float4 MaskB = MaskSSSTex.Sample(MaskSampler, UVB);
-	float4 MaskC = MaskSSSTex.Sample(MaskSampler, UVC);
+	float4 NormA = NormalDepthTex.SampleGrad(NormalSampler, UVA, dUVdx, dUVdy);
+	float4 NormB = NormalDepthTex.SampleGrad(NormalSampler, UVB, dUVdx, dUVdy);
+	float4 NormC = NormalDepthTex.SampleGrad(NormalSampler, UVC, dUVdx, dUVdy);
+
+	float4 MaskA = MaskSSSTex.SampleGrad(MaskSampler, UVA, dUVdx, dUVdy);
+	float4 MaskB = MaskSSSTex.SampleGrad(MaskSampler, UVB, dUVdx, dUVdy);
+	float4 MaskC = MaskSSSTex.SampleGrad(MaskSampler, UVC, dUVdx, dUVdy);
 
 	// Alpha-weighted color/normal blending prevents transparent neighbor frames from darkening edges
 	float aA = ColA.a * wA;

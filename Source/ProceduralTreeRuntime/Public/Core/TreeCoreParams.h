@@ -6,6 +6,39 @@
 
 namespace PFT
 {
+	/** Botanical tree architectural models (inspired by Halle & Oldeman + Weber-Penn) */
+	enum class ETreeArchitectureModel : uint8_t
+	{
+		DecurrentMultiCrown = 0, // Broadleaf Oak / Maple: multi-scaffold limbs + multi-lobe cloud crown with sky gaps
+		ExcurrentWhorlConifer = 1, // Alpine Spruce / Fir: straight continuous leader trunk + tiered horizontal whorls
+		TieredCloudPine = 2,     // Huangshan Pine: gnarled S-curve trunk + dramatic asymmetric limbs + flat cloud needle pads
+		PendulousWeeping = 3,    // Weeping Willow: wide arching fountain boughs + long vertical hanging foliage curtains
+		AncientBanyanAerial = 4, // Ancient Banyan: massive sprawling 3D surface roots + multi-stem crown + hanging aerial prop roots
+		MultiStemSlender = 5,    // Silver Birch: slender 1-3 curved papery stems + delicate fine drooping twigs
+		ArchingOrnamental = 6,   // Sakura Cherry: graceful vase-shaped arching umbrella boughs + dense blossom sprays
+		WeatheredDeadwood = 7    // Weathered Snag: twisted broken dead limbs & sparse understory shoots
+	};
+
+	enum class EBarkTextureStyle : uint8_t
+	{
+		FissuredBroadleaf = 0, // Deeply fissured dark-brown oak / maple plates
+		PlatedConifer = 1,     // Reddish-brown scaly plated pine / spruce bark
+		PeelingBirch = 2,      // Chalk-white papery peeling birch bark with horizontal black lenticels
+		FibrousAncient = 3     // Twisted fibrous fluted banyan / willow / cypress bark
+	};
+
+	enum class EFoliageSprigStyle : uint8_t
+	{
+		OakLobedSprig = 0,      // Deeply lobed serrated oak leaves on woody twig
+		MaplePalmateSprig = 1,  // 5-lobed palmate serrated maple leaves with slender petioles
+		PineNeedleFan = 2,      // Radiating fine slender conifer needle fascicles
+		SpruceNeedleSpray = 3,  // Feathery comb-like spruce/fir needle sprays
+		WillowHangingFrond = 4, // Long pendulous willow shoot with narrow lanceolate leaves
+		BirchSerratedSprig = 5, // Delicate serrated diamond-ovate birch leaves on slender dark twig
+		BanyanLaurelSprig = 6,  // Glossy elliptic tropical banyan/laurel leaves
+		SakuraBlossomSprig = 7  // Soft 5-petal notched cherry blossoms with golden stamens + young leaves
+	};
+
 	enum class ECrownEnvelopeShape : uint8_t
 	{
 		Spherical = 0,
@@ -26,8 +59,12 @@ namespace PFT
 
 	enum class ELeafGeometryMode : uint8_t
 	{
-		OpaqueSolidLeaf = 0,
-		TightCutoutCard = 1
+		/** Curved 3D multi-plane botanical sprig clusters textured with 1024x1024 veined leaf/needle/blossom atlases (Photorealistic Default) */
+		BotanicalSprigCluster = 0,
+		/** Pure opaque 3D micro-blade geometry (zero alpha overdraw for strict Opaque Nanite) */
+		OpaqueSolidLeaf = 1,
+		/** Lightweight 4-triangle tight contour card */
+		TightCutoutCard = 2
 	};
 
 	enum class ETreeRenderPipelineMode : uint8_t
@@ -43,25 +80,34 @@ namespace PFT
 		None = 2
 	};
 
+	/** 9 real-world botanical species archetypes (0..3 preserve exact v1.0 enum indices) */
 	enum class ETreeSpeciesPreset : uint8_t
 	{
 		BroadleafOak = 0,
 		AncientPine = 1,
 		AncientBanyan = 2,
-		DeadwoodSapling = 3
+		DeadwoodSapling = 3,
+		JapaneseMaple = 4,
+		AlpineSpruce = 5,
+		WeepingWillow = 6,
+		SilverBirch = 7,
+		SakuraCherry = 8
 	};
 
 	struct FRootFlareCoreParams
 	{
 		bool bEnableRootFlare = true;
-		int32_t ButtressCount = 5;
-		float FlareHeightRatio = 0.20f;
-		float FlareRadiusMultiplier = 1.85f;
-		float ButtressRidgeSharpness = 0.65f;
-		float RootNoiseAmplitude = 0.14f;
+		int32_t ButtressCount = 6;
+		float FlareHeightRatio = 0.16f;
+		float FlareRadiusMultiplier = 1.65f;
+		float ButtressRidgeSharpness = 0.72f;
+		float RootNoiseAmplitude = 0.16f;
+		/** Number of 3D sprawling surface root limbs (Level -1) snaking outward into the soil */
+		int32_t SurfaceRootCount = 5;
+		/** Radial reach of 3D surface roots as multiple of BaseRadiusCm */
+		float SurfaceRootReachMultiplier = 3.6f;
 		/** Extra downward skirt depth (cm) so sloped terrain never exposes floating trunk bottom */
-		float TerrainRootExtensionCm = 65.0f;
-		/** Optional slope simulation angle (degrees) for cliff/slope root bias */
+		float TerrainRootExtensionCm = 70.0f;
 		float TerrainSlopeDegrees = 0.0f;
 		float TerrainSlopeAzimuthDeg = 0.0f;
 	};
@@ -69,70 +115,65 @@ namespace PFT
 	struct FTrunkCoreParams
 	{
 		/** Total target height in cm (UE units) */
-		float TreeHeightCm = 1150.0f;
+		float TreeHeightCm = 1350.0f;
 		/** Base trunk radius at breast height in cm */
-		float BaseRadiusCm = 42.0f;
+		float BaseRadiusCm = 46.0f;
 		/** Fraction of height before primary crown branching starts */
-		float CrownBaseRatio = 0.30f;
-		/** Da Vinci / Murray Pipe Model exponent (typically 2.0 - 2.4) */
+		float CrownBaseRatio = 0.28f;
+		/** Number of fused/diverging main stems (1 for most trees, 2-3 for Silver Birch / Banyan clusters) */
+		int32_t MainStemCount = 1;
+		/** Da Vinci / Murray Pipe Model exponent (2.0 - 2.4) */
 		float PipeModelExponent = 2.15f;
-		/** Minimum tip radius (cm) */
-		float MinTipRadiusCm = 1.2f;
+		/** Fine natural terminal twig radius (cm) */
+		float MinTipRadiusCm = 0.55f;
 		/** Natural helical twist along trunk (degrees) */
 		float TrunkTwistDeg = 28.0f;
 		/** Natural organic wander / gnarliness */
-		float TrunkGnarliness = 0.18f;
+		float TrunkGnarliness = 0.22f;
 		/** Knot / burl bump strength (0..1) */
-		float KnotBumpStrength = 0.12f;
+		float KnotBumpStrength = 0.16f;
 		/** Number of trunk radial rings at LOD0 */
 		int32_t LOD0RadialSegments = 16;
 		/** Bark UV longitudinal repeat per meter */
-		float BarkUVTilingPerMeter = 0.55f;
-		/** Base bark linear RGB for procedural vertex/impostor baking */
-		Vec3 BarkBaseColor{0.19f, 0.14f, 0.10f};
-		/** Moss tint linear RGB */
-		Vec3 MossColor{0.11f, 0.22f, 0.08f};
-		float BarkMossHeightRatio = 0.28f;
+		float BarkUVTilingPerMeter = 0.45f;
+		EBarkTextureStyle BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
+		/** Physically calibrated linear base bark tint */
+		Vec3 BarkBaseColor{0.16f, 0.12f, 0.09f};
+		/** Physically calibrated dark forest olive moss tint (applied organically in crevices, never uniform paint) */
+		Vec3 MossColor{0.045f, 0.085f, 0.025f};
+		float BarkMossHeightRatio = 0.22f;
 		CurveLUT TaperCurve;
 	};
 
 	struct FCrownEnvelopeCoreParams
 	{
 		ECrownEnvelopeShape Shape = ECrownEnvelopeShape::Umbrella;
-		float CrownRadiusCm = 480.0f;
-		float CrownHeightCm = 820.0f;
+		float CrownRadiusCm = 560.0f;
+		float CrownHeightCm = 920.0f;
+		/** Number of distinct sub-crown foliage clouds for natural negative-space sky gaps (broadleaf) */
+		int32_t SubCrownLobeCount = 7;
+		/** Number of vertical whorls for excurrent conifers / cloud-pad tiers for pines */
+		int32_t WhorlTierCount = 12;
 		/** Horizontal offset for cliff-leaning / wind-swept trees (cm) */
 		Vec2 CrownAsymmetryOffsetCm{0.0f, 0.0f};
 		/** Space colonization attractor count */
-		int32_t AttractorCount = 900;
-		/** Radius of influence for attractors (cm) */
-		float AttractionRadiusCm = 240.0f;
-		/** Kill distance once a shoot reaches an attractor (cm) */
-		float KillRadiusCm = 42.0f;
-		/** Step length per growth iteration (cm) */
-		float StepLengthCm = 32.0f;
-		/** Maximum space colonization iterations */
-		int32_t MaxIterations = 95;
+		int32_t AttractorCount = 1000;
+		float AttractionRadiusCm = 260.0f;
+		float KillRadiusCm = 46.0f;
+		float StepLengthCm = 34.0f;
+		int32_t MaxIterations = 100;
 		CurveLUT WidthProfileCurve;
 	};
 
 	struct FBranchLevelCoreParams
 	{
-		/** Branching density multiplier / child split probability */
-		float BranchDensity = 0.55f;
-		/** Preferred bifurcation angle in degrees */
-		float SplitAngleDeg = 42.0f;
-		/** Relative length decay compared to parent level */
+		float BranchDensity = 0.60f;
+		float SplitAngleDeg = 44.0f;
 		float LengthDecay = 0.72f;
-		/** Phototropism strength (+Z & outward canopy light bias) */
 		float Phototropism = 0.35f;
-		/** Gravitropism / self-weight droop (positive pulls down) */
 		float GravitropismDroop = 0.18f;
-		/** Upward recovery at fine shoot tips */
-		float TipUpwardBias = 0.22f;
-		/** Branch collar flare scale at junction with parent */
+		float TipUpwardBias = 0.24f;
 		float BranchCollarFlare = 1.28f;
-		/** Radial segments at LOD0 for this branch level */
 		int32_t LOD0RadialSegments = 10;
 	};
 
@@ -140,49 +181,39 @@ namespace PFT
 	{
 		bool bGenerateFoliage = true;
 		EPhyllotaxisMode Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
-		ELeafGeometryMode GeometryMode = ELeafGeometryMode::OpaqueSolidLeaf;
-		/** Leaves per terminal shoot / twig node */
+		ELeafGeometryMode GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+		EFoliageSprigStyle SprigStyle = EFoliageSprigStyle::OakLobedSprig;
+		/** Sprig clusters (or solid leaves) per terminal shoot node */
 		int32_t LeavesPerNode = 5;
-		/** Minimum branch level that carries foliage (usually 2 or 3) */
 		int32_t MinFoliageBranchLevel = 2;
-		float LeafLengthCm = 14.5f;
-		float LeafWidthCm = 8.5f;
-		/** Natural longitudinal curl / cup curvature */
-		float LeafCurlAmount = 0.25f;
-		/** Midrib V-fold crease depth */
+		/** Length & width of each leaf or botanical sprig cluster (cm) */
+		float LeafLengthCm = 62.0f;
+		float LeafWidthCm = 52.0f;
+		float LeafCurlAmount = 0.26f;
 		float LeafMidribFold = 0.18f;
-		/** Blend weight [0..1] transferring smooth spherical canopy normal onto leaf vertices */
-		float CanopyNormalTransferWeight = 0.78f;
-		/** Foliage density multiplier [0..2] */
+		float CanopyNormalTransferWeight = 0.76f;
 		float FoliageDensity = 1.0f;
-		/** Optional blossoms/fruits ratio [0..1] */
+		/** Length (cm) of hanging willow curtain shoots when Architecture == PendulousWeeping */
+		float WeepingCurtainLengthCm = 340.0f;
+		/** Number of hanging aerial prop roots when Architecture == AncientBanyanAerial */
+		int32_t AerialRootCount = 18;
 		float BlossomFruitRatio = 0.0f;
-		float BlossomSizeCm = 5.5f;
-		/** Base healthy summer leaf linear RGB */
-		Vec3 SummerLeafColor{0.11f, 0.27f, 0.07f};
-		/** Spring young bud linear RGB */
-		Vec3 SpringLeafColor{0.26f, 0.44f, 0.09f};
-		/** Autumn senescence peak linear RGB */
-		Vec3 AutumnLeafColor{0.58f, 0.22f, 0.04f};
-		/** Blossom or fruit linear RGB */
-		Vec3 BlossomFruitColor{0.82f, 0.54f, 0.62f};
+		float BlossomSizeCm = 18.0f;
+		/** Physically calibrated linear chlorophyll / pigment colors (realistic 0.03-0.12 linear green!) */
+		Vec3 SummerLeafColor{0.048f, 0.105f, 0.024f};
+		Vec3 SpringLeafColor{0.105f, 0.195f, 0.032f};
+		Vec3 AutumnLeafColor{0.340f, 0.095f, 0.012f};
+		Vec3 BlossomFruitColor{0.620f, 0.320f, 0.380f};
 	};
 
 	struct FPhenologyCoreParams
 	{
-		/** True for conifers / evergreens that keep needles in winter */
 		bool bIsEvergreen = false;
-		/** Temperature threshold (°C) where spring budburst completes */
 		float BudburstTempC = 11.0f;
-		/** Temperature threshold (°C) where autumn coloration starts */
-		float AutumnStartTempC = 14.0f;
-		/** Temperature threshold (°C) where deciduous leaves finish abscission */
-		float LeafDropTempC = 3.5f;
-		/** Snow accumulation multiplier on branches/foliage */
-		float SnowRetentionFactor = 1.0f;
-		/** Deadwood / withered vitality default [0..1] */
+		float AutumnStartTempC = 14.5f;
+		float LeafDropTempC = 3.0f;
+		float SnowRetentionFactor = 0.90f;
 		float DefaultVitality = 1.0f;
-		/** Spring blossom day-of-year center (0..365) */
 		float BlossomPeakDay = 105.0f;
 	};
 
@@ -190,19 +221,12 @@ namespace PFT
 	{
 		ETreeRenderPipelineMode PipelineMode = ETreeRenderPipelineMode::ClassicMultiLODWithImpostor;
 		ENanitePreservationChoice NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
-		/** Fraction of interior thin twigs pruned in LOD1 [0..0.9] */
-		float LOD1InteriorPruneRatio = 0.48f;
-		/** Area preservation leaf scale cap in LOD1 */
-		float LOD1MaxAreaCompensationScale = 1.38f;
-		/** Screen size thresholds for LOD0..LOD4 */
+		float LOD1InteriorPruneRatio = 0.45f;
+		float LOD1MaxAreaCompensationScale = 1.35f;
 		std::array<float, 5> LODScreenSizes{1.0f, 0.45f, 0.20f, 0.08f, 0.025f};
-		/** Octahedral Impostor grid dimension (8 for 8x8, 12 for 12x12) */
 		int32_t ImpostorGridSize = 8;
-		/** Full atlas resolution in pixels (e.g. 1024 or 2048) */
 		int32_t ImpostorAtlasResolution = 1024;
-		/** Use upper hemisphere octahedron (2x pixel density for ground trees) vs full sphere */
 		bool bHemisphereOctahedron = true;
-		/** LOD2 twig cluster card atlas resolution */
 		int32_t TwigCardAtlasResolution = 512;
 	};
 
@@ -211,26 +235,21 @@ namespace PFT
 		float TrunkSwayAmplitude = 1.0f;
 		float BranchBendAmplitude = 1.0f;
 		float LeafFlutterAmplitude = 1.0f;
-		/** Distance in cm beyond which WPO is forced off to preserve VSM page cache */
 		int32_t WPODisableDistanceCm = 4000;
 	};
 
 	struct PFT_CORE_API FTreeCoreParams
 	{
 		ETreeSpeciesPreset Preset = ETreeSpeciesPreset::BroadleafOak;
-		/** Normalized age: 0 = sapling, 0.65 = mature, 1.0 = ancient */
-		float AgeNormalized = 0.72f;
-		/** Self-pruning interior occlusion threshold [0..1] */
-		float SelfPruningStrength = 0.45f;
-		/** Directional wind/cliff lean vector */
+		ETreeArchitectureModel Architecture = ETreeArchitectureModel::DecurrentMultiCrown;
+		float AgeNormalized = 0.75f;
+		float SelfPruningStrength = 0.48f;
 		Vec3 EnvironmentalBias{0.0f, 0.0f, 0.0f};
-		/** Optional fast preview scale factor (<1 reduces attractor/ring counts for interactive dragging) */
 		bool bFastPreview = false;
 
 		FRootFlareCoreParams Root;
 		FTrunkCoreParams Trunk;
 		FCrownEnvelopeCoreParams Crown;
-		/** Levels 0 (Trunk/Apex), 1 (Primary), 2 (Secondary), 3 (Twigs) */
 		std::array<FBranchLevelCoreParams, 4> Levels{};
 		FFoliageCoreParams Foliage;
 		FPhenologyCoreParams Phenology;
@@ -240,9 +259,9 @@ namespace PFT
 		FTreeCoreParams();
 	};
 
-	/** Build one of the 4 realistic built-in botanical presets */
+	/** Build one of the 9 realistic built-in real-world botanical species presets */
 	PFT_CORE_API FTreeCoreParams MakePresetParams(ETreeSpeciesPreset Preset);
 
-	/** Apply age scaling (sapling -> mature -> ancient) cleanly to a copy of core params */
+	/** Apply smooth age scaling (sapling -> mature -> ancient) */
 	PFT_CORE_API FTreeCoreParams ApplyAgeModulation(const FTreeCoreParams& Base, float AgeNormalized);
 } // namespace PFT

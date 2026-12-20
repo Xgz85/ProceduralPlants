@@ -1,11 +1,49 @@
 // TreePhenologyClimate.ush
-// Physically/phenologically driven 4-season, altitude-temperature, abscission & snow shading
-// Matches CPU PFT::EvaluatePhenology() for 100% coherence across LOD0-2 and LOD3/4 Impostors
+// v2.0 Physically & phenologically driven 4-season, altitude-temperature, crevice-moss,
+// clumpy-snow, backlit-vein SSS & stem-preserving abscission shading.
 // Virtual shader include path: /Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush
 
 #pragma once
 
 #include "/Plugin/ProceduralFoliageTree/Private/ProceduralFoliageTreeCommon.ush"
+
+float PFT_Hash31(float3 P)
+{
+	P = frac(P * 0.1031f);
+	P += dot(P, P.yzx + 33.33f);
+	return frac((P.x + P.y) * P.z);
+}
+
+float PFT_ValueNoise3D(float3 P)
+{
+	float3 I = floor(P);
+	float3 F = frac(P);
+	float3 U = F * F * (3.0f - 2.0f * F);
+
+	float n000 = PFT_Hash31(I + float3(0.0f, 0.0f, 0.0f));
+	float n100 = PFT_Hash31(I + float3(1.0f, 0.0f, 0.0f));
+	float n010 = PFT_Hash31(I + float3(0.0f, 1.0f, 0.0f));
+	float n110 = PFT_Hash31(I + float3(1.0f, 1.0f, 0.0f));
+	float n001 = PFT_Hash31(I + float3(0.0f, 0.0f, 1.0f));
+	float n101 = PFT_Hash31(I + float3(1.0f, 0.0f, 1.0f));
+	float n011 = PFT_Hash31(I + float3(0.0f, 1.0f, 1.0f));
+	float n111 = PFT_Hash31(I + float3(1.0f, 1.0f, 1.0f));
+
+	float x00 = lerp(n000, n100, U.x);
+	float x10 = lerp(n010, n110, U.x);
+	float x01 = lerp(n001, n101, U.x);
+	float x11 = lerp(n011, n111, U.x);
+	return lerp(lerp(x00, x10, U.y), lerp(x01, x11, U.y), U.z);
+}
+
+float PFT_Fbm3D(float3 P)
+{
+	float v = 0.0f;
+	v += 0.54f * PFT_ValueNoise3D(P);
+	v += 0.30f * PFT_ValueNoise3D(P * 2.07f + float3(13.1f, 7.7f, 3.3f));
+	v += 0.16f * PFT_ValueNoise3D(P * 4.19f + float3(29.4f, 19.2f, 11.8f));
+	return v;
+}
 
 struct FPFTPhenologyResult
 {
@@ -17,15 +55,89 @@ struct FPFTPhenologyResult
 	float  SnowAmount;
 };
 
+/**
+ * Shared phenological leaf & blossom abscission helper (strictly monotonic smoothstep(lo, hi, x) for SPIR-V / DXC safety).
+ * Returns [0..1] opacity multiplier for deciduous leaf drop and spring blossom burst.
+ */
+float PFT_ComputePhenologyRetentionMask(
+	float  VertexPhenologyOrder,
+	float  MaterialMaskType,      // 0 = Bark/WoodyStem, 0.5 = Foliage/Leaf, 1.0 = Blossom/Fruit
+	float  YearPhase,
+	float  EffectiveTempC,
+	float  HealthVitality,
+	float  bIsEvergreen,
+	float  BudburstTempC,
+	float  LeafDropTempC)
+{
+	float Vitality = lerp(0.15f, 1.0f, saturate(HealthVitality));
+
+	// Strictly ascending smoothstep edges (SPIR-V/Vulkan safe — never smoothstep(hi, lo, x)!)
+	float FreezeAbscission = 1.0f - smoothstep(LeafDropTempC - 2.0f, LeafDropTempC + 4.5f, EffectiveTempC);
+	float SpringBudding = smoothstep(0.14f, 0.25f, YearPhase) * smoothstep(BudburstTempC - 4.0f, BudburstTempC + 2.0f, EffectiveTempC);
+	float DeciduousRetain = (YearPhase < 0.50f) ? SpringBudding : (1.0f - FreezeAbscission);
+	float LeafRetention = lerp(saturate(DeciduousRetain * Vitality), lerp(0.25f, 1.0f, saturate(HealthVitality)), bIsEvergreen);
+
+	float BlossomDist = abs(YearPhase - 0.288f);
+	BlossomDist = min(BlossomDist, 1.0f - BlossomDist);
+	float BlossomRetain = saturate(exp(-(BlossomDist * BlossomDist) / (2.0f * 0.055f * 0.055f))
+		* smoothstep(BudburstTempC - 4.0f, BudburstTempC + 2.0f, EffectiveTempC) * Vitality);
+
+	// Remap threshold to [0.02..0.98] so LeafRetention == 0.0 ALWAYS drops 100% of leaves (even when VertexPhenologyOrder == 0)
+	float Threshold = 0.02f + saturate(VertexPhenologyOrder) * 0.96f;
+	float LeafKeepMask = step(Threshold, LeafRetention);
+	float BlossomKeepMask = step(Threshold, BlossomRetain);
+
+	float IsFoliage = smoothstep(0.20f, 0.42f, MaterialMaskType) * (1.0f - smoothstep(0.68f, 0.88f, MaterialMaskType));
+	float IsBlossom = smoothstep(0.70f, 0.90f, MaterialMaskType);
+	float IsBark    = 1.0f - saturate(IsFoliage + IsBlossom);
+
+	return saturate(IsBark + IsFoliage * LeafKeepMask + IsBlossom * BlossomKeepMask);
+}
+
+/**
+ * Lightweight Depth / ShadowDepth / Z-PrePass OpacityMask evaluator for Foliage & Blossom materials.
+ * Zero 3D FBM noise, zero normal/roughness texture fetches — cleanly drops deciduous leaf sprigs in freezing winter
+ * to expose the real 3D Level 0..3 snow-dusted branch geometry!
+ */
+float PFT_EvaluateFoliageOpacityMask(
+	float  BaseOpacity,
+	float3 WorldPos,
+	float  VertexPhenologyOrder,
+	float  MaterialMaskType,
+	float  LocalTempOffsetC,
+	float  PhenologyOffset,
+	float  HealthVitality,
+	float  SeasonDayNormalized,
+	float  GlobalBaseTempC,
+	float  AltitudeLapseRate,
+	float  SeaLevelWorldZCm,
+	float  bIsEvergreen,
+	float  BudburstTempC,
+	float  LeafDropTempC)
+{
+	float AltitudeMeters = (WorldPos.z - SeaLevelWorldZCm) * 0.01f;
+	float EffectiveTempC = GlobalBaseTempC + (AltitudeMeters * 0.01f) * AltitudeLapseRate + LocalTempOffsetC;
+	float YearPhase = frac(SeasonDayNormalized + PhenologyOffset + 1.0f);
+	float KeepMask = PFT_ComputePhenologyRetentionMask(
+		VertexPhenologyOrder, MaterialMaskType, YearPhase, EffectiveTempC,
+		HealthVitality, bIsEvergreen, BudburstTempC, LeafDropTempC);
+	return BaseOpacity * KeepMask;
+}
+
 FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	float3 BaseAlbedo,
 	float  BaseOpacity,
+	float  BaseRoughness,
+	float  SurfaceAO,             // Combined bark cavity AO or leaf self-AO * interior canopy AO [0.15..1.08]
+	float  BarkHeightRidge,       // 0 = deep fissure crevice, 1 = outer ridge (0.5 default for non-bark)
+	float  SSSThickness,          // Leaf lamina translucency [0.15..0.95]
+	float  IsPreTintedCard,       // 0 = Sprig neutral-bright detail atlas, 1 = Pre-tinted baked Impostor/LOD2 card
 	float3 WorldPos,
 	float3 CameraPos,
 	float3 WorldNormal,
 	float  VertexPhenologyOrder,  // Leaf VertexColor.A or Impostor MaskSSS.B [0..1]
 	float  RootMossMask,          // Bark VertexColor.B [0..1]
-	float  MaterialMaskType,      // 0 = Bark, 0.5 = Foliage, 1.0 = Blossom/Fruit
+	float  MaterialMaskType,      // 0 = Bark/WoodyStem, 0.5 = Foliage/Leaf, 1.0 = Blossom/Fruit
 	FPFTInstanceData PID,
 	// Global MPC_ClimateSeason scalars
 	float  SeasonDayNormalized,
@@ -57,73 +169,81 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	float EffectiveTempC = GlobalBaseTempC + (AltitudeMeters * 0.01f) * AltitudeLapseRate + PID.LocalTempOffsetC;
 
 	float YearPhase = frac(SeasonDayNormalized + PID.PhenologyOffset + 1.0f);
-	float Vitality = lerp(0.15f, 1.0f, PID.HealthVitality);
 
-	// 2. Snow coverage on upward-facing surfaces when cold
-	float ColdSnowGate = smoothstep(2.5f, -3.5f, EffectiveTempC);
-	float UpwardSlope = smoothstep(0.28f, 0.72f, WorldNormal.z);
-	float LocalSnow = saturate(GlobalSnowAccum * ColdSnowGate * SnowRetentionFactor * lerp(0.45f, 1.25f, PID.SnowExposure) * UpwardSlope);
+	// 2. Organic clumpy snow accumulation on upward-facing limbs, root ledges & conifer pads (strictly ascending smoothstep!)
+	float ColdSnowGate = 1.0f - smoothstep(-3.5f, 2.5f, EffectiveTempC);
+	float SnowNoise = PFT_Fbm3D(WorldPos * 0.012f + float3(7.1f, 3.4f, 11.2f));
+	float UpwardSlope = smoothstep(0.18f, 0.70f, WorldNormal.z + (SnowNoise - 0.48f) * 0.44f);
+	float RidgeCatch = lerp(0.84f, 1.16f, BarkHeightRidge);
+	float LocalSnow = saturate(GlobalSnowAccum * ColdSnowGate * SnowRetentionFactor * lerp(0.45f, 1.25f, PID.SnowExposure) * UpwardSlope * RidgeCatch);
+	LocalSnow = smoothstep(0.08f, 0.66f, LocalSnow);
 	Out.SnowAmount = LocalSnow;
 
-	// Classify material role cleanly (supports continuous MaskSSS.r on Impostors!)
+	// Classify material role cleanly (supports continuous MaskSSS.r on Impostors & woody twiglets on Sprig cards!)
 	float IsFoliage = smoothstep(0.20f, 0.42f, MaterialMaskType) * (1.0f - smoothstep(0.68f, 0.88f, MaterialMaskType));
 	float IsBlossom = smoothstep(0.70f, 0.90f, MaterialMaskType);
 	float IsBark    = 1.0f - saturate(IsFoliage + IsBlossom);
 
-	// 3. Seasonal color progression for leaves
-	float SpringWindow = smoothstep(0.14f, 0.36f, YearPhase);
-	float ThermalSpring = smoothstep(BudburstTempC - 6.0f, BudburstTempC + 6.0f, EffectiveTempC);
-	float SpringMaturity = lerp(saturate(SpringWindow * 0.55f + ThermalSpring * 0.45f), 1.0f, bIsEvergreen);
+	// 3. Seasonal color progression for leaves & blossoms
+	// SpringWindow [0.31..0.46] keeps Day 105 (0.288) in full Spring Sakura pink / chartreuse, reaching Summer green by Day 168 (0.46)!
+	float SpringWindow = smoothstep(0.31f, 0.46f, YearPhase);
+	float ThermalSpring = smoothstep(BudburstTempC + 6.0f, BudburstTempC + 15.0f, EffectiveTempC);
+	float SpringMaturity = lerp(saturate(SpringWindow * 0.72f + ThermalSpring * 0.28f), 1.0f, bIsEvergreen);
 
-	float AutumnDayWeight = smoothstep(0.58f, 0.78f, YearPhase) * (1.0f - smoothstep(0.92f, 0.99f, YearPhase));
-	float ThermalCool = smoothstep(AutumnStartTempC + 3.0f, LeafDropTempC - 1.0f, EffectiveTempC);
-	float HealthYellow = (1.0f - PID.HealthVitality) * 0.65f;
+	// Strictly ascending smoothstep + PostSpringGate so crisp April Spring (14C) NEVER bleeds autumn orange into Sakura!
+	float AutumnCalendar = smoothstep(0.54f, 0.74f, YearPhase);
+	float ThermalCool = 1.0f - smoothstep(LeafDropTempC - 1.0f, AutumnStartTempC + 2.0f, EffectiveTempC);
+	float PostSpringGate = smoothstep(0.42f, 0.54f, YearPhase);
+	float HealthYellow = (1.0f - PID.HealthVitality) * 0.60f;
 	float AutumnFactor = lerp(
-		saturate(max(AutumnDayWeight * ThermalCool * 1.25f, ThermalCool * 0.85f) + HealthYellow),
-		saturate(HealthYellow * 0.35f),
+		saturate(max(AutumnCalendar * 0.65f + AutumnCalendar * ThermalCool * 0.65f, ThermalCool * PostSpringGate * 0.95f) + HealthYellow),
+		saturate(HealthYellow * 0.25f),
 		bIsEvergreen);
-	// Individual leaf order stagger so leaves turn autumn colors organically in clusters
-	float StaggeredAutumn = saturate((AutumnFactor - VertexPhenologyOrder * 0.35f) * 1.45f);
+	float StaggeredAutumn = saturate((AutumnFactor - VertexPhenologyOrder * 0.34f) * 1.48f);
 
-	// Per-tree subtle hue/value variation from PID[0]
-	float TreeTint = lerp(0.84f, 1.18f, PID.TreeColorSeed);
-	float3 LeafSeasonCol = lerp(SpringLeafColor, SummerLeafColor, smoothstep(0.15f, 0.85f, SpringMaturity));
+	// Subtle per-tree & per-leaf organic hue/value diversity
+	float TreeTint = lerp(0.86f, 1.16f, PID.TreeColorSeed);
+	float LeafMicroVar = lerp(0.84f, 1.18f, VertexPhenologyOrder);
+	float3 LeafSeasonCol = lerp(SpringLeafColor, SummerLeafColor, smoothstep(0.16f, 0.84f, SpringMaturity));
 	LeafSeasonCol = lerp(LeafSeasonCol, AutumnLeafColor, StaggeredAutumn) * TreeTint;
 
-	// Modulate authored/baked BaseAlbedo gently by seasonal ratio
-	float3 LeafAlbedo = lerp(BaseAlbedo * TreeTint, LeafSeasonCol, 0.78f);
+	// Combine sprig detail map with seasonal pigment (handles both neutral-bright LOD0/1 sprigs & pre-tinted LOD2/Impostors!)
+	float3 SprigMultiplied = BaseAlbedo * LeafSeasonCol * LeafMicroVar;
+	float SummerLuma = max(0.015f, dot(SummerLeafColor, float3(0.25f, 0.65f, 0.10f)));
+	float BakedLuma = dot(BaseAlbedo, float3(0.25f, 0.65f, 0.10f));
+	float RelativeDetail = clamp(BakedLuma / SummerLuma, 0.38f, 1.60f);
+	float3 PreTintedReColored = LeafSeasonCol * RelativeDetail;
+	float3 LeafAlbedo = lerp(SprigMultiplied, PreTintedReColored, IsPreTintedCard) * SurfaceAO;
 
-	// 4. Progressive leaf abscission (deciduous drop to bare branches in freezing winter)
-	float FreezeAbscission = smoothstep(LeafDropTempC + 5.0f, LeafDropTempC - 2.5f, EffectiveTempC);
-	float SpringBudding = smoothstep(0.14f, 0.28f, YearPhase) * smoothstep(BudburstTempC - 5.0f, BudburstTempC + 2.0f, EffectiveTempC);
-	float DeciduousRetain = (YearPhase < 0.5f) ? SpringBudding : (1.0f - FreezeAbscission);
-	float LeafRetention = lerp(saturate(DeciduousRetain * Vitality), lerp(0.25f, 1.0f, PID.HealthVitality), bIsEvergreen);
-
-	// Blossom spring peak window (~day 105 / 365 = 0.288)
-	float BlossomDist = abs(YearPhase - 0.288f);
-	BlossomDist = min(BlossomDist, 1.0f - BlossomDist);
-	float BlossomRetain = saturate(exp(-(BlossomDist * BlossomDist) / (2.0f * 0.045f * 0.045f)) * smoothstep(BudburstTempC - 4.0f, BudburstTempC + 2.0f, EffectiveTempC) * Vitality);
-
-	float LeafKeepMask = step(VertexPhenologyOrder, LeafRetention);
-	float BlossomKeepMask = step(VertexPhenologyOrder, BlossomRetain);
-
-	// Bark always stays opaque; leaves & blossoms progressively shed based on retention
-	float FinalMaskMul = IsBark + IsFoliage * LeafKeepMask + IsBlossom * BlossomKeepMask;
+	// 4. Progressive deciduous leaf abscission (shared helper guarantees identical behavior across Foliage & Impostors!)
+	float FinalMaskMul = PFT_ComputePhenologyRetentionMask(
+		VertexPhenologyOrder, MaterialMaskType, YearPhase, EffectiveTempC,
+		PID.HealthVitality, bIsEvergreen, BudburstTempC, LeafDropTempC);
 	Out.OpacityMask = BaseOpacity * FinalMaskMul;
 
-	// 5. Bark moss blending near root flare (modulated by PID[7] & age PID[6])
-	float MossStrength = saturate(RootMossMask * lerp(0.35f, 1.0f, PID.BarkMossOverride) * lerp(0.65f, 1.15f, PID.NormalizedAge));
-	float3 BarkAlbedo = lerp(BaseAlbedo * lerp(0.88f, 1.12f, PID.TreeColorSeed), MossColor, MossStrength * 0.75f);
+	// 5. Organic 3D-noise & crevice-broken bark moss (ZERO smooth pastel root bands!)
+	float MossColonyNoise = PFT_Fbm3D(WorldPos * 0.018f + float3(2.3f, 9.1f, 4.7f));
+	float CreviceWeight = 1.0f - smoothstep(0.22f, 0.78f, BarkHeightRidge);
+	float UpwardBias = smoothstep(-0.22f, 0.65f, WorldNormal.z);
+	float OrganicMossPatch = smoothstep(0.36f, 0.72f, MossColonyNoise)
+		* lerp(0.28f, 1.0f, CreviceWeight)
+		* lerp(0.32f, 1.0f, UpwardBias);
+	float MossStrength = saturate(RootMossMask * OrganicMossPatch * lerp(0.35f, 1.0f, PID.BarkMossOverride) * lerp(0.65f, 1.15f, PID.NormalizedAge));
 
-	float3 CombinedAlbedo = BarkAlbedo * IsBark + LeafAlbedo * IsFoliage + BaseAlbedo * IsBlossom;
+	float3 BarkAlbedo = lerp(BaseAlbedo * lerp(0.88f, 1.12f, PID.TreeColorSeed), MossColor * (0.75f + 0.50f * MossColonyNoise), MossStrength * 0.82f) * SurfaceAO;
 
-	// 6. Snow surface blend
-	float3 SnowColor = float3(0.86f, 0.90f, 0.95f);
+	float3 CombinedAlbedo = BarkAlbedo * IsBark + LeafAlbedo * IsFoliage + (BaseAlbedo * SurfaceAO) * IsBlossom;
+
+	// 6. Physically balanced snow surface blend (cool daylight snow without blowing out exposure)
+	float3 SnowColor = float3(0.72f, 0.78f, 0.86f) * lerp(0.88f, 1.04f, SnowNoise);
 	Out.Albedo = lerp(CombinedAlbedo, SnowColor, LocalSnow);
-	Out.Roughness = lerp(lerp(0.86f, 0.52f, IsFoliage), 0.38f, LocalSnow);
+	float WetMossRough = lerp(BaseRoughness, 0.94f, MossStrength);
+	Out.Roughness = lerp(WetMossRough, 0.40f, LocalSnow);
 
-	// 7. Two-Sided Subsurface Scattering color (faded cleanly at far distance!)
-	float3 RawSSS = (LeafAlbedo * 0.72f * IsFoliage + BaseAlbedo * 0.55f * IsBlossom) * (1.0f - LocalSnow * 0.8f);
+	// 7. Two-Sided backlit leaf-vein Subsurface Scattering (luminous sunlit foliage canopy, faded cleanly at far distance!)
+	float3 WarmBacklitTint = float3(1.30f, 1.40f, 0.82f);
+	float3 RawSSS = (LeafAlbedo * WarmBacklitTint * (0.60f + 0.75f * SSSThickness) * IsFoliage
+		+ BaseAlbedo * 0.70f * IsBlossom) * (1.0f - LocalSnow * 0.85f);
 	Out.SubsurfaceColor = RawSSS * SSSFade;
 
 	return Out;

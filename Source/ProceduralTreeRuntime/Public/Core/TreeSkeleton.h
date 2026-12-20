@@ -11,16 +11,19 @@ namespace PFT
 	{
 	public:
 		virtual ~ITreeObstacleQuery() = default;
-		/**
-		 * Returns true if Pos is near/inside an obstacle within QueryRadiusCm.
-		 * OutPushDir is a unit repulsion vector pointing away from the obstacle;
-		 * OutStrength is in [0..1].
-		 */
 		virtual bool QueryObstacleRepulsion(
 			const Vec3& Pos,
 			float QueryRadiusCm,
 			Vec3& OutPushDir,
 			float& OutStrength) const = 0;
+	};
+
+	enum class ETreeChainRole : uint8_t
+	{
+		TrunkOrBranch = 0,
+		SurfaceRoot = 1,   // Sprawling 3D buttress root limbs gripping the soil
+		AerialPropRoot = 2, // Vertical hanging Banyan aerial prop roots descending from boughs
+		WeepingCurtain = 3  // Long vertical cascading Willow foliage shoots
 	};
 
 	struct FTreeNode
@@ -39,6 +42,7 @@ namespace PFT
 
 		int32_t BranchLevel = 0; // 0 = Trunk, 1 = Primary, 2 = Secondary, 3 = Terminal Twig
 		int32_t BranchId = 0;
+		ETreeChainRole Role = ETreeChainRole::TrunkOrBranch;
 
 		float LightExposure = 1.0f; // [0..1] 0=deep interior shadow, 1=outer sunlit canopy
 		float WindPhase01 = 0.0f;
@@ -51,6 +55,7 @@ namespace PFT
 	{
 		int32_t BranchId = 0;
 		int32_t BranchLevel = 0;
+		ETreeChainRole Role = ETreeChainRole::TrunkOrBranch;
 		int32_t ParentNodeId = -1;
 		int32_t ParentBranchId = -1;
 		std::vector<int32_t> NodeIds;
@@ -72,6 +77,10 @@ namespace PFT
 		Vec3 CanopyCenter{0.0f, 0.0f, 500.0f};
 		float CanopyRadiusCm = 300.0f;
 		float PipeConservationMaxRelativeError = 0.0f;
+
+		int32_t SurfaceRootChainCount = 0;
+		int32_t AerialRootChainCount = 0;
+		int32_t WeepingCurtainChainCount = 0;
 
 		int32_t GetNodeCount() const { return static_cast<int32_t>(Nodes.size()); }
 		int32_t GetChainCount() const { return static_cast<int32_t>(Chains.size()); }
