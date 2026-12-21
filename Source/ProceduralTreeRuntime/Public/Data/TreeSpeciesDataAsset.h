@@ -20,7 +20,8 @@ enum class ETreeArchitectureModelBP : uint8
 	AncientBanyanAerial UMETA(DisplayName = "Ancient Banyan (Surface + Aerial Prop Roots)"),
 	MultiStemSlender UMETA(DisplayName = "Multi-Stem Slender (Silver Birch)"),
 	ArchingOrnamental UMETA(DisplayName = "Arching Ornamental (Sakura Cherry)"),
-	WeatheredDeadwood UMETA(DisplayName = "Weathered Deadwood / Snag")
+	WeatheredDeadwood UMETA(DisplayName = "Weathered Deadwood / Snag"),
+	ColossalDragonPine UMETA(DisplayName = "Colossal Dragon Pine (太古擎天古松)")
 };
 
 UENUM(BlueprintType)
@@ -56,7 +57,8 @@ enum class ETreeSpeciesPresetBP : uint8
 	AlpineSpruce UMETA(DisplayName = "Alpine Spruce (高山云杉)"),
 	WeepingWillow UMETA(DisplayName = "Weeping Willow (垂柳)"),
 	SilverBirch UMETA(DisplayName = "Silver Birch (多干白桦)"),
-	SakuraCherry UMETA(DisplayName = "Sakura Cherry (染井吉野樱)")
+	SakuraCherry UMETA(DisplayName = "Sakura Cherry (染井吉野樱)"),
+	ColossalSacredPine UMETA(DisplayName = "Colossal Sacred Pine (太古擎天迎客神松)")
 };
 
 UENUM(BlueprintType)
@@ -126,7 +128,7 @@ struct PROCEDURALTREERUNTIME_API FTreeRootFlareSettings
 	float RootNoiseAmplitude = 0.16f;
 
 	/** Number of 3D sprawling surface root limbs snaking radially along and into the ground */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0", ClampMax = "14"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0", ClampMax = "20"))
 	int32 SurfaceRootCount = 5;
 
 	/** Radial reach of sprawling 3D surface roots as a multiple of BaseRadiusCm */
@@ -134,7 +136,7 @@ struct PROCEDURALTREERUNTIME_API FTreeRootFlareSettings
 	float SurfaceRootReachMultiplier = 3.6f;
 
 	/** Downward root extension below Z=0 so trees planted on steep terrain never float */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0.0", ClampMax = "300.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0.0", ClampMax = "8000.0"))
 	float TerrainRootExtensionCm = 70.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Root Flare", meta = (ClampMin = "0.0", ClampMax = "55.0"))
@@ -149,10 +151,10 @@ struct PROCEDURALTREERUNTIME_API FTreeTrunkSettings
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "150.0", ClampMax = "4500.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "150.0", ClampMax = "100000.0"))
 	float TreeHeightCm = 1280.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "5.0", ClampMax = "300.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "5.0", ClampMax = "8000.0"))
 	float BaseRadiusCm = 48.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "0.10", ClampMax = "0.75"))
@@ -208,10 +210,10 @@ struct PROCEDURALTREERUNTIME_API FTreeCrownEnvelopeSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope")
 	ETreeCrownEnvelopeBP Shape = ETreeCrownEnvelopeBP::Umbrella;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "50.0", ClampMax = "2500.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "50.0", ClampMax = "60000.0"))
 	float CrownRadiusCm = 540.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "80.0", ClampMax = "3000.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crown Envelope", meta = (ClampMin = "80.0", ClampMax = "80000.0"))
 	float CrownHeightCm = 920.0f;
 
 	/** Distinct sub-crown foliage lobes creating organic negative-space sky gaps */
@@ -234,7 +236,7 @@ struct PROCEDURALTREERUNTIME_API FTreeCrownEnvelopeSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Space Colonization", meta = (ClampMin = "10.0", ClampMax = "200.0"))
 	float KillRadiusCm = 46.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Space Colonization", meta = (ClampMin = "8.0", ClampMax = "120.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Space Colonization", meta = (ClampMin = "8.0", ClampMax = "3000.0"))
 	float StepLengthCm = 34.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Space Colonization", meta = (ClampMin = "15", ClampMax = "250"))
@@ -297,10 +299,10 @@ struct PROCEDURALTREERUNTIME_API FTreeFoliageSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "3"))
 	int32 MinFoliageBranchLevel = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "2.0", ClampMax = "200.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "2.0", ClampMax = "6000.0"))
 	float LeafLengthCm = 62.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1.0", ClampMax = "200.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1.0", ClampMax = "6000.0"))
 	float LeafWidthCm = 52.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "1.0"))

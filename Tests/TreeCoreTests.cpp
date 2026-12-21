@@ -447,15 +447,34 @@ static void TestLargeScaleForestScatter50k()
 	std::cout << "  Large-scale scatter (50,000 candidates -> " << Accepted.size() << " valid spaced trees)\n";
 }
 
+static void TestColossalSacredPine()
+{
+	const PFT::FTreeCoreParams Params = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::ColossalSacredPine);
+	assert(Params.Architecture == PFT::ETreeArchitectureModel::ColossalDragonPine);
+	assert(Params.Phenology.bIsEvergreen);
+	const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(Params, 20261220ULL);
+	assert(Skel.GetNodeCount() > 350);
+	assert(Skel.SurfaceRootChainCount >= 8);
+	assert(Skel.PipeConservationMaxRelativeError < 1e-3f);
+	assert(Skel.Bounds.Max.Z > 45000.0f); // Over 450m tall!
+	const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, Params, 20261220ULL);
+	assert(LOD0.GetTotalVertexCount() > 10000);
+	assert(LOD0.LeafInstanceCount > 1000);
+	std::cout << "  ColossalSacredPine: height=" << (LOD0.Bounds.Max.Z * 0.01f)
+		<< "m, span=" << (std::max(LOD0.Bounds.Max.X - LOD0.Bounds.Min.X, LOD0.Bounds.Max.Y - LOD0.Bounds.Min.Y) * 0.01f)
+		<< "m, tris=" << LOD0.GetTotalTriangleCount() << ", needle_clusters=" << LOD0.LeafInstanceCount << "\n";
+}
+
 int main()
 {
 	TestMathAndRng();
 	TestAll9BotanicalSpeciesAndArchitectures();
+	TestColossalSacredPine();
 	TestBotanicalPBRTextureSynthesizer();
 	TestMeshBuilderRootsNormalsAndSemanticLODs();
 	TestPhenologyClimateModel();
 	TestOctahedralImpostorAndTwigBaker();
 	TestLargeScaleForestScatter50k();
-	std::cout << "[PASS] v2.0 Photorealism ALL TreeCoreTests passed!\n";
+	std::cout << "[PASS] v2.1 Photorealism + ColossalSacredPine ALL TreeCoreTests passed!\n";
 	return 0;
 }

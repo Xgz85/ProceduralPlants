@@ -646,6 +646,82 @@ namespace PFT
 			P.Phenology.SnowRetentionFactor = 0.85f;
 			break;
 		}
+		case ETreeSpeciesPreset::ColossalSacredPine:
+		{
+			// Mythic Colossal Ancient Dragon Pine (太古擎天迎客神松): 540m soaring gnarled dragon-curved
+			// twin-leader trunk, massive 130m+ sprawling dragon buttress roots, 20 sweeping asymmetric
+			// horizontal Huangshan pine boughs with layered feathery needle-cloud pads & immortal evergreen foliage.
+			P.Architecture = ETreeArchitectureModel::ColossalDragonPine;
+			P.AgeNormalized = 1.0f;
+			P.SelfPruningStrength = 0.25f;
+			P.EnvironmentalBias = {0.28f, -0.14f, 0.0f};
+
+			P.Trunk.TreeHeightCm = 58000.0f;    // 580 meters tall!
+			P.Trunk.BaseRadiusCm = 3800.0f;     // 38m radius (76m base diameter!)
+			P.Trunk.CrownBaseRatio = 0.27f;     // Clean architectural clearance above Sovereign Palace!
+			P.Trunk.MainStemCount = 2;          // Dramatic co-dominant twin-forked ancient summit!
+			P.Trunk.PipeModelExponent = 2.08f;
+			P.Trunk.MinTipRadiusCm = 46.0f;
+			P.Trunk.TrunkTwistDeg = 92.0f;
+			P.Trunk.TrunkGnarliness = 0.46f;
+			P.Trunk.KnotBumpStrength = 0.38f;
+			P.Trunk.LOD0RadialSegments = 28;
+			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
+			P.Trunk.BarkUVTilingPerMeter = 0.16f;
+			P.Trunk.BarkBaseColor = {0.165f, 0.098f, 0.068f};
+			P.Trunk.MossColor = {0.036f, 0.074f, 0.024f};
+			P.Trunk.BarkMossHeightRatio = 0.24f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 10;
+			P.Root.FlareHeightRatio = 0.19f;
+			P.Root.FlareRadiusMultiplier = 2.05f;
+			P.Root.ButtressRidgeSharpness = 0.86f;
+			P.Root.RootNoiseAmplitude = 0.25f;
+			P.Root.SurfaceRootCount = 14;
+			P.Root.SurfaceRootReachMultiplier = 4.0f;
+			P.Root.TerrainRootExtensionCm = 3600.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::CliffLeaning;
+			P.Crown.CrownRadiusCm = 29000.0f;   // 290m radius (~620m sprawling dragon span!)
+			P.Crown.CrownHeightCm = 43000.0f;
+			P.Crown.WhorlTierCount = 22;
+			P.Crown.CrownAsymmetryOffsetCm = {5400.0f, -1200.0f};
+			P.Crown.StepLengthCm = 1500.0f;     // 15m skeleton stride
+
+			P.Levels[0].LOD0RadialSegments = 28;
+			P.Levels[1].SplitAngleDeg = 74.0f;
+			P.Levels[1].Phototropism = 0.20f;
+			P.Levels[1].GravitropismDroop = 0.22f;
+			P.Levels[1].TipUpwardBias = 0.52f;
+			P.Levels[1].BranchCollarFlare = 1.42f;
+			P.Levels[1].LOD0RadialSegments = 14;
+			P.Levels[2].LOD0RadialSegments = 8;
+			P.Levels[3].LOD0RadialSegments = 5;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::PineNeedleFan;
+			P.Foliage.LeavesPerNode = 10;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 2350.0f;   // 23.5m sweeping feathery needle-fan clusters
+			P.Foliage.LeafWidthCm = 2650.0f;
+			P.Foliage.LeafCurlAmount = 0.20f;
+			P.Foliage.LeafMidribFold = 0.16f;
+			P.Foliage.CanopyNormalTransferWeight = 0.72f;
+			P.Foliage.FoliageDensity = 1.40f;
+			P.Foliage.SummerLeafColor = {0.036f, 0.095f, 0.034f};
+			P.Foliage.SpringLeafColor = {0.056f, 0.132f, 0.040f};
+			P.Foliage.AutumnLeafColor = {0.036f, 0.092f, 0.033f};
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = 5.0f;
+			P.Phenology.AutumnStartTempC = 2.0f;
+			P.Phenology.LeafDropTempC = -40.0f;
+			P.Phenology.SnowRetentionFactor = 1.65f;
+			break;
+		}
 		}
 
 		return P;

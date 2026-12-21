@@ -304,9 +304,10 @@ namespace PFT
 				return;
 			}
 
+			const int32_t MaxRootsAllowed = (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine) ? 18 : 10;
 			const int32_t RootCount = Params.bFastPreview
 				? std::max(3, Params.Root.SurfaceRootCount / 2)
-				: std::max(3, std::min(10, Params.Root.SurfaceRootCount));
+				: std::max(3, std::min(MaxRootsAllowed, Params.Root.SurfaceRootCount));
 
 			const float BaseR = Skel.Nodes[0].RadiusCm;
 			const float TotalReach = std::max(BaseR * 2.2f, BaseR * Params.Root.SurfaceRootReachMultiplier);
@@ -339,16 +340,24 @@ namespace PFT
 
 			for (int32_t r = 0; r < RootCount; ++r)
 			{
-				const float Az = BaseAz + (static_cast<float>(r) / static_cast<float>(RootCount)) * TwoPi + Random.NextRange(-0.28f, 0.28f);
+				const float Az = BaseAz + (static_cast<float>(r) / static_cast<float>(RootCount)) * TwoPi + Random.NextRange(-0.24f, 0.24f);
+				// For ColossalDragonPine, keep a dramatic open southern arch (-pi/2 ± 24°) for a root cavern entrance!
+				const bool bIsColossalPine = (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
+				const float SouthDelta = std::atan2(std::sin(Az + HalfPi), std::cos(Az + HalfPi));
+				if (bIsColossalPine && std::fabs(SouthDelta) < DegToRad(24.0f))
+				{
+					continue;
+				}
+				const bool bFlanksCavernArch = bIsColossalPine && std::fabs(SouthDelta) < DegToRad(48.0f);
 				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
 				const Vec3 PerpDir(-std::sin(Az), std::cos(Az), 0.0f);
 
-				const float Reach = TotalReach * Random.NextRange(0.75f, 1.25f);
-				const float StartZ = BaseR * Random.NextRange(0.55f, 1.05f);
-				const float StartRadius = BaseR * Random.NextRange(0.36f, 0.52f);
+				const float Reach = TotalReach * Random.NextRange(0.80f, 1.30f);
+				const float StartZ = BaseR * (bFlanksCavernArch ? Random.NextRange(1.25f, 1.65f) : Random.NextRange(0.60f, 1.15f));
+				const float StartRadius = BaseR * Random.NextRange(0.36f, 0.54f);
 				const int32_t BId = NextBranchId++;
 				const float Phase = Random.NextFloat();
-				const int32_t Segs = Params.bFastPreview ? 5 : 8;
+				const int32_t Segs = Params.bFastPreview ? 5 : (bIsColossalPine ? 11 : 8);
 
 				// Start embedded inside lower trunk for seamless buttress weld
 				Vec3 PrevPos = OutDir * (BaseR * 0.45f) + Vec3(0.0f, 0.0f, StartZ);
@@ -819,6 +828,255 @@ namespace PFT
 				}
 			}
 		}
+
+		/**
+		 * Mythic Colossal Ancient Dragon Pine Generator (太古擎天迎客神松):
+		 * Dramatic dragon-coiled twin-leader gnarled trunk + 20 sweeping asymmetric horizontal
+		 * Huangshan pine limbs with elbow kinks, drooping-to-upturned sweeps, bare gnarled undersides,
+		 * and rich multi-order flat-topped needle cloud platforms!
+		 */
+		void BuildColossalDragonPineSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			const ITreeObstacleQuery* ObstacleQuery,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(800.0f, Params.Trunk.TreeHeightCm);
+			const float StepLen = std::max(40.0f, Params.Crown.StepLengthCm);
+			const int32_t PrimarySteps = std::max(18, static_cast<int32_t>(std::ceil(TreeH * 0.94f / StepLen)));
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, float Phase) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = ETreeChainRole::TrunkOrBranch;
+				N.WindPhase01 = Phase;
+				if (ParentId >= 0)
+				{
+					const float Seg = (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm + Seg;
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			// 1. Expressive Dragon-Coiled S-Curve Primary Trunk (Zero stiff straight pole!)
+			const Vec2 LeanDir2 = (Params.Crown.CrownAsymmetryOffsetCm.Length() > 1.0f)
+				? (Params.Crown.CrownAsymmetryOffsetCm / Params.Crown.CrownAsymmetryOffsetCm.Length())
+				: Vec2(0.88f, -0.47f);
+			const Vec3 Lean3(LeanDir2.X, LeanDir2.Y, 0.0f);
+			const Vec3 Perp3(-LeanDir2.Y, LeanDir2.X, 0.0f);
+
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, TrunkPhase);
+			std::vector<int32_t> TrunkNodes;
+			TrunkNodes.push_back(Prev);
+
+			const float Gnarl = Clamp(Params.Trunk.TrunkGnarliness, 0.12f, 0.85f);
+			for (int32_t i = 1; i <= PrimarySteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(PrimarySteps);
+				const Vec3 PrevPos = Skel.Nodes[static_cast<size_t>(Prev)].Position;
+				// Sweeping ancient dragon S-coil: bends dramatically right, coils majestically back left, then crowns skyward!
+				const float SCurve = std::sin(T * Pi * 1.85f - 0.12f) * (0.42f * Gnarl / 0.42f);
+				const float SideCoil = std::cos(T * Pi * 1.55f) * (0.24f * Gnarl / 0.42f);
+				const float MacroNoise = Fbm3D(Vec3(T * 3.8f, 2.1f, 0.7f), 2, static_cast<uint32_t>(Skel.Seed & 0xFFFFu)) * 0.18f;
+				Vec3 Dir = (Vec3(0.0f, 0.0f, 1.0f) + Lean3 * (0.06f + SCurve) + Perp3 * (SideCoil + MacroNoise)).Normalized();
+				if (ObstacleQuery)
+				{
+					Vec3 PushD; float PushS = 0.0f;
+					if (ObstacleQuery->QueryObstacleRepulsion(PrevPos + Dir * StepLen, StepLen * 1.6f, PushD, PushS))
+					{
+						Dir = (Dir + PushD * (1.35f * PushS)).Normalized();
+					}
+				}
+				Prev = AddNode(Prev, PrevPos + Dir * StepLen, Dir, 0, 0, TrunkPhase);
+				TrunkNodes.push_back(Prev);
+			}
+
+			// 2. Co-Dominant Twin-Leader Upper Fork (classic millennial ancient Huangshan dragon pine silhouette!)
+			std::vector<int32_t> SecondaryLeaderNodes;
+			if (Params.Trunk.MainStemCount >= 2 && TrunkNodes.size() > 10)
+			{
+				const int32_t ForkIdx = static_cast<int32_t>(std::round(0.46f * static_cast<float>(TrunkNodes.size() - 1)));
+				int32_t SecPrev = TrunkNodes[static_cast<size_t>(ForkIdx)];
+				const int32_t SecBId = NextBranchId++;
+				const float SecPhase = Random.NextFloat();
+				const int32_t SecSteps = std::max(8, PrimarySteps / 2 - 1);
+				// Fork dramatically toward West-Northwest (-Lean + Perp) to balance the Eastern sweeping limbs!
+				const Vec3 ForkSweep = (-Lean3 * 0.65f + Perp3 * 0.76f).Normalized();
+
+				for (int32_t i = 1; i <= SecSteps; ++i)
+				{
+					const float T = static_cast<float>(i) / static_cast<float>(SecSteps);
+					const Vec3 PPos = Skel.Nodes[static_cast<size_t>(SecPrev)].Position;
+					const float SweepOut = Lerp(0.72f, 0.14f, SmoothStep(0.0f, 0.85f, T));
+					const float Wave = std::sin(T * Pi * 1.6f) * 0.24f;
+					Vec3 Dir = (Vec3(0.0f, 0.0f, 0.92f) + ForkSweep * SweepOut + Lean3 * Wave).Normalized();
+					SecPrev = AddNode(SecPrev, PPos + Dir * (StepLen * 0.92f), Dir, 1, SecBId, SecPhase);
+					SecondaryLeaderNodes.push_back(SecPrev);
+				}
+			}
+
+			// Helper: grow one dramatic crooked Huangshan dragon-pine bough with L2 gnarled arms & L3 flat needle-pad fans!
+			auto GrowDragonBough = [&](
+				int32_t AnchorId,
+				float AzimuthRad,
+				float BoughLength,
+				float HeightFrac,
+				bool bIsWelcomingArm,
+				int32_t BoughIdx)
+			{
+				const Vec3 AnchorPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+				const Vec3 OutDir(std::cos(AzimuthRad), std::sin(AzimuthRad), 0.0f);
+				const Vec3 SideDir(-std::sin(AzimuthRad), std::cos(AzimuthRad), 0.0f);
+
+				const int32_t Segs = std::max(7, static_cast<int32_t>(std::ceil(BoughLength / (StepLen * 0.82f))));
+				const float SegD = BoughLength / static_cast<float>(Segs);
+				const int32_t BId = NextBranchId++;
+				const float Phase = Random.NextFloat();
+				const float TwistSign = (BoughIdx % 2 == 0) ? 1.0f : -1.0f;
+
+				int32_t CurP = AnchorId;
+				Vec3 CurPos = AnchorPos;
+
+				for (int32_t s = 1; s <= Segs; ++s)
+				{
+					const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+					// Authentic ancient Huangshan dragon pine limb sweep:
+					// lower welcoming limbs sweep gracefully horizontal; mid/upper limbs ascend powerfully into an organic billowing umbrella crown (ZERO ladder-rung uniformity!)
+					const float BaseSag = bIsWelcomingArm ? -0.02f : Lerp(0.02f, 0.44f, std::pow(HeightFrac, 1.15f));
+					const float ElbowDip = -0.22f * std::sin(ST * Pi) * (1.0f - 0.55f * HeightFrac);
+					const float TipLift = (bIsWelcomingArm ? 0.34f : Lerp(0.36f, 0.52f, HeightFrac)) * SmoothStep(0.50f, 1.0f, ST);
+					const float Vert = BaseSag * (1.0f - ST * 0.40f) + ElbowDip + TipLift + 0.16f * HeightFrac;
+					// Crooked dragon lateral wander + dramatic elbow bends!
+					const float LateralKink = (std::sin(ST * Pi * 2.55f + static_cast<float>(BoughIdx) * 1.3f) * 0.42f
+						+ std::cos(ST * Pi * 4.3f) * 0.15f) * TwistSign;
+					Vec3 StepDir = (OutDir + SideDir * LateralKink + Vec3(0.0f, 0.0f, Vert)).Normalized();
+
+					CurPos += StepDir * SegD;
+					CurP = AddNode(CurP, CurPos, StepDir, 1, BId, Phase);
+
+					// Spawn gnarled horizontal Level 2 cloud-pad arms from 35% outward to tip (leaving bare sculptural inner limbs!)
+					if (ST >= 0.34f)
+					{
+						const int32_t NumSubArms = (s == Segs) ? 4 : ((s % 2 == 0) ? 3 : 2);
+						for (int32_t sub = 0; sub < NumSubArms; ++sub)
+						{
+							const float SideBias = (NumSubArms == 2)
+								? ((sub == 0) ? -1.0f : 1.0f)
+								: Lerp(-1.15f, 1.15f, static_cast<float>(sub) / static_cast<float>(std::max(1, NumSubArms - 1)));
+							const float SubAz = AzimuthRad + SideBias * Random.NextRange(0.42f, 0.92f) + Random.NextRange(-0.18f, 0.18f);
+							const Vec3 SubHoriz(std::cos(SubAz), std::sin(SubAz), 0.0f);
+							// Fuller domed pine-cloud cushions with multi-elevation sub-arms (never wafer-thin pancakes!)
+							const Vec3 SubDir = (SubHoriz * 0.86f + Vec3(0.0f, 0.0f, Random.NextRange(0.14f, 0.52f))).Normalized();
+							const float SubLen = StepLen * Lerp(1.55f, 2.55f, ST) * Random.NextRange(0.78f, 1.28f);
+
+							const int32_t SubBId = NextBranchId++;
+							const Vec3 MidPos = CurPos + SubDir * (SubLen * 0.56f);
+							const int32_t N2a = AddNode(CurP, MidPos, SubDir, 2, SubBId, Phase);
+
+							const Vec3 FlatDir = (SubHoriz * 0.92f + Vec3(0.0f, 0.0f, Random.NextRange(0.10f, 0.36f))).Normalized();
+							const Vec3 TipPos = MidPos + FlatDir * (SubLen * 0.54f);
+							const int32_t N2b = AddNode(N2a, TipPos, FlatDir, 2, SubBId, Phase);
+
+							// Level 3 billowing pine cloud fan twigs!
+							const int32_t PadFans = Params.bFastPreview ? 2 : 3;
+							for (int32_t f = 0; f < PadFans; ++f)
+							{
+								const int32_t FId = NextBranchId++;
+								const float FAz = SubAz + Lerp(-1.05f, 1.05f, static_cast<float>(f) / static_cast<float>(std::max(1, PadFans - 1))) + Random.NextRange(-0.20f, 0.20f);
+								const Vec3 FDir = Vec3(std::cos(FAz), std::sin(FAz), Random.NextRange(0.08f, 0.38f)).Normalized();
+								const float FLen = SubLen * Random.NextRange(0.48f, 0.78f);
+								AddNode(N2b, TipPos + FDir * FLen, FDir, 3, FId, Phase);
+							}
+						}
+					}
+				}
+			};
+
+			// 3. Grow Colossal Asymmetric Tiered Pine Boughs along the Primary Dragon Trunk!
+			const int32_t NumBoughs = Params.bFastPreview ? 10 : std::max(16, Params.Crown.WhorlTierCount);
+			const float StartFrac = Clamp(Params.Trunk.CrownBaseRatio, 0.22f, 0.40f);
+			const float BaseAz = std::atan2(LeanDir2.Y, LeanDir2.X);
+
+			for (int32_t b = 0; b < NumBoughs; ++b)
+			{
+				const float BF = static_cast<float>(b) / static_cast<float>(std::max(1, NumBoughs - 1));
+				// Irregular organic grouping: bold sparse lower dragon arms -> dense lush billowing upper pine dome!
+				const float CurvedBF = std::pow(BF, 0.82f);
+				const float TierJitter = std::sin(static_cast<float>(b) * 2.7f) * 0.032f;
+				const float HFrac = Clamp(Lerp(StartFrac, 0.99f, CurvedBF) + TierJitter, StartFrac, 1.0f);
+				const int32_t AnchorIdx = std::min<int32_t>(
+					static_cast<int32_t>(TrunkNodes.size()) - 1,
+					std::max(3, static_cast<int32_t>(std::round(HFrac * static_cast<float>(TrunkNodes.size() - 1)))));
+
+				float Az = 0.0f;
+				float ReachMul = 1.0f;
+				bool bWelcoming = false;
+				if (b == 0)
+				{
+					// Signature giant East-Southeast Welcoming Dragon Arm (迎客巨臂)!
+					Az = DegToRad(-12.0f);
+					ReachMul = 1.24f;
+					bWelcoming = true;
+				}
+				else if (b == 1)
+				{
+					// Asymmetric higher West-Northwest Counter-Dragon Arm (NOT mirrored at same height!)
+					Az = DegToRad(172.0f);
+					ReachMul = 1.12f;
+					bWelcoming = true;
+				}
+				else
+				{
+					Az = BaseAz + static_cast<float>(b) * GoldenAngleRad + Random.NextRange(-0.34f, 0.34f);
+					// Asymmetric Huangshan pine envelope: wide sweeping mid-crown billowing into broad undulating canopy!
+					const float BroadEnv = Lerp(0.88f, 1.14f, SmoothStep(0.0f, 0.45f, BF)) * Lerp(1.0f, 0.62f, SmoothStep(0.60f, 1.0f, BF));
+					ReachMul = BroadEnv * Random.NextRange(0.76f, 1.24f);
+				}
+
+				// Keep the lower-front Qingdi Sovereign Palace sightline & roof 100% unobstructed!
+				const float SouthDelta = std::atan2(std::sin(Az + HalfPi), std::cos(Az + HalfPi));
+				if (BF < 0.38f && std::fabs(SouthDelta) < DegToRad(40.0f))
+				{
+					Az += (SouthDelta >= 0.0f ? DegToRad(46.0f) : -DegToRad(46.0f));
+				}
+
+				GrowDragonBough(TrunkNodes[static_cast<size_t>(AnchorIdx)], Az, Params.Crown.CrownRadiusCm * ReachMul, BF, bWelcoming, b);
+			}
+
+			// 4. Grow 6 Sweeping Pine Cloud Boughs along the Secondary Co-Dominant Dragon Leader!
+			if (!SecondaryLeaderNodes.empty())
+			{
+				const int32_t SecBoughs = Params.bFastPreview ? 3 : 6;
+				for (int32_t sb = 0; sb < SecBoughs; ++sb)
+				{
+					const float SF = static_cast<float>(sb) / static_cast<float>(std::max(1, SecBoughs - 1));
+					const int32_t SIdx = std::min<int32_t>(
+						static_cast<int32_t>(SecondaryLeaderNodes.size()) - 1,
+						static_cast<int32_t>(std::round(Lerp(0.32f, 1.0f, SF) * static_cast<float>(SecondaryLeaderNodes.size() - 1))));
+					const float SAz = DegToRad(135.0f) + static_cast<float>(sb) * GoldenAngleRad + Random.NextRange(-0.25f, 0.25f);
+					const float SReach = Params.Crown.CrownRadiusCm * Lerp(0.68f, 0.38f, SF) * Random.NextRange(0.85f, 1.15f);
+					GrowDragonBough(SecondaryLeaderNodes[static_cast<size_t>(SIdx)], SAz, SReach, Lerp(0.55f, 0.95f, SF), false, 30 + sb);
+				}
+			}
+
+			// 5. Flat Ancient Summit Cloud Crest (4 broad spreading crown arms crowning the apex!)
+			const int32_t ApexId = TrunkNodes.back();
+			for (int32_t a = 0; a < 4; ++a)
+			{
+				const float CAz = BaseAz + static_cast<float>(a) * HalfPi + Random.NextRange(-0.25f, 0.25f);
+				GrowDragonBough(ApexId, CAz, Params.Crown.CrownRadiusCm * Random.NextRange(0.42f, 0.58f), 1.0f, false, 50 + a);
+			}
+		}
 	} // namespace
 
 	FTreeSkeleton FTreeSkeletonGenerator::Generate(
@@ -846,6 +1104,10 @@ namespace PFT
 		else if (Params.Architecture == ETreeArchitectureModel::TieredCloudPine)
 		{
 			BuildTieredCloudPineSkeleton(Skel, Params, Random, ObstacleQuery, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine)
+		{
+			BuildColossalDragonPineSkeleton(Skel, Params, Random, ObstacleQuery, NextBranchId);
 		}
 		else
 		{

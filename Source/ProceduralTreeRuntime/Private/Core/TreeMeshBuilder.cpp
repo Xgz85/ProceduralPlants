@@ -331,13 +331,22 @@ namespace PFT
 						}
 					}
 
-					// Organic bark knot/burl bumps on trunk, heavy limbs, and surface roots
+					// Organic bark knot/burl bumps + deep spiraling bark fluting on colossal trunks & heavy limbs!
 					if (Params.Trunk.KnotBumpStrength > 0.005f && (Chain.BranchLevel <= 1 || bIsSurfaceRoot) && !Ring.bIsRootSkirt)
 					{
-						const Vec3 NoiseSamplePos = (Ring.Center + RadialDir * LocalRadius) * 0.022f;
+						const float KnotFreq = 1.0f / std::max(45.0f, Params.Trunk.BaseRadiusCm * 0.92f);
+						const Vec3 NoiseSamplePos = (Ring.Center + RadialDir * LocalRadius) * KnotFreq;
 						const float BarkNoise = Fbm3D(NoiseSamplePos, 2, NoiseSeed + 193u);
-						const float KnotRidge = std::max(0.0f, BarkNoise - 0.14f);
-						LocalRadius *= (1.0f + KnotRidge * Params.Trunk.KnotBumpStrength * 0.85f);
+						const float KnotRidge = std::max(0.0f, BarkNoise - 0.10f);
+						LocalRadius *= (1.0f + KnotRidge * Params.Trunk.KnotBumpStrength * 0.92f);
+						if (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine)
+						{
+							// Sculptural ancient dragon-pine spiraling bark-plate flutes along the entire trunk & primary limbs!
+							const float FluteAmp = (bIsTrunk ? 0.11f : 0.065f) * (1.0f - 0.35f * Ring.TreeHeight01);
+							const float Flute = std::sin(TwistedAngle * 11.0f + Ring.ArcLengthCm * 0.0005f) * 0.65f
+								+ std::cos(TwistedAngle * 17.0f - Ring.ArcLengthCm * 0.0009f) * 0.35f;
+							LocalRadius *= (1.0f + FluteAmp * Flute);
+						}
 					}
 
 					Vec3 Pos = Ring.Center + RadialDir * LocalRadius + Vec3(0.0f, 0.0f, SlopeDropZ);
@@ -348,16 +357,18 @@ namespace PFT
 					}
 					const Vec3 Bitangent = Vec3::Cross(Norm, Ring.Tangent).Normalized();
 
-					// Scale U tiling naturally with branch circumference so bark grain stays consistent across trunk & twigs
-					const float CircumferenceScale = bIsTrunk
-						? 1.0f
-						: Clamp(Ring.RadiusCm / std::max(6.0f, Params.Trunk.BaseRadiusCm * 0.45f), 0.35f, 1.0f);
+					// Scale U tiling naturally with branch circumference so bark plates stay crisp even on 64m-diam colossal trunks!
+					const float CircumferenceCm = TwoPi * std::max(1.0f, Ring.RadiusCm);
+					const float TargetTileCircumferenceCm = std::max(120.0f, 100.0f / std::max(0.05f, Params.Trunk.BarkUVTilingPerMeter));
+					const float UTile = bIsTrunk
+						? std::max(1.0f, std::round(CircumferenceCm / TargetTileCircumferenceCm))
+						: std::max(1.0f, std::round(CircumferenceCm / std::max(80.0f, TargetTileCircumferenceCm * 0.85f)));
 
 					FTreeVertex V;
 					V.Position = Pos;
 					V.Normal = Norm;
 					V.Tangent = Bitangent;
-					V.UV0 = Vec2(U * (bIsTrunk ? 1.0f : std::max(1.0f, std::round(CircumferenceScale))), Ring.ArcLengthCm * UVVScale);
+					V.UV0 = Vec2(U * UTile, Ring.ArcLengthCm * UVVScale);
 					V.UV1 = Vec2(Ring.CanopyRadial01, Ring.TreeHeight01);
 					V.UV2 = Vec2(LevelNorm, Chain.WindPhase01);
 					V.UV3 = Vec2(Ring.BranchT, InvStiffness);
@@ -673,8 +684,10 @@ namespace PFT
 				AreaCm2 += EmitSprigFan(Fwd, Side, Up, LengthCm, WidthCm);
 
 				// Secondary intersecting spray rotated around shoot axis so cluster stays richly 3D from EVERY angle!
-				const float CrossRollRad = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine)
-					? DegToRad(36.0f) // Flatter layered needle clouds for Huangshan pine
+				const bool bIsPinePad = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine
+					|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
+				const float CrossRollRad = bIsPinePad
+					? DegToRad(34.0f) // Flatter layered needle clouds for Huangshan & Colossal Sacred Pines
 					: DegToRad(58.0f);
 				const Vec3 Side2 = RotateAroundAxis(Side, Fwd, CrossRollRad).Normalized();
 				const Vec3 Up2 = Vec3::Cross(Fwd, Side2).Normalized();
@@ -877,7 +890,8 @@ namespace PFT
 				}
 
 				const bool bIsConifer = (Params.Architecture == ETreeArchitectureModel::ExcurrentWhorlConifer);
-				const bool bIsCloudPine = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine);
+				const bool bIsCloudPine = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine
+					|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
 
 				const bool bEligible = ((Node.BranchLevel >= MinLvl) && (Node.BranchLevel >= 2 || Node.BranchNormalizedT > 0.30f))
 					|| (Node.bIsTerminalTip && Node.BranchLevel >= 1);

@@ -16,7 +16,8 @@ namespace PFT
 		AncientBanyanAerial = 4, // Ancient Banyan: massive sprawling 3D surface roots + multi-stem crown + hanging aerial prop roots
 		MultiStemSlender = 5,    // Silver Birch: slender 1-3 curved papery stems + delicate fine drooping twigs
 		ArchingOrnamental = 6,   // Sakura Cherry: graceful vase-shaped arching umbrella boughs + dense blossom sprays
-		WeatheredDeadwood = 7    // Weathered Snag: twisted broken dead limbs & sparse understory shoots
+		WeatheredDeadwood = 7,   // Weathered Snag: twisted broken dead limbs & sparse understory shoots
+		ColossalDragonPine = 8   // Mythic Ancient Sacred Pine (太古神松): colossal dragon-coiled twin-leader trunk + dramatic sprawling horizontal needle-cloud tiers
 	};
 
 	enum class EBarkTextureStyle : uint8_t
@@ -91,7 +92,8 @@ namespace PFT
 		AlpineSpruce = 5,
 		WeepingWillow = 6,
 		SilverBirch = 7,
-		SakuraCherry = 8
+		SakuraCherry = 8,
+		ColossalSacredPine = 9
 	};
 
 	struct FRootFlareCoreParams
