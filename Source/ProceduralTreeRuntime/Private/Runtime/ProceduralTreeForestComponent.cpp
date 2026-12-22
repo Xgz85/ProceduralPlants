@@ -14,6 +14,50 @@ UProceduralTreeForestComponent::UProceduralTreeForestComponent()
 	SetMobility(EComponentMobility::Static);
 }
 
+void UProceduralTreeForestComponent::OnRegister()
+{
+	Super::OnRegister();
+
+	if (IsTemplate() || !VariantPool)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const int32 WpoDist = (OverrideWPODisableDistanceCm > 0) ? OverrideWPODisableDistanceCm : VariantPool->WPODisableDistanceCm;
+	UProceduralTreeBudgetSubsystem* Budget = World->GetSubsystem<UProceduralTreeBudgetSubsystem>();
+
+	for (UInstancedStaticMeshComponent* Comp : VariantComponents)
+	{
+		if (!Comp)
+		{
+			continue;
+		}
+
+		if (Budget)
+		{
+			Budget->RegisterForestISMComponent(
+				Comp,
+				VariantPool->InstanceStartCullDistanceCm,
+				VariantPool->InstanceEndCullDistanceCm,
+				WpoDist);
+		}
+		else
+		{
+			UProceduralTreeBudgetSubsystem::EnforceVSMAndCullSettings(
+				Comp,
+				VariantPool->InstanceStartCullDistanceCm,
+				VariantPool->InstanceEndCullDistanceCm,
+				WpoDist);
+		}
+	}
+}
+
 void UProceduralTreeForestComponent::OnUnregister()
 {
 	if (UWorld* World = GetWorld())
@@ -94,6 +138,10 @@ UInstancedStaticMeshComponent* UProceduralTreeForestComponent::EnsureVariantComp
 		HISM->bEnableDensityScaling = true;
 	}
 
+	if (Owner)
+	{
+		Owner->AddInstanceComponent(NewComp);
+	}
 	NewComp->SetupAttachment(this);
 	if (Owner && Owner->GetWorld())
 	{

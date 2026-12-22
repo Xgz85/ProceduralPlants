@@ -108,6 +108,7 @@ public:
 	PFT::FTreeCoreParams BuildActiveCoreParams(bool bForceHighRes = false) const;
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostRegisterAllComponents() override;
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 
 protected:

@@ -81,11 +81,12 @@ public:
 	const TArray<TObjectPtr<UInstancedStaticMeshComponent>>& GetVariantISMComponents() const { return VariantComponents; }
 
 protected:
+	virtual void OnRegister() override;
 	virtual void OnUnregister() override;
 
 private:
 	UInstancedStaticMeshComponent* EnsureVariantComponent(int32 VariantIdx);
 
-	UPROPERTY(Transient)
+	UPROPERTY(VisibleInstanceOnly, Category = "Forest Pool")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> VariantComponents;
 };

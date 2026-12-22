@@ -142,6 +142,15 @@ void AProceduralTreePreviewActor::OnConstruction(const FTransform& Transform)
 	RebuildPreviewAsync();
 }
 
+void AProceduralTreePreviewActor::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	if (!HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) && GetWorld())
+	{
+		SyncClimatePreviewToWorld();
+	}
+}
+
 void AProceduralTreePreviewActor::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
 {
 	Super::PostEditChangeProperty(PropertyChangedEvent);

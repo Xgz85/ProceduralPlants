@@ -66,6 +66,7 @@ namespace
 	{
 		UProceduralMeshComponent* TerrainMesh = NewObject<UProceduralMeshComponent>(OwnerActor, TEXT("BenchmarkTerrainMesh"));
 		TerrainMesh->SetMobility(EComponentMobility::Static);
+		OwnerActor->AddInstanceComponent(TerrainMesh);
 		TerrainMesh->SetupAttachment(ParentComp);
 		TerrainMesh->RegisterComponent();
 
@@ -268,6 +269,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	USceneComponent* RootComp = NewObject<USceneComponent>(ForestActor, TEXT("ForestRoot"));
 	RootComp->SetMobility(EComponentMobility::Static);
 	ForestActor->SetRootComponent(RootComp);
+	ForestActor->AddInstanceComponent(RootComp);
 	RootComp->RegisterComponent();
 
 	// 5. Build procedural multi-biome terrain & scatter components
@@ -280,6 +282,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 		UProceduralTreeForestComponent* Comp = NewObject<UProceduralTreeForestComponent>(ForestActor, Name);
 		Comp->VariantPool = Pool;
 		Comp->bUseISMForNaniteVariants = true;
+		ForestActor->AddInstanceComponent(Comp);
 		Comp->SetupAttachment(RootComp);
 		Comp->RegisterComponent();
 		return Comp;
