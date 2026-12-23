@@ -166,9 +166,15 @@ namespace
 			case PFT::EBarkTextureStyle::CherryLenticel:    return TEXT("CherryLenticel");
 			case PFT::EBarkTextureStyle::SmoothMaple:       return TEXT("SmoothMaple");
 			case PFT::EBarkTextureStyle::ScalySpruce:       return TEXT("ScalySpruce");
-			case PFT::EBarkTextureStyle::RopeyWillow:       return TEXT("RopeyWillow");
-			case PFT::EBarkTextureStyle::WeatheredDeadwood: return TEXT("WeatheredDeadwood");
-			default:                                        return TEXT("FissuredBroadleaf");
+			case PFT::EBarkTextureStyle::RopeyWillow:        return TEXT("RopeyWillow");
+			case PFT::EBarkTextureStyle::WeatheredDeadwood:  return TEXT("WeatheredDeadwood");
+			case PFT::EBarkTextureStyle::GinkgoRidged:       return TEXT("GinkgoRidged");
+			case PFT::EBarkTextureStyle::CypressShreddy:     return TEXT("CypressShreddy");
+			case PFT::EBarkTextureStyle::AcaciaCracked:      return TEXT("AcaciaCracked");
+			case PFT::EBarkTextureStyle::PalmRinged:         return TEXT("PalmRinged");
+			case PFT::EBarkTextureStyle::BaobabSmoothBottle: return TEXT("BaobabSmoothBottle");
+			case PFT::EBarkTextureStyle::RedwoodCinnamon:    return TEXT("RedwoodCinnamon");
+			default:                                         return TEXT("FissuredBroadleaf");
 		}
 	}
 
@@ -182,9 +188,15 @@ namespace
 			case PFT::EFoliageSprigStyle::SpruceNeedleSpray:  return TEXT("SpruceNeedleSpray");
 			case PFT::EFoliageSprigStyle::WillowHangingFrond: return TEXT("WillowHangingFrond");
 			case PFT::EFoliageSprigStyle::BirchSerratedSprig: return TEXT("BirchSerrated");
-			case PFT::EFoliageSprigStyle::BanyanLaurelSprig:  return TEXT("BanyanLaurel");
-			case PFT::EFoliageSprigStyle::SakuraBlossomSprig: return TEXT("SakuraBlossom");
-			default:                                          return TEXT("OakLobed");
+			case PFT::EFoliageSprigStyle::BanyanLaurelSprig:    return TEXT("BanyanLaurel");
+			case PFT::EFoliageSprigStyle::SakuraBlossomSprig:   return TEXT("SakuraBlossom");
+			case PFT::EFoliageSprigStyle::GinkgoFanSprig:       return TEXT("GinkgoFan");
+			case PFT::EFoliageSprigStyle::CypressScaleSpray:   return TEXT("CypressScale");
+			case PFT::EFoliageSprigStyle::AcaciaBipinnateSpray:return TEXT("AcaciaBipinnate");
+			case PFT::EFoliageSprigStyle::PalmFrond:           return TEXT("PalmFrond");
+			case PFT::EFoliageSprigStyle::BaobabCompoundSprig: return TEXT("BaobabCompound");
+			case PFT::EFoliageSprigStyle::RedwoodFlatSpray:    return TEXT("RedwoodFlat");
+			default:                                            return TEXT("OakLobed");
 		}
 	}
 
@@ -1146,16 +1158,16 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	const FString MatFolder = RootPackageFolder / TEXT("Materials");
 	const FString PresetFolder = RootPackageFolder / TEXT("Presets");
 
-	// 1. Load/synthesize all 9 dedicated seamless 1024x1024 PBR Bark sets & 8 botanical 1024x1024 Leaf-Sprig sets
+	// 1. Load/synthesize all 15 dedicated seamless 1024x1024 PBR Bark sets & 14 botanical 1024x1024 Leaf-Sprig sets
 	TMap<PFT::EBarkTextureStyle, FTreeBarkTextureAssetSet> BarkLibrary;
-	for (uint8 b = 0; b < 9; ++b)
+	for (uint8 b = 0; b < 15; ++b)
 	{
 		const PFT::EBarkTextureStyle Style = static_cast<PFT::EBarkTextureStyle>(b);
 		BarkLibrary.Add(Style, GetOrSynthesizeBarkTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
 	}
 
 	TMap<PFT::EFoliageSprigStyle, FTreeFoliageTextureAssetSet> SprigLibrary;
-	for (uint8 s = 0; s < 8; ++s)
+	for (uint8 s = 0; s < 14; ++s)
 	{
 		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
 		SprigLibrary.Add(Style, GetOrSynthesizeFoliageTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
@@ -1172,22 +1184,28 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	Bundle.ImpostorMasterMaterial = CreateOrUpdateImpostorMasterMaterial(
 		MatFolder, Bundle.ClimateMPC, SprigLibrary[PFT::EFoliageSprigStyle::OakLobedSprig]);
 
-	// 3. Build all 9 Real-World Botanical Species Presets (0..3 preserve v1.0 indices!)
+	// 3. Build all 15 Real-World Botanical Species Presets (0..3 preserve v1.0 indices!)
 	struct FPresetSpec
 	{
 		const TCHAR* AssetName;
 		ETreeSpeciesPresetBP Preset;
 	};
-	const FPresetSpec Specs[9] = {
-		{TEXT("DA_Tree_BroadleafOak"),    ETreeSpeciesPresetBP::BroadleafOak},
-		{TEXT("DA_Tree_AncientPine"),     ETreeSpeciesPresetBP::AncientPine},
-		{TEXT("DA_Tree_AncientBanyan"),   ETreeSpeciesPresetBP::AncientBanyan},
-		{TEXT("DA_Tree_DeadwoodSapling"), ETreeSpeciesPresetBP::DeadwoodSapling},
-		{TEXT("DA_Tree_JapaneseMaple"),   ETreeSpeciesPresetBP::JapaneseMaple},
-		{TEXT("DA_Tree_AlpineSpruce"),    ETreeSpeciesPresetBP::AlpineSpruce},
-		{TEXT("DA_Tree_WeepingWillow"),   ETreeSpeciesPresetBP::WeepingWillow},
-		{TEXT("DA_Tree_SilverBirch"),     ETreeSpeciesPresetBP::SilverBirch},
-		{TEXT("DA_Tree_SakuraCherry"),    ETreeSpeciesPresetBP::SakuraCherry}
+	const FPresetSpec Specs[15] = {
+		{TEXT("DA_Tree_BroadleafOak"),         ETreeSpeciesPresetBP::BroadleafOak},
+		{TEXT("DA_Tree_AncientPine"),          ETreeSpeciesPresetBP::AncientPine},
+		{TEXT("DA_Tree_AncientBanyan"),        ETreeSpeciesPresetBP::AncientBanyan},
+		{TEXT("DA_Tree_DeadwoodSapling"),      ETreeSpeciesPresetBP::DeadwoodSapling},
+		{TEXT("DA_Tree_JapaneseMaple"),        ETreeSpeciesPresetBP::JapaneseMaple},
+		{TEXT("DA_Tree_AlpineSpruce"),         ETreeSpeciesPresetBP::AlpineSpruce},
+		{TEXT("DA_Tree_WeepingWillow"),        ETreeSpeciesPresetBP::WeepingWillow},
+		{TEXT("DA_Tree_SilverBirch"),          ETreeSpeciesPresetBP::SilverBirch},
+		{TEXT("DA_Tree_SakuraCherry"),         ETreeSpeciesPresetBP::SakuraCherry},
+		{TEXT("DA_Tree_GinkgoBiloba"),         ETreeSpeciesPresetBP::GinkgoBiloba},
+		{TEXT("DA_Tree_MediterraneanCypress"), ETreeSpeciesPresetBP::MediterraneanCypress},
+		{TEXT("DA_Tree_SavannaAcacia"),        ETreeSpeciesPresetBP::SavannaAcacia},
+		{TEXT("DA_Tree_TropicalCoconutPalm"),  ETreeSpeciesPresetBP::TropicalCoconutPalm},
+		{TEXT("DA_Tree_AncientBaobab"),        ETreeSpeciesPresetBP::AncientBaobab},
+		{TEXT("DA_Tree_CoastRedwood"),         ETreeSpeciesPresetBP::CoastRedwood}
 	};
 
 	for (const FPresetSpec& Spec : Specs)
@@ -1222,7 +1240,7 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	}
 
 	UE_LOG(LogProceduralTreeEditor, Log,
-		TEXT("Initialized ProceduralFoliageTree v3.0 Core Assets under '%s' (MPC + 9 Dedicated PBR Bark Sets + 8 Dedicated Botanical Sprig Sets + 4 Master Materials + 9 Species Presets)."),
+		TEXT("Initialized ProceduralFoliageTree v4.0 Core Assets under '%s' (MPC + 15 Dedicated PBR Bark Sets + 14 Dedicated Botanical Sprig Sets + 4 Master Materials + 15 Species Presets)."),
 		*RootPackageFolder);
 	return Bundle;
 }

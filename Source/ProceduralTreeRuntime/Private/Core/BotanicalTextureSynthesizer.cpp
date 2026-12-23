@@ -1009,9 +1009,15 @@ namespace PFT
 			case EBarkTextureStyle::CherryLenticel:    return Vec3(0.123f, 0.066f, 0.048f);
 			case EBarkTextureStyle::SmoothMaple:       return Vec3(0.229f, 0.193f, 0.139f);
 			case EBarkTextureStyle::ScalySpruce:       return Vec3(0.164f, 0.119f, 0.100f);
-			case EBarkTextureStyle::RopeyWillow:       return Vec3(0.118f, 0.094f, 0.066f);
-			case EBarkTextureStyle::WeatheredDeadwood: return Vec3(0.355f, 0.310f, 0.273f);
-			default:                                   return Vec3(0.135f, 0.104f, 0.079f);
+			case EBarkTextureStyle::RopeyWillow:        return Vec3(0.118f, 0.094f, 0.066f);
+			case EBarkTextureStyle::WeatheredDeadwood:  return Vec3(0.355f, 0.310f, 0.273f);
+			case EBarkTextureStyle::GinkgoRidged:       return Vec3(0.137f, 0.119f, 0.091f);
+			case EBarkTextureStyle::CypressShreddy:     return Vec3(0.173f, 0.136f, 0.104f);
+			case EBarkTextureStyle::AcaciaCracked:      return Vec3(0.060f, 0.043f, 0.030f);
+			case EBarkTextureStyle::PalmRinged:         return Vec3(0.179f, 0.139f, 0.096f);
+			case EBarkTextureStyle::BaobabSmoothBottle: return Vec3(0.246f, 0.204f, 0.165f);
+			case EBarkTextureStyle::RedwoodCinnamon:    return Vec3(0.184f, 0.039f, 0.017f);
+			default:                                    return Vec3(0.135f, 0.104f, 0.079f);
 		}
 	}
 
@@ -1057,6 +1063,9 @@ namespace PFT
 					case EBarkTextureStyle::FissuredBroadleaf:
 					case EBarkTextureStyle::SmoothMaple:
 					case EBarkTextureStyle::CherryLenticel:
+					case EBarkTextureStyle::GinkgoRidged:
+					case EBarkTextureStyle::AcaciaCracked:
+					case EBarkTextureStyle::BaobabSmoothBottle:
 					{
 						// Crisp high-frequency vertical fissured oak / maple bark plates + fine woody fibers + subtle lichen specks
 						NormalStrength = 5.6f;
@@ -1154,6 +1163,9 @@ namespace PFT
 					case EBarkTextureStyle::FibrousAncient:
 					case EBarkTextureStyle::RopeyWillow:
 					case EBarkTextureStyle::WeatheredDeadwood:
+					case EBarkTextureStyle::CypressShreddy:
+					case EBarkTextureStyle::PalmRinged:
+					case EBarkTextureStyle::RedwoodCinnamon:
 					{
 						// Sinuous twisted fibrous flutes for ancient Banyan, Weeping Willow, and weathered Deadwood
 						NormalStrength = 4.6f;
@@ -1414,6 +1426,8 @@ namespace PFT
 				break;
 			}
 			case EFoliageSprigStyle::SpruceNeedleSpray:
+			case EFoliageSprigStyle::CypressScaleSpray:
+			case EFoliageSprigStyle::RedwoodFlatSpray:
 			{
 				// Classic Alpine Spruce / Fir feathery triangular comb spray (240+ crisp short needles!)
 				const Vec3 ShootCol(0.15f, 0.10f, 0.065f);
@@ -1468,6 +1482,7 @@ namespace PFT
 				break;
 			}
 			case EFoliageSprigStyle::WillowHangingFrond:
+			case EFoliageSprigStyle::PalmFrond:
 			{
 				// Long pendulous willow shoot with 38+ slender lanceolate leaves cascading along its length!
 				// Note: V=0.98 is stem attachment base, V=0.02 is trailing frond tip.
@@ -1516,6 +1531,8 @@ namespace PFT
 				break;
 			}
 			case EFoliageSprigStyle::BirchSerratedSprig:
+			case EFoliageSprigStyle::GinkgoFanSprig:
+			case EFoliageSprigStyle::AcaciaBipinnateSpray:
 			{
 				// Delicate airy Silver Birch twig with 20 small serrated diamond-ovate leaves
 				const Vec3 BirchTwigCol(0.11f, 0.075f, 0.068f);
@@ -1555,6 +1572,7 @@ namespace PFT
 				break;
 			}
 			case EFoliageSprigStyle::BanyanLaurelSprig:
+			case EFoliageSprigStyle::BaobabCompoundSprig:
 			{
 				// Lush tropical Banyan / Fig sprig with broad glossy elliptic leaves
 				const Vec3 TwigCol(0.14f, 0.11f, 0.085f);

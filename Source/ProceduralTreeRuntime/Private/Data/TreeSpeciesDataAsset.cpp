@@ -62,6 +62,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Trunk.KnotBumpStrength = Core.Trunk.KnotBumpStrength;
 	Trunk.LOD0RadialSegments = Core.Trunk.LOD0RadialSegments;
 	Trunk.BarkUVTilingPerMeter = Core.Trunk.BarkUVTilingPerMeter;
+	Trunk.TrunkProfile = static_cast<ETrunkProfileStyleBP>(Core.Trunk.TrunkProfile);
+	Trunk.BranchForm = static_cast<EBranchFormStyleBP>(Core.Trunk.BranchForm);
 	Trunk.BarkStyle = static_cast<EBarkTextureStyleBP>(Core.Trunk.BarkStyle);
 	Trunk.BarkBaseColor = FLinearColor(Core.Trunk.BarkBaseColor.X, Core.Trunk.BarkBaseColor.Y, Core.Trunk.BarkBaseColor.Z, 1.0f);
 	Trunk.MossColor = FLinearColor(Core.Trunk.MossColor.X, Core.Trunk.MossColor.Y, Core.Trunk.MossColor.Z, 1.0f);
@@ -117,6 +119,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Foliage.LeafMidribFold = Core.Foliage.LeafMidribFold;
 	Foliage.CanopyNormalTransferWeight = Core.Foliage.CanopyNormalTransferWeight;
 	Foliage.FoliageDensity = Core.Foliage.FoliageDensity;
+	Foliage.CrownAiriness = Core.Foliage.CrownAiriness;
+	Foliage.MinLightExposureForLeaves = Core.Foliage.MinLightExposureForLeaves;
 	Foliage.WeepingCurtainLengthCm = Core.Foliage.WeepingCurtainLengthCm;
 	Foliage.AerialRootCount = Core.Foliage.AerialRootCount;
 	Foliage.BlossomFruitRatio = Core.Foliage.BlossomFruitRatio;
@@ -170,6 +174,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Trunk.KnotBumpStrength = Trunk.KnotBumpStrength;
 	Out.Trunk.LOD0RadialSegments = Trunk.LOD0RadialSegments;
 	Out.Trunk.BarkUVTilingPerMeter = Trunk.BarkUVTilingPerMeter;
+	Out.Trunk.TrunkProfile = static_cast<PFT::ETrunkProfileStyle>(Trunk.TrunkProfile);
+	Out.Trunk.BranchForm = static_cast<PFT::EBranchFormStyle>(Trunk.BranchForm);
 	Out.Trunk.BarkStyle = static_cast<PFT::EBarkTextureStyle>(Trunk.BarkStyle);
 	Out.Trunk.BarkBaseColor = {Trunk.BarkBaseColor.R, Trunk.BarkBaseColor.G, Trunk.BarkBaseColor.B};
 	Out.Trunk.MossColor = {Trunk.MossColor.R, Trunk.MossColor.G, Trunk.MossColor.B};
@@ -230,6 +236,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Foliage.LeafMidribFold = Foliage.LeafMidribFold;
 	Out.Foliage.CanopyNormalTransferWeight = Foliage.CanopyNormalTransferWeight;
 	Out.Foliage.FoliageDensity = Foliage.FoliageDensity;
+	Out.Foliage.CrownAiriness = Foliage.CrownAiriness;
+	Out.Foliage.MinLightExposureForLeaves = Foliage.MinLightExposureForLeaves;
 	Out.Foliage.WeepingCurtainLengthCm = Foliage.WeepingCurtainLengthCm;
 	Out.Foliage.AerialRootCount = Foliage.AerialRootCount;
 	Out.Foliage.BlossomFruitRatio = Foliage.BlossomFruitRatio;

@@ -21,7 +21,36 @@ enum class ETreeArchitectureModelBP : uint8
 	MultiStemSlender UMETA(DisplayName = "Multi-Stem Slender (Silver Birch)"),
 	ArchingOrnamental UMETA(DisplayName = "Arching Ornamental (Sakura Cherry)"),
 	WeatheredDeadwood UMETA(DisplayName = "Weathered Deadwood / Snag"),
-	ColossalDragonPine UMETA(DisplayName = "Colossal Dragon Pine (太古擎天古松)")
+	ColossalDragonPine UMETA(DisplayName = "Colossal Dragon Pine (太古擎天古松)"),
+	FastigiateColumnar UMETA(DisplayName = "Fastigiate Columnar (Mediterranean Cypress / Poplar)"),
+	FlatTopUmbrella UMETA(DisplayName = "Flat-Top Umbrella (Savanna Acacia)"),
+	PalmRosette UMETA(DisplayName = "Palm Frond Rosette (Coconut Palm)"),
+	SwollenCandelabra UMETA(DisplayName = "Swollen Bottle Candelabra (Ancient Baobab)"),
+	TieredGiantConifer UMETA(DisplayName = "Tiered Giant Conifer (Coast Redwood)"),
+	AiryFanDeciduous UMETA(DisplayName = "Airy Fan Deciduous (Ginkgo Biloba)")
+};
+
+UENUM(BlueprintType)
+enum class ETrunkProfileStyleBP : uint8
+{
+	NaturalTapered UMETA(DisplayName = "Natural Pipe-Model Taper (自然锥形)"),
+	SwollenBottle UMETA(DisplayName = "Swollen Bottle / Barrel (瓶状膨大 - 猴面包树)"),
+	RingedPalmStem UMETA(DisplayName = "Ringed Palm Stem (环纹棕榈干)"),
+	FlutedColumnar UMETA(DisplayName = "Fluted Giant Column (深沟槽巨柱 - 红杉)"),
+	TwistedGnarled UMETA(DisplayName = "Twisted Gnarled (螺旋盘曲)"),
+	MultiStemClump UMETA(DisplayName = "Multi-Stem Clump (多干丛生)")
+};
+
+UENUM(BlueprintType)
+enum class EBranchFormStyleBP : uint8
+{
+	NaturalForking UMETA(DisplayName = "Natural Broadleaf Forking (自然分叉)"),
+	SweepingHorizontal UMETA(DisplayName = "Sweeping Horizontal Tiers (层状平展)"),
+	DroopingArch UMETA(DisplayName = "Drooping Fountain Arch (垂弧喷泉)"),
+	FastigiateUpward UMETA(DisplayName = "Fastigiate Upward Hug (柱状抱干上扬)"),
+	CandelabraStubby UMETA(DisplayName = "Candelabra Stubby Limbs (短粗烛台冠)"),
+	UmbrellaFlatTop UMETA(DisplayName = "Umbrella Flat-Top Pads (平顶伞冠)"),
+	PalmFrondRosette UMETA(DisplayName = "Palm Frond Rosette (顶生羽状叶冠)")
 };
 
 UENUM(BlueprintType)
@@ -35,7 +64,13 @@ enum class EBarkTextureStyleBP : uint8
 	SmoothMaple UMETA(DisplayName = "Japanese Maple (Fine Olive-Gray)"),
 	ScalySpruce UMETA(DisplayName = "Alpine Spruce (Small Scaly Plates)"),
 	RopeyWillow UMETA(DisplayName = "Weeping Willow (Ropey Ridges)"),
-	WeatheredDeadwood UMETA(DisplayName = "Deadwood Snag (Bleached Heartwood)")
+	WeatheredDeadwood UMETA(DisplayName = "Deadwood Snag (Bleached Heartwood)"),
+	GinkgoRidged UMETA(DisplayName = "Ginkgo Biloba (Corky Gray Ridged)"),
+	CypressShreddy UMETA(DisplayName = "Mediterranean Cypress (Shreddy Vertical)"),
+	AcaciaCracked UMETA(DisplayName = "Savanna Acacia (Dark Cracked Charcoal)"),
+	PalmRinged UMETA(DisplayName = "Coconut Palm (Ringed Leaf-Scar Tan)"),
+	BaobabSmoothBottle UMETA(DisplayName = "Ancient Baobab (Smooth Silver Bottle)"),
+	RedwoodCinnamon UMETA(DisplayName = "Coast Redwood (Deep Cinnamon Fibrous)")
 };
 
 UENUM(BlueprintType)
@@ -48,7 +83,13 @@ enum class EFoliageSprigStyleBP : uint8
 	WillowHangingFrond UMETA(DisplayName = "Weeping Willow Hanging Frond"),
 	BirchSerratedSprig UMETA(DisplayName = "Silver Birch Serrated Sprig"),
 	BanyanLaurelSprig UMETA(DisplayName = "Banyan Glossy Laurel Sprig"),
-	SakuraBlossomSprig UMETA(DisplayName = "Sakura Cherry Blossom Sprig")
+	SakuraBlossomSprig UMETA(DisplayName = "Sakura Cherry Blossom Sprig"),
+	GinkgoFanSprig UMETA(DisplayName = "Ginkgo Notched Fan Sprig (银杏扇叶)"),
+	CypressScaleSpray UMETA(DisplayName = "Cypress Feathery Scale Spray (柏树鳞叶)"),
+	AcaciaBipinnateSpray UMETA(DisplayName = "Acacia Bipinnate Feather Spray (金合欢羽叶)"),
+	PalmFrond UMETA(DisplayName = "Coconut Palm Pinnate Frond (椰子羽状叶)"),
+	BaobabCompoundSprig UMETA(DisplayName = "Baobab Digitate Compound Sprig (猴面包复叶)"),
+	RedwoodFlatSpray UMETA(DisplayName = "Coast Redwood Flat Needle Spray (红杉扁针叶)")
 };
 
 UENUM(BlueprintType)
@@ -63,7 +104,13 @@ enum class ETreeSpeciesPresetBP : uint8
 	WeepingWillow UMETA(DisplayName = "Weeping Willow (垂柳)"),
 	SilverBirch UMETA(DisplayName = "Silver Birch (多干白桦)"),
 	SakuraCherry UMETA(DisplayName = "Sakura Cherry (染井吉野樱)"),
-	ColossalSacredPine UMETA(DisplayName = "Colossal Sacred Pine (太古擎天迎客神松)")
+	ColossalSacredPine UMETA(DisplayName = "Colossal Sacred Pine (太古擎天迎客神松)"),
+	GinkgoBiloba UMETA(DisplayName = "Ginkgo Biloba (金秋银杏)"),
+	MediterraneanCypress UMETA(DisplayName = "Mediterranean Cypress (意大利柱柏)"),
+	SavannaAcacia UMETA(DisplayName = "Savanna Acacia (草原平顶金合欢)"),
+	TropicalCoconutPalm UMETA(DisplayName = "Tropical Coconut Palm (热带椰子树)"),
+	AncientBaobab UMETA(DisplayName = "Ancient Baobab (猴面包树)"),
+	CoastRedwood UMETA(DisplayName = "Coast Redwood (北美海岸红杉)")
 };
 
 UENUM(BlueprintType)
@@ -190,6 +237,12 @@ struct PROCEDURALTREERUNTIME_API FTreeTrunkSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk", meta = (ClampMin = "0.1", ClampMax = "4.0"))
 	float BarkUVTilingPerMeter = 0.45f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
+	ETrunkProfileStyleBP TrunkProfile = ETrunkProfileStyleBP::NaturalTapered;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
+	EBranchFormStyleBP BranchForm = EBranchFormStyleBP::NaturalForking;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trunk")
 	EBarkTextureStyleBP BarkStyle = EBarkTextureStyleBP::FissuredBroadleaf;
@@ -321,7 +374,15 @@ struct PROCEDURALTREERUNTIME_API FTreeFoliageSettings
 	float CanopyNormalTransferWeight = 0.76f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "2.5"))
-	float FoliageDensity = 1.0f;
+	float FoliageDensity = 0.72f;
+
+	/** Interior non-terminal sprig skip probability (0 = dense, 0.45+ = airy transparent crown revealing branches) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "0.85"))
+	float CrownAiriness = 0.34f;
+
+	/** Minimum interior node light exposure [0..0.7] required to grow leaves on non-terminal nodes */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "0.70"))
+	float MinLightExposureForLeaves = 0.28f;
 
 	/** Hanging foliage curtain length (cm) for PendulousWeeping architecture (Weeping Willow) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Special Botanical Features", meta = (ClampMin = "0.0", ClampMax = "900.0"))
@@ -398,7 +459,7 @@ struct PROCEDURALTREERUNTIME_API FTreeLODPipelineSettings
 	float LOD1MaxAreaCompensationScale = 1.38f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic LOD")
-	TArray<float> LODScreenSizes = {1.0f, 0.45f, 0.20f, 0.08f, 0.025f};
+	TArray<float> LODScreenSizes = {1.0f, 0.28f, 0.14f, 0.06f, 0.02f};
 
 	/** 8 = 8x8 octahedral views (64), 12 = 12x12 octahedral views (144) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor", meta = (ClampMin = "4", ClampMax = "16"))
@@ -524,7 +585,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PBR Textures")
 	TSoftObjectPtr<UTexture2D> FoliageRoughAOTex;
 
-	/** Populate all parameters from one of the 9 built-in real-world botanical presets */
+	/** Populate all parameters from one of the 16 built-in real-world botanical presets */
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Presets")
 	void ApplyPreset(ETreeSpeciesPresetBP InPreset);
 

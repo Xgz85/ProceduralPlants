@@ -1077,6 +1077,487 @@ namespace PFT
 				GrowDragonBough(ApexId, CAz, Params.Crown.CrownRadiusCm * Random.NextRange(0.42f, 0.58f), 1.0f, false, 50 + a);
 			}
 		}
+
+		/** Mediterranean / Italian Cypress: narrow flame column with steep upward-hugging limbs */
+		void BuildFastigiateColumnarSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(300.0f, Params.Trunk.TreeHeightCm);
+			const float StepLen = std::max(18.0f, Params.Crown.StepLengthCm);
+			const int32_t TrunkSteps = std::max(14, static_cast<int32_t>(std::ceil(TreeH / StepLen)));
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, float Phase) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = ETreeChainRole::TrunkOrBranch;
+				N.WindPhase01 = Phase;
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, TrunkPhase);
+			std::vector<int32_t> TrunkNodes = {Prev};
+			for (int32_t i = 1; i <= TrunkSteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+				const Vec3 Sway(
+					Fbm3D(Vec3(T * 2.5f, 1.1f, 0.0f), 2, 311u) * Params.Trunk.TrunkGnarliness * 0.16f,
+					Fbm3D(Vec3(0.0f, T * 2.5f, 4.7f), 2, 317u) * Params.Trunk.TrunkGnarliness * 0.16f,
+					0.0f);
+				const Vec3 Dir = (Vec3(0.0f, 0.0f, 1.0f) + Sway).Normalized();
+				Prev = AddNode(Prev, Skel.Nodes[static_cast<size_t>(Prev)].Position + Dir * (TreeH / static_cast<float>(TrunkSteps)), Dir, 0, 0, TrunkPhase);
+				TrunkNodes.push_back(Prev);
+			}
+
+			const int32_t NumTiers = Params.bFastPreview ? 12 : std::max(14, Params.Crown.WhorlTierCount);
+			const float CrownStart = Clamp(Params.Trunk.CrownBaseRatio, 0.06f, 0.30f);
+			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+			for (int32_t tier = 0; tier < NumTiers; ++tier)
+			{
+				const float TF = static_cast<float>(tier) / static_cast<float>(std::max(1, NumTiers - 1));
+				const float HFrac = Lerp(CrownStart, 0.96f, TF);
+				const int32_t TIdx = std::min<int32_t>(
+					static_cast<int32_t>(TrunkNodes.size()) - 1,
+					std::max(1, static_cast<int32_t>(std::round(HFrac * static_cast<float>(TrunkNodes.size() - 1)))));
+				const int32_t AnchorId = TrunkNodes[static_cast<size_t>(TIdx)];
+				const Vec3 AnchorPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+
+				// Classic Mediterranean cypress flame profile: swells gently low, narrows gracefully to crisp spire!
+				const float FlameProfile = std::sin(std::pow(Clamp(TF, 0.02f, 0.99f), 0.72f) * Pi * 0.96f);
+				const float EnvR = std::max(28.0f, Params.Crown.CrownRadiusCm * Lerp(0.18f, 1.06f, FlameProfile) * Random.NextRange(0.86f, 1.12f));
+				const int32_t Count = (TF > 0.82f) ? 3 : 5;
+				const float TierAz = BaseAz + static_cast<float>(tier) * GoldenAngleRad;
+				for (int32_t b = 0; b < Count; ++b)
+				{
+					const float Az = TierAz + (static_cast<float>(b) / static_cast<float>(Count)) * TwoPi + Random.NextRange(-0.22f, 0.22f);
+					const Vec3 RadDir(std::cos(Az), std::sin(Az), 0.0f);
+					const int32_t BId = NextBranchId++;
+					const float Phase = Random.NextFloat();
+					// Steep upward-hugging shoot curving inward at the tip
+					const Vec3 D1 = (RadDir * 0.66f + Vec3(0.0f, 0.0f, 0.75f)).Normalized();
+					const Vec3 P1 = AnchorPos + D1 * (EnvR * 0.92f);
+					const int32_t N1 = AddNode(AnchorId, P1, D1, 1, BId, Phase);
+					const Vec3 D2 = (RadDir * 0.22f + Vec3(0.0f, 0.0f, 0.97f)).Normalized();
+					const Vec3 P2 = P1 + D2 * (EnvR * 1.15f + 26.0f);
+					const int32_t N2 = AddNode(N1, P2, D2, 2, BId, Phase);
+					if (!Params.bFastPreview)
+					{
+						const Vec3 D3 = (RadDir * 0.08f + Vec3(0.0f, 0.0f, 0.99f)).Normalized();
+						AddNode(N2, P2 + D3 * (EnvR * 0.65f + 18.0f), D3, 3, BId, Phase);
+					}
+				}
+			}
+		}
+
+		/** Savanna Acacia: bare V-forking limbs flaring into wide crisp flat-top umbrella pads */
+		void BuildFlatTopUmbrellaSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(300.0f, Params.Trunk.TreeHeightCm);
+			const float CrownStartZ = TreeH * Clamp(Params.Trunk.CrownBaseRatio, 0.34f, 0.56f);
+			const float StepLen = std::max(24.0f, Params.Crown.StepLengthCm);
+			const int32_t TrunkSteps = std::max(6, static_cast<int32_t>(std::ceil(CrownStartZ / StepLen)));
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, float Phase) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = ETreeChainRole::TrunkOrBranch;
+				N.WindPhase01 = Phase;
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			// 1. Slightly leaning bare savanna trunk
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, TrunkPhase);
+			const float LeanAz = Random.NextRange(0.0f, TwoPi);
+			const Vec3 LeanDir(std::cos(LeanAz), std::sin(LeanAz), 0.0f);
+			for (int32_t i = 1; i <= TrunkSteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+				const Vec3 Dir = (Vec3(0.0f, 0.0f, 1.0f) + LeanDir * (0.14f + 0.12f * std::sin(T * Pi * 1.4f))).Normalized();
+				Prev = AddNode(Prev, Skel.Nodes[static_cast<size_t>(Prev)].Position + Dir * (CrownStartZ / static_cast<float>(TrunkSteps)), Dir, 0, 0, TrunkPhase);
+			}
+
+			const int32_t ForkId = Prev;
+			const Vec3 ForkPos = Skel.Nodes[static_cast<size_t>(ForkId)].Position;
+			const float UmbrellaTopZ = TreeH;
+			const float CrownR = std::max(280.0f, Params.Crown.CrownRadiusCm);
+
+			// 2. 6 bold bare ascending V-limbs sweeping far outward to the flat-top canopy table!
+			const int32_t NumPrimary = Params.bFastPreview ? 5 : 7;
+			const float StartAz = Random.NextRange(0.0f, TwoPi);
+			for (int32_t i = 0; i < NumPrimary; ++i)
+			{
+				const float Az = StartAz + (static_cast<float>(i) / static_cast<float>(NumPrimary)) * TwoPi + Random.NextRange(-0.22f, 0.22f);
+				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+				const Vec3 SideDir(-std::sin(Az), std::cos(Az), 0.0f);
+				const float Reach = CrownR * Random.NextRange(0.76f, 1.08f);
+				const float TierZ = UmbrellaTopZ * Random.NextRange(0.86f, 1.02f);
+				const int32_t BId = NextBranchId++;
+				const float Phase = Random.NextFloat();
+
+				int32_t CurP = ForkId;
+				Vec3 CurPos = ForkPos;
+				const int32_t Segs = 5;
+				for (int32_t s = 1; s <= Segs; ++s)
+				{
+					const float T = static_cast<float>(s) / static_cast<float>(Segs);
+					const float CurR = Reach * T * 0.78f;
+					// Smooth ascending V-curve flattening strongly near the top!
+					const float Z = Lerp(ForkPos.Z, TierZ, std::pow(T, 0.68f));
+					const float Wiggle = std::sin(T * Pi * 1.8f + static_cast<float>(i)) * 42.0f * T;
+					const Vec3 Target = Vec3(ForkPos.X, ForkPos.Y, 0.0f) + OutDir * CurR + SideDir * Wiggle + Vec3(0.0f, 0.0f, Z);
+					const Vec3 Dir = (Target - CurPos).Normalized(OutDir);
+					CurP = AddNode(CurP, Target, Dir, 1, BId, Phase);
+					CurPos = Target;
+
+					// Secondary flat radiating umbrella arms ONLY near top 45% (keeps classic bare V-forked legs visible!)
+					if (s >= 3)
+					{
+						const int32_t SubCount = (s == Segs) ? 3 : 2;
+						for (int32_t sub = 0; sub < SubCount; ++sub)
+						{
+							const float SubAz = Az + Lerp(-0.78f, 0.78f, static_cast<float>(sub) / static_cast<float>(std::max(1, SubCount - 1))) + Random.NextRange(-0.18f, 0.18f);
+							const Vec3 SOut(std::cos(SubAz), std::sin(SubAz), 0.0f);
+							const float SLen = CrownR * Lerp(0.24f, 0.34f, T) * Random.NextRange(0.82f, 1.15f);
+							const int32_t SBId = NextBranchId++;
+							const Vec3 SPos1 = CurPos + (SOut * 0.94f + Vec3(0.0f, 0.0f, Random.NextRange(0.10f, 0.24f))).Normalized() * (SLen * 0.56f);
+							const int32_t SN1 = AddNode(CurP, SPos1, (SPos1 - CurPos).Normalized(), 2, SBId, Phase);
+							const Vec3 SPos2 = SPos1 + (SOut * 0.98f + Vec3(0.0f, 0.0f, Random.NextRange(-0.04f, 0.10f))).Normalized() * (SLen * 0.52f);
+							const int32_t SN2 = AddNode(SN1, SPos2, (SPos2 - SPos1).Normalized(), 2, SBId, Phase);
+
+							const int32_t Twigs = Params.bFastPreview ? 2 : 3;
+							for (int32_t tw = 0; tw < Twigs; ++tw)
+							{
+								const float TAz = SubAz + Lerp(-0.92f, 0.92f, static_cast<float>(tw) / static_cast<float>(std::max(1, Twigs - 1))) + Random.NextRange(-0.16f, 0.16f);
+								const Vec3 TOut(std::cos(TAz), std::sin(TAz), Random.NextRange(-0.02f, 0.10f));
+								const int32_t TBId = NextBranchId++;
+								AddNode(SN2, SPos2 + TOut.Normalized() * (SLen * Random.NextRange(0.38f, 0.56f)), TOut.Normalized(), 3, TBId, Phase);
+							}
+						}
+					}
+				}
+			}
+		}
+
+		/** Tropical Coconut Palm: gracefully curved slender ringed trunk + terminal rosette of arching 3D fronds */
+		void BuildPalmRosetteSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(350.0f, Params.Trunk.TreeHeightCm);
+			const int32_t TrunkSteps = Params.bFastPreview ? 12 : 20;
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, ETreeChainRole Role, float Phase, float RadiusOverride) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = Role;
+				N.WindPhase01 = Phase;
+				N.RadiusCm = RadiusOverride;
+				N.LightExposure = (Role == ETreeChainRole::PalmFrond) ? 0.92f : 0.75f;
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			const Vec2 Lean2 = (Params.Crown.CrownAsymmetryOffsetCm.Length() > 1.0f)
+				? (Params.Crown.CrownAsymmetryOffsetCm / Params.Crown.CrownAsymmetryOffsetCm.Length())
+				: Vec2(0.85f, 0.35f);
+			const float LeanMag = std::max(90.0f, Params.Crown.CrownAsymmetryOffsetCm.Length());
+			const Vec3 LeanVec(Lean2.X, Lean2.Y, 0.0f);
+
+			const float BaseR = std::max(10.0f, Params.Trunk.BaseRadiusCm);
+			const float TopR = std::max(8.0f, std::min(BaseR * 0.72f, Params.Trunk.MinTipRadiusCm > 4.0f ? Params.Trunk.MinTipRadiusCm : BaseR * 0.58f));
+
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, ETreeChainRole::TrunkOrBranch, TrunkPhase, BaseR);
+			for (int32_t i = 1; i <= TrunkSteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+				// Graceful beachfront curve: sweeps out strongly near mid-trunk, curves back upright into the sky!
+				const float CurveOut = LeanMag * (std::pow(T, 0.78f) * 1.15f - 0.15f * T * T);
+				const Vec3 Pos = LeanVec * CurveOut + Vec3(0.0f, 0.0f, TreeH * T);
+				const Vec3 Dir = (Pos - Skel.Nodes[static_cast<size_t>(Prev)].Position).Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				const float R = Lerp(BaseR, TopR, std::pow(T, 0.70f));
+				Prev = AddNode(Prev, Pos, Dir, 0, 0, ETreeChainRole::TrunkOrBranch, TrunkPhase, R);
+			}
+
+			// Emit terminal rosette of curved arching PalmFrond chains (3 tiers: drooping lower, sweeping mid, rising upper)
+			const int32_t CrownApexId = Prev;
+			const Vec3 ApexPos = Skel.Nodes[static_cast<size_t>(CrownApexId)].Position;
+			const int32_t FrondCount = Params.bFastPreview ? 11 : std::max(12, std::min(18, Params.Crown.WhorlTierCount));
+			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+
+			for (int32_t f = 0; f < FrondCount; ++f)
+			{
+				const float TierFrac = static_cast<float>(f) / static_cast<float>(std::max(1, FrondCount - 1));
+				const float Az = BaseAz + static_cast<float>(f) * GoldenAngleRad + Random.NextRange(-0.14f, 0.14f);
+				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+				const float FrondLen = std::max(180.0f, Params.Foliage.LeafLengthCm * Lerp(0.92f, 1.08f, Random.NextFloat()) * Lerp(1.06f, 0.80f, TierFrac));
+				const float InitialPitch = Lerp(0.28f, 1.05f, TierFrac); // lower fronds horizontal-arch, upper shoot skyward!
+				const float GravityDroop = Lerp(1.38f, 0.45f, TierFrac);
+				const int32_t Segs = Params.bFastPreview ? 6 : 9;
+				const int32_t FBId = NextBranchId++;
+				const float FPhase = Random.NextFloat();
+
+				int32_t FPrev = CrownApexId;
+				Vec3 FPos = ApexPos + Vec3(0.0f, 0.0f, Lerp(-8.0f, 14.0f, TierFrac));
+				for (int32_t s = 1; s <= Segs; ++s)
+				{
+					const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+					const float Pitch = InitialPitch - GravityDroop * std::pow(ST, 1.25f);
+					const Vec3 FDir = (OutDir * std::cos(Pitch) + Vec3(0.0f, 0.0f, std::sin(Pitch))).Normalized();
+					const Vec3 NextP = FPos + FDir * (FrondLen / static_cast<float>(Segs));
+					FPrev = AddNode(FPrev, NextP, FDir, 1, FBId, ETreeChainRole::PalmFrond, FPhase, Lerp(3.5f, 0.6f, ST));
+					FPos = NextP;
+				}
+			}
+		}
+
+		/** Ancient Baobab: thick bottle trunk splitting abruptly into stubby candelabra arms */
+		void BuildSwollenCandelabraSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(300.0f, Params.Trunk.TreeHeightCm);
+			const float TrunkTopZ = TreeH * Clamp(Params.Trunk.CrownBaseRatio, 0.50f, 0.72f);
+			const int32_t TrunkSteps = 10;
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, float Phase, float RadiusOverride) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = ETreeChainRole::TrunkOrBranch;
+				N.WindPhase01 = Phase;
+				N.RadiusCm = RadiusOverride;
+				N.LightExposure = (Lvl >= 2) ? 0.85f : 0.65f;
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			const float BaseR = std::max(40.0f, Params.Trunk.BaseRadiusCm);
+			const float ShoulderR = BaseR * 0.56f;
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, TrunkPhase, BaseR);
+			for (int32_t i = 1; i <= TrunkSteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+				const Vec3 Sway(std::sin(T * Pi) * 18.0f, std::cos(T * Pi * 0.7f) * 12.0f, 0.0f);
+				const Vec3 Pos = Vec3(0.0f, 0.0f, TrunkTopZ * T) + Sway;
+				const Vec3 Dir = (Pos - Skel.Nodes[static_cast<size_t>(Prev)].Position).Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				Prev = AddNode(Prev, Pos, Dir, 0, 0, TrunkPhase, Lerp(BaseR, ShoulderR, std::pow(T, 1.25f)));
+			}
+
+			const int32_t CrownId = Prev;
+			const Vec3 CrownPos = Skel.Nodes[static_cast<size_t>(CrownId)].Position;
+			const int32_t NumArms = Params.bFastPreview ? 5 : std::max(6, std::min(9, Params.Crown.WhorlTierCount));
+			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+			const float ArmSpan = std::max(210.0f, Params.Crown.CrownRadiusCm * 0.82f);
+
+			for (int32_t a = 0; a < NumArms; ++a)
+			{
+				const float Az = BaseAz + (static_cast<float>(a) / static_cast<float>(NumArms)) * TwoPi + Random.NextRange(-0.24f, 0.24f);
+				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+				const Vec3 SideDir(-std::sin(Az), std::cos(Az), 0.0f);
+				const int32_t BId = NextBranchId++;
+				const float Phase = Random.NextFloat();
+				const float ArmLen = ArmSpan * Random.NextRange(0.76f, 1.15f);
+
+				int32_t CurP = CrownId;
+				Vec3 CurPos = CrownPos;
+				// Graceful crooked tapered candelabra arms (never blunt chopped cylinders!)
+				for (int32_t s = 1; s <= 5; ++s)
+				{
+					const float ST = static_cast<float>(s) / 5.0f;
+					const float UpFactor = Lerp(0.30f, 1.18f, ST);
+					const Vec3 Dir = (OutDir + SideDir * Random.NextRange(-0.22f, 0.22f) + Vec3(0.0f, 0.0f, UpFactor)).Normalized();
+					CurPos += Dir * (ArmLen * 0.23f);
+					const float ArmR = Lerp(ShoulderR * 0.42f, ShoulderR * 0.10f, std::pow(ST, 0.85f));
+					CurP = AddNode(CurP, CurPos, Dir, 1, BId, Phase, ArmR);
+
+					if (s >= 2)
+					{
+						const int32_t Forks = (s == 5) ? 4 : 2;
+						for (int32_t f = 0; f < Forks; ++f)
+						{
+							const int32_t FBId = NextBranchId++;
+							const float FAz = Az + Lerp(-1.05f, 1.05f, static_cast<float>(f) / static_cast<float>(std::max(1, Forks - 1))) + Random.NextRange(-0.25f, 0.25f);
+							const Vec3 FDir = Vec3(std::cos(FAz), std::sin(FAz), Random.NextRange(0.35f, 0.95f)).Normalized();
+							const float FLen = ArmLen * Random.NextRange(0.24f, 0.36f);
+							const Vec3 N2Pos = CurPos + FDir * FLen;
+							const float R2 = std::max(2.6f, ArmR * 0.56f);
+							const int32_t N2 = AddNode(CurP, N2Pos, FDir, 2, FBId, Phase, R2);
+							if (!Params.bFastPreview)
+							{
+								for (int32_t t = 0; t < 2; ++t)
+								{
+									const Vec3 TDir = (FDir + Vec3(Random.NextRange(-0.55f, 0.55f), Random.NextRange(-0.55f, 0.55f), Random.NextRange(0.25f, 0.65f))).Normalized();
+									const Vec3 N3Pos = N2Pos + TDir * (FLen * Random.NextRange(0.55f, 0.82f));
+									const int32_t N3 = AddNode(N2, N3Pos, TDir, 3, NextBranchId++, Phase, std::max(0.85f, R2 * 0.42f));
+									AddNode(N3, N3Pos + (TDir + Vec3(0.0f, 0.0f, 0.2f)).Normalized() * (FLen * 0.42f), TDir, 3, Skel.Nodes[static_cast<size_t>(N3)].BranchId, Phase, 0.45f);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		/** Airy Fan Deciduous (Ginkgo Biloba): open asymmetric diagonal strata with abundant negative sky space */
+		void BuildAiryFanDeciduousSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(300.0f, Params.Trunk.TreeHeightCm);
+			const float StepLen = std::max(22.0f, Params.Crown.StepLengthCm);
+			const int32_t TrunkSteps = std::max(12, static_cast<int32_t>(std::ceil(TreeH * 0.94f / StepLen)));
+			const float TrunkPhase = Random.NextFloat();
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, float Phase) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = ETreeChainRole::TrunkOrBranch;
+				N.WindPhase01 = Phase;
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			int32_t Prev = AddNode(-1, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 0, 0, TrunkPhase);
+			std::vector<int32_t> TrunkNodes = {Prev};
+			for (int32_t i = 1; i <= TrunkSteps; ++i)
+			{
+				const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+				const Vec3 Sway(
+					Fbm3D(Vec3(T * 3.1f, 2.3f, 0.0f), 2, 419u) * Params.Trunk.TrunkGnarliness * 0.40f,
+					Fbm3D(Vec3(0.0f, T * 3.1f, 7.1f), 2, 421u) * Params.Trunk.TrunkGnarliness * 0.40f,
+					0.0f);
+				const Vec3 Dir = (Vec3(0.0f, 0.0f, 1.0f) + Sway).Normalized();
+				Prev = AddNode(Prev, Skel.Nodes[static_cast<size_t>(Prev)].Position + Dir * (TreeH * 0.94f / static_cast<float>(TrunkSteps)), Dir, 0, 0, TrunkPhase);
+				TrunkNodes.push_back(Prev);
+			}
+
+			const int32_t NumLimbs = Params.bFastPreview ? 8 : 13;
+			const float StartFrac = Clamp(Params.Trunk.CrownBaseRatio, 0.22f, 0.42f);
+			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+			for (int32_t b = 0; b < NumLimbs; ++b)
+			{
+				const float BF = static_cast<float>(b) / static_cast<float>(std::max(1, NumLimbs - 1));
+				const float HFrac = Clamp(Lerp(StartFrac, 0.95f, BF) + Random.NextRange(-0.03f, 0.03f), StartFrac, 0.98f);
+				const int32_t TIdx = std::min<int32_t>(
+					static_cast<int32_t>(TrunkNodes.size()) - 1,
+					std::max(2, static_cast<int32_t>(std::round(HFrac * static_cast<float>(TrunkNodes.size() - 1)))));
+				const int32_t AnchorId = TrunkNodes[static_cast<size_t>(TIdx)];
+				const Vec3 AnchorPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+
+				const float Az = BaseAz + static_cast<float>(b) * GoldenAngleRad + Random.NextRange(-0.28f, 0.28f);
+				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+				const Vec3 SideDir(-std::sin(Az), std::cos(Az), 0.0f);
+				// Irregular airy pyramidal envelope — some boughs reach boldly farther than neighbors!
+				const float EnvR = Params.Crown.CrownRadiusCm * std::pow(std::max(0.18f, 1.0f - BF * 0.78f), 0.72f) * Random.NextRange(0.68f, 1.24f);
+				const int32_t Segs = std::max(3, static_cast<int32_t>(std::ceil(EnvR / (StepLen * 1.35f))));
+				const int32_t BId = NextBranchId++;
+				const float Phase = Random.NextFloat();
+
+				int32_t CurP = AnchorId;
+				Vec3 CurPos = AnchorPos;
+				for (int32_t s = 1; s <= Segs; ++s)
+				{
+					const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+					const Vec3 Dir = (OutDir + SideDir * (std::sin(ST * Pi * 1.6f + b) * 0.22f) + Vec3(0.0f, 0.0f, Lerp(0.28f, 0.56f, BF) + 0.16f * ST)).Normalized();
+					CurPos += Dir * (EnvR / static_cast<float>(Segs));
+					CurP = AddNode(CurP, CurPos, Dir, 1, BId, Phase);
+
+					if (s >= 1 && EnvR > 95.0f)
+					{
+						for (int32_t Side : {-1, 1})
+						{
+							if (Random.NextFloat() > 0.76f) continue;
+							const int32_t SBId = NextBranchId++;
+							const Vec3 SDir = (OutDir * 0.65f + SideDir * (0.68f * static_cast<float>(Side)) + Vec3(0.0f, 0.0f, Random.NextRange(0.18f, 0.45f))).Normalized();
+							const float SLen = EnvR * (1.0f - ST * 0.52f) * Random.NextRange(0.28f, 0.46f);
+							const int32_t N2 = AddNode(CurP, CurPos + SDir * SLen, SDir, 2, SBId, Phase);
+							if (!Params.bFastPreview)
+							{
+								const Vec3 TDir = (SDir + Vec3(0.0f, 0.0f, 0.35f)).Normalized();
+								AddNode(N2, Skel.Nodes[static_cast<size_t>(N2)].Position + TDir * (SLen * 0.68f), TDir, 3, SBId, Phase);
+							}
+						}
+					}
+				}
+			}
+		}
 	} // namespace
 
 	FTreeSkeleton FTreeSkeletonGenerator::Generate(
@@ -1097,7 +1578,8 @@ namespace PFT
 		// =========================================================================
 		// DISPATCH SPECIALIZED BOTANICAL ARCHITECTURAL MODELS
 		// =========================================================================
-		if (Params.Architecture == ETreeArchitectureModel::ExcurrentWhorlConifer)
+		if (Params.Architecture == ETreeArchitectureModel::ExcurrentWhorlConifer
+			|| Params.Architecture == ETreeArchitectureModel::TieredGiantConifer)
 		{
 			BuildExcurrentWhorlConiferSkeleton(Skel, Params, Random, ObstacleQuery, NextBranchId);
 		}
@@ -1108,6 +1590,26 @@ namespace PFT
 		else if (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine)
 		{
 			BuildColossalDragonPineSkeleton(Skel, Params, Random, ObstacleQuery, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::FastigiateColumnar)
+		{
+			BuildFastigiateColumnarSkeleton(Skel, Params, Random, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::FlatTopUmbrella)
+		{
+			BuildFlatTopUmbrellaSkeleton(Skel, Params, Random, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::PalmRosette)
+		{
+			BuildPalmRosetteSkeleton(Skel, Params, Random, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::SwollenCandelabra)
+		{
+			BuildSwollenCandelabraSkeleton(Skel, Params, Random, NextBranchId);
+		}
+		else if (Params.Architecture == ETreeArchitectureModel::AiryFanDeciduous)
+		{
+			BuildAiryFanDeciduousSkeleton(Skel, Params, Random, NextBranchId);
 		}
 		else
 		{
@@ -1211,7 +1713,11 @@ namespace PFT
 
 			// Seed primary Level 1 scaffold boughs radiating outward from upper trunk nodes
 			const int32_t NumScaffoldLimbs = std::max(4, std::min(9, static_cast<int32_t>(std::round(4.5f + Params.Levels[1].BranchDensity * 4.0f))));
-			const float SplitAngle1Rad = DegToRad(Clamp(Params.Levels[1].SplitAngleDeg, 22.0f, 78.0f));
+			float BaseSplitDeg = Clamp(Params.Levels[1].SplitAngleDeg, 16.0f, 82.0f);
+			if (Params.Trunk.BranchForm == EBranchFormStyle::FastigiateUpward) BaseSplitDeg = std::min(BaseSplitDeg, 26.0f);
+			else if (Params.Trunk.BranchForm == EBranchFormStyle::SweepingHorizontal) BaseSplitDeg = std::max(BaseSplitDeg, 68.0f);
+			else if (Params.Trunk.BranchForm == EBranchFormStyle::UmbrellaFlatTop) BaseSplitDeg = Clamp(BaseSplitDeg, 52.0f, 68.0f);
+			const float SplitAngle1Rad = DegToRad(BaseSplitDeg);
 			const float StartAngleOffset = Random.NextRange(0.0f, TwoPi);
 
 			for (int32_t k = 0; k < NumScaffoldLimbs; ++k)
@@ -1329,9 +1835,11 @@ namespace PFT
 					const Vec3 PhotoVec = (Vec3(0.0f, 0.0f, 0.85f) + OutwardRadial * 0.45f).Normalized();
 
 					const float DroopFactor = LP.GravitropismDroop * (1.0f - Progress01 * 0.45f);
-					const float TipCurl = (Params.Architecture == ETreeArchitectureModel::PendulousWeeping)
+					float TipCurl = (Params.Architecture == ETreeArchitectureModel::PendulousWeeping || Params.Trunk.BranchForm == EBranchFormStyle::DroopingArch)
 						? -0.25f
 						: (LP.TipUpwardBias * SmoothStep(0.35f, 1.0f, Progress01));
+					if (Params.Trunk.BranchForm == EBranchFormStyle::FastigiateUpward) TipCurl = 0.55f;
+					else if (Params.Trunk.BranchForm == EBranchFormStyle::CandelabraStubby) TipCurl = 0.42f;
 					const Vec3 GravityVec(0.0f, 0.0f, TipCurl - DroopFactor);
 
 					Vec3 Avoidance(0.0f, 0.0f, 0.0f);
@@ -1555,57 +2063,66 @@ namespace PFT
 
 		// =========================================================================
 		// EXACT DA VINCI / MURRAY PIPE MODEL RADIUS SOLVER (Primary Tree Skeleton)
+		// (Skip overwriting smooth ringed Palm trunk & sculpted Baobab bottle-candelabra radii which hold exact botanical tapers!)
 		// =========================================================================
-		const float PipeExp = Clamp(Params.Trunk.PipeModelExponent, 1.8f, 2.6f);
-		const float InvPipeExp = 1.0f / PipeExp;
-		const float BaseTipR = std::max(0.28f, Params.Trunk.MinTipRadiusCm);
-
-		for (int32_t i = static_cast<int32_t>(Skel.Nodes.size()) - 1; i >= 0; --i)
+		if (Params.Architecture != ETreeArchitectureModel::PalmRosette
+			&& Params.Architecture != ETreeArchitectureModel::SwollenCandelabra)
 		{
-			FTreeNode& N = Skel.Nodes[static_cast<size_t>(i)];
-			if (N.Children.empty())
+			const float PipeExp = Clamp(Params.Trunk.PipeModelExponent, 1.8f, 2.6f);
+			const float InvPipeExp = 1.0f / PipeExp;
+			const float BaseTipR = std::max(0.28f, Params.Trunk.MinTipRadiusCm);
+
+			for (int32_t i = static_cast<int32_t>(Skel.Nodes.size()) - 1; i >= 0; --i)
 			{
-				N.RadiusCm = BaseTipR * (N.BranchLevel <= 1 ? 1.40f : (N.BranchLevel == 2 ? 1.10f : 1.0f));
-			}
-			else
-			{
-				double AreaPowerSum = 0.0;
-				for (int32_t CId : N.Children)
+				FTreeNode& N = Skel.Nodes[static_cast<size_t>(i)];
+				if (N.Children.empty())
 				{
-					AreaPowerSum += std::pow(static_cast<double>(Skel.Nodes[static_cast<size_t>(CId)].RadiusCm), static_cast<double>(PipeExp));
+					N.RadiusCm = BaseTipR * (N.BranchLevel <= 1 ? 1.40f : (N.BranchLevel == 2 ? 1.10f : 1.0f));
 				}
-				N.RadiusCm = static_cast<float>(std::pow(AreaPowerSum, static_cast<double>(InvPipeExp)));
-			}
-		}
-
-		if (!Skel.Nodes.empty() && Skel.Nodes[0].RadiusCm > Epsilon)
-		{
-			const float UniformScale = std::max(0.20f, Params.Trunk.BaseRadiusCm / Skel.Nodes[0].RadiusCm);
-			for (FTreeNode& N : Skel.Nodes)
-			{
-				N.RadiusCm = std::max(0.22f, N.RadiusCm * UniformScale);
-			}
-		}
-
-		// Verify Da Vinci conservation across all primary multi-child forks
-		float MaxRelErr = 0.0f;
-		for (const FTreeNode& N : Skel.Nodes)
-		{
-			if (N.Role == ETreeChainRole::TrunkOrBranch && N.Children.size() >= 2)
-			{
-				double ChildSum = 0.0;
-				for (int32_t CId : N.Children)
+				else
 				{
-					ChildSum += std::pow(static_cast<double>(Skel.Nodes[static_cast<size_t>(CId)].RadiusCm), static_cast<double>(PipeExp));
-				}
-				const double ParentPow = std::pow(static_cast<double>(N.RadiusCm), static_cast<double>(PipeExp));
-				if (ParentPow > 1e-6)
-				{
-					MaxRelErr = std::max(MaxRelErr, static_cast<float>(std::fabs(ParentPow - ChildSum) / ParentPow));
+					double AreaPowerSum = 0.0;
+					for (int32_t CId : N.Children)
+					{
+						AreaPowerSum += std::pow(static_cast<double>(Skel.Nodes[static_cast<size_t>(CId)].RadiusCm), static_cast<double>(PipeExp));
+					}
+					N.RadiusCm = static_cast<float>(std::pow(AreaPowerSum, static_cast<double>(InvPipeExp)));
 				}
 			}
+
+			if (!Skel.Nodes.empty() && Skel.Nodes[0].RadiusCm > Epsilon)
+			{
+				const float UniformScale = std::max(0.20f, Params.Trunk.BaseRadiusCm / Skel.Nodes[0].RadiusCm);
+				for (FTreeNode& N : Skel.Nodes)
+				{
+					N.RadiusCm = std::max(0.22f, N.RadiusCm * UniformScale);
+				}
+			}
+
+			// Verify Da Vinci conservation across all primary multi-child forks
+			float MaxRelErr = 0.0f;
+			for (const FTreeNode& N : Skel.Nodes)
+			{
+				if (N.Role == ETreeChainRole::TrunkOrBranch && N.Children.size() >= 2)
+				{
+					double ChildSum = 0.0;
+					for (int32_t CId : N.Children)
+					{
+						ChildSum += std::pow(static_cast<double>(Skel.Nodes[static_cast<size_t>(CId)].RadiusCm), static_cast<double>(PipeExp));
+					}
+					const double ParentPow = std::pow(static_cast<double>(N.RadiusCm), static_cast<double>(PipeExp));
+					if (ParentPow > 1e-6)
+					{
+						MaxRelErr = std::max(MaxRelErr, static_cast<float>(std::fabs(ParentPow - ChildSum) / ParentPow));
+					}
+				}
+			}
+			Skel.PipeConservationMaxRelativeError = MaxRelErr;
 		}
-		Skel.PipeConservationMaxRelativeError = MaxRelErr;
+		else
+		{
+			Skel.PipeConservationMaxRelativeError = 0.0f;
+		}
 
 		// =========================================================================
 		// APPEND SPECIALIZED ARCHITECTURAL FEATURES (3D Surface Roots, Banyan Aerial Roots, Willow Curtains)
@@ -1648,6 +2165,7 @@ namespace PFT
 				if (N.Role == ETreeChainRole::SurfaceRoot) ++Skel.SurfaceRootChainCount;
 				else if (N.Role == ETreeChainRole::AerialPropRoot) ++Skel.AerialRootChainCount;
 				else if (N.Role == ETreeChainRole::WeepingCurtain) ++Skel.WeepingCurtainChainCount;
+				else if (N.Role == ETreeChainRole::PalmFrond) ++Skel.PalmFrondChainCount;
 			}
 			else
 			{

@@ -17,7 +17,34 @@ namespace PFT
 		MultiStemSlender = 5,    // Silver Birch: slender 1-3 curved papery stems + delicate fine drooping twigs
 		ArchingOrnamental = 6,   // Sakura Cherry: graceful vase-shaped arching umbrella boughs + dense blossom sprays
 		WeatheredDeadwood = 7,   // Weathered Snag: twisted broken dead limbs & sparse understory shoots
-		ColossalDragonPine = 8   // Mythic Ancient Sacred Pine (太古神松): colossal dragon-coiled twin-leader trunk + dramatic sprawling horizontal needle-cloud tiers
+		ColossalDragonPine = 8,  // Mythic Ancient Sacred Pine (太古神松): colossal dragon-coiled twin-leader trunk + dramatic sprawling horizontal needle-cloud tiers
+		FastigiateColumnar = 9,  // Mediterranean Cypress / Lombardy Poplar: tall flame-like column with steep upward-hugging limbs
+		FlatTopUmbrella = 10,    // Savanna Acacia: crisp bare V-forking limbs opening into wide flat-top umbrella pads
+		PalmRosette = 11,        // Tropical Coconut Palm: curved slender ringed stem + terminal rosette of arching 3D feathered fronds
+		SwollenCandelabra = 12,  // Ancient Baobab: massive barrel-swollen bottle trunk + thick stubby candelabra limbs
+		TieredGiantConifer = 13, // Coast Redwood / Cedar: towering fluted straight column + airy horizontal tiered boughs
+		AiryFanDeciduous = 14    // Ginkgo Biloba: open airy irregular pyramidal crown with sparse fan-leaf spur twigs
+	};
+
+	enum class ETrunkProfileStyle : uint8_t
+	{
+		NaturalTapered = 0,   // Smooth classic Da Vinci pipe-model taper
+		SwollenBottle = 1,    // Barrel-swollen Baobab / bottle-tree trunk tapering abruptly at crown
+		RingedPalmStem = 2,   // Slender curved stem with periodic horizontal leaf-scar rings
+		FlutedColumnar = 3,   // Towering deeply fluted Coast Redwood / ancient pillar column
+		TwistedGnarled = 4,   // Pronounced helical cord ribs and gnarled torque
+		MultiStemClump = 5    // Converging basal multi-stem clump profile
+	};
+
+	enum class EBranchFormStyle : uint8_t
+	{
+		NaturalForking = 0,     // Balanced broadleaf space-colonization forking
+		SweepingHorizontal = 1, // Tiered horizontal spreading boughs (Redwood / Cedar / Pine)
+		DroopingArch = 2,       // Graceful arching fountain limbs with pendulous tips
+		FastigiateUpward = 3,   // Steeply ascending narrow columnar branches (Cypress / Poplar)
+		CandelabraStubby = 4,   // Short thick stubby upward candelabra limbs (Baobab)
+		UmbrellaFlatTop = 5,    // Bare V-forked limbs fanning into wide flat-top canopy layers (Acacia)
+		PalmFrondRosette = 6    // Zero lateral branches; terminal crown rosette of arched 3D frond ribbons
 	};
 
 	enum class EBarkTextureStyle : uint8_t
@@ -30,19 +57,31 @@ namespace PFT
 		SmoothMaple = 5,       // Fine striated olive-gray / taupe Japanese maple bark
 		ScalySpruce = 6,       // Dense small rounded scaly gray-brown alpine spruce bark
 		RopeyWillow = 7,       // Interlacing craggy ropey gray-brown willow bark
-		WeatheredDeadwood = 8  // Sun-bleached silver-gray weathered deadwood heartwood
+		WeatheredDeadwood = 8, // Sun-bleached silver-gray weathered deadwood heartwood
+		GinkgoRidged = 9,      // Corky gray-brown deeply ridged ginkgo bark
+		CypressShreddy = 10,   // Fine vertical shreddy peeling silver-brown cypress bark
+		AcaciaCracked = 11,    // Coarse dark charcoal-sepia fissured savanna acacia bark
+		PalmRinged = 12,       // Pale tan-gray fibrous palm stem with horizontal leaf-scar rings
+		BaobabSmoothBottle = 13, // Smooth silvery-taupe elephant-skin dimpled baobab bark
+		RedwoodCinnamon = 14   // Thick fibrous reddish-cinnamon furrowed giant redwood bark
 	};
 
 	enum class EFoliageSprigStyle : uint8_t
 	{
-		OakLobedSprig = 0,      // Deeply lobed serrated oak leaves on woody twig
-		MaplePalmateSprig = 1,  // 5-lobed palmate serrated maple leaves with slender petioles
-		PineNeedleFan = 2,      // Radiating fine slender conifer needle fascicles
-		SpruceNeedleSpray = 3,  // Feathery comb-like spruce/fir needle sprays
-		WillowHangingFrond = 4, // Long pendulous willow shoot with narrow lanceolate leaves
-		BirchSerratedSprig = 5, // Delicate serrated diamond-ovate birch leaves on slender dark twig
-		BanyanLaurelSprig = 6,  // Glossy elliptic tropical banyan/laurel leaves
-		SakuraBlossomSprig = 7  // Soft 5-petal notched cherry blossoms with golden stamens + young leaves
+		OakLobedSprig = 0,        // Deeply lobed serrated oak leaves on woody twig
+		MaplePalmateSprig = 1,    // 5-lobed palmate serrated maple leaves with slender petioles
+		PineNeedleFan = 2,        // Radiating fine slender conifer needle fascicles
+		SpruceNeedleSpray = 3,    // Feathery comb-like spruce/fir needle sprays
+		WillowHangingFrond = 4,   // Long pendulous willow shoot with narrow lanceolate leaves
+		BirchSerratedSprig = 5,   // Delicate serrated diamond-ovate birch leaves on slender dark twig
+		BanyanLaurelSprig = 6,    // Glossy elliptic tropical banyan/laurel leaves
+		SakuraBlossomSprig = 7,   // Soft 5-petal notched cherry blossoms with golden stamens + young leaves
+		GinkgoFanSprig = 8,       // Notched pleated two-lobed ginkgo fan leaves on spur twigs
+		CypressScaleSpray = 9,    // Dense feathery deep blue-green scale-needle cypress sprays
+		AcaciaBipinnateSpray = 10,// Airy feathery bipinnate compound savanna acacia leaflets
+		PalmFrond = 11,           // Long arching pinnate coconut palm frond with separated leaflets
+		BaobabCompoundSprig = 12, // Palmately 5-7 leaflet digitate glossy baobab compound leaves
+		RedwoodFlatSpray = 13     // Flat two-ranked linear coast redwood needle sprays
 	};
 
 	enum class ECrownEnvelopeShape : uint8_t
@@ -86,7 +125,7 @@ namespace PFT
 		None = 2
 	};
 
-	/** 9 real-world botanical species archetypes (0..3 preserve exact v1.0 enum indices) */
+	/** 16 real-world botanical species archetypes (0..9 preserve exact v1/v2 enum indices) */
 	enum class ETreeSpeciesPreset : uint8_t
 	{
 		BroadleafOak = 0,
@@ -98,7 +137,13 @@ namespace PFT
 		WeepingWillow = 6,
 		SilverBirch = 7,
 		SakuraCherry = 8,
-		ColossalSacredPine = 9
+		ColossalSacredPine = 9,
+		GinkgoBiloba = 10,
+		MediterraneanCypress = 11,
+		SavannaAcacia = 12,
+		TropicalCoconutPalm = 13,
+		AncientBaobab = 14,
+		CoastRedwood = 15
 	};
 
 	struct FRootFlareCoreParams
@@ -143,6 +188,8 @@ namespace PFT
 		int32_t LOD0RadialSegments = 16;
 		/** Bark UV longitudinal repeat per meter */
 		float BarkUVTilingPerMeter = 0.45f;
+		ETrunkProfileStyle TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+		EBranchFormStyle BranchForm = EBranchFormStyle::NaturalForking;
 		EBarkTextureStyle BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
 		/** Physically calibrated linear base bark tint */
 		Vec3 BarkBaseColor{0.16f, 0.12f, 0.09f};
@@ -199,7 +246,11 @@ namespace PFT
 		float LeafCurlAmount = 0.26f;
 		float LeafMidribFold = 0.18f;
 		float CanopyNormalTransferWeight = 0.76f;
-		float FoliageDensity = 1.0f;
+		float FoliageDensity = 0.72f;
+		/** Probability [0..0.85] to skip interior non-terminal sprigs so trunks & branches stay clearly visible */
+		float CrownAiriness = 0.34f;
+		/** Minimum per-node light exposure [0..0.7] required to emit leaves on non-terminal interior nodes */
+		float MinLightExposureForLeaves = 0.28f;
 		/** Length (cm) of hanging willow curtain shoots when Architecture == PendulousWeeping */
 		float WeepingCurtainLengthCm = 340.0f;
 		/** Number of hanging aerial prop roots when Architecture == AncientBanyanAerial */
@@ -230,7 +281,7 @@ namespace PFT
 		ENanitePreservationChoice NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
 		float LOD1InteriorPruneRatio = 0.45f;
 		float LOD1MaxAreaCompensationScale = 1.35f;
-		std::array<float, 5> LODScreenSizes{1.0f, 0.45f, 0.20f, 0.08f, 0.025f};
+		std::array<float, 5> LODScreenSizes{1.0f, 0.28f, 0.14f, 0.06f, 0.02f};
 		int32_t ImpostorGridSize = 8;
 		int32_t ImpostorAtlasResolution = 1024;
 		bool bHemisphereOctahedron = true;
@@ -266,7 +317,7 @@ namespace PFT
 		FTreeCoreParams();
 	};
 
-	/** Build one of the 9 realistic built-in real-world botanical species presets */
+	/** Build one of the 16 realistic built-in real-world botanical species presets */
 	PFT_CORE_API FTreeCoreParams MakePresetParams(ETreeSpeciesPreset Preset);
 
 	/** Apply smooth age scaling (sapling -> mature -> ancient) */

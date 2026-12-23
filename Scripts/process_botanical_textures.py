@@ -462,8 +462,8 @@ def process_sprig(src_path: Path, style_name: str, out_dir: Path, cfg: dict, res
 
 
 def build_bark_contact_sheet(results: list[dict], out_path: Path):
-    tile = 256
-    cols = 3
+    tile = 224
+    cols = 5
     rows = (len(results) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * tile * 2, rows * tile * 2), (24, 24, 24))
     draw = ImageDraw.Draw(sheet)
@@ -482,8 +482,8 @@ def build_bark_contact_sheet(results: list[dict], out_path: Path):
 
 
 def build_sprig_contact_sheet(results: list[dict], out_path: Path):
-    tile = 320
-    cols = 4
+    tile = 280
+    cols = 5
     rows = (len(results) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * tile, rows * tile), (70, 96, 128))
     draw = ImageDraw.Draw(sheet)
@@ -512,7 +512,13 @@ BARK_CONFIGS = {
     "SmoothMaple":       {"normal_strength": 3.0, "rough_range": (0.64, 0.84), "albedo_gain": 1.02, "delight": 0.60},
     "ScalySpruce":       {"normal_strength": 4.6, "rough_range": (0.78, 0.95), "albedo_gain": 1.08, "delight": 0.65},
     "RopeyWillow":       {"normal_strength": 4.8, "rough_range": (0.80, 0.96), "albedo_gain": 1.05, "delight": 0.65},
-    "WeatheredDeadwood": {"normal_strength": 4.6, "rough_range": (0.76, 0.95), "albedo_gain": 0.96, "delight": 0.60},
+    "WeatheredDeadwood":  {"normal_strength": 4.6, "rough_range": (0.76, 0.95), "albedo_gain": 0.96, "delight": 0.60},
+    "GinkgoRidged":       {"normal_strength": 4.8, "rough_range": (0.78, 0.96), "albedo_gain": 1.00, "delight": 0.55},
+    "CypressShreddy":     {"normal_strength": 4.2, "rough_range": (0.76, 0.95), "albedo_gain": 1.02, "delight": 0.55},
+    "AcaciaCracked":      {"normal_strength": 5.0, "rough_range": (0.80, 0.96), "albedo_gain": 1.06, "delight": 0.55},
+    "PalmRinged":         {"normal_strength": 4.0, "rough_range": (0.72, 0.92), "albedo_gain": 0.96, "delight": 0.45},
+    "BaobabSmoothBottle": {"normal_strength": 2.4, "rough_range": (0.64, 0.84), "albedo_gain": 0.96, "delight": 0.45},
+    "RedwoodCinnamon":    {"normal_strength": 5.0, "rough_range": (0.78, 0.96), "albedo_gain": 1.04, "delight": 0.55},
 }
 
 SPRIG_CONFIGS = {
@@ -524,6 +530,12 @@ SPRIG_CONFIGS = {
     "BirchSerrated":      {"kind": "green",     "bg_thresh": 0.86, "soft_band": 0.15, "rough_range": (0.52, 0.74), "sss_range": (0.54, 0.88), "albedo_gain": 0.92, "sat_boost": 1.16},
     "BanyanLaurel":       {"kind": "green",     "bg_thresh": 0.87, "soft_band": 0.14, "rough_range": (0.48, 0.68), "sss_range": (0.42, 0.72), "albedo_gain": 0.96, "sat_boost": 1.14},
     "SakuraBlossom":      {"kind": "sakura",    "bg_thresh": 0.90, "soft_band": 0.10, "rough_range": (0.58, 0.78), "sss_range": (0.60, 0.90), "albedo_gain": 0.86, "sat_boost": 1.12},
+    "GinkgoFan":          {"kind": "green",     "bg_thresh": 0.86, "soft_band": 0.15, "rough_range": (0.52, 0.74), "sss_range": (0.58, 0.90), "albedo_gain": 0.92, "sat_boost": 1.24},
+    "CypressScale":       {"kind": "green",     "bg_thresh": 0.85, "soft_band": 0.18, "rough_range": (0.58, 0.80), "sss_range": (0.30, 0.56), "albedo_gain": 0.86, "sat_boost": 1.28},
+    "AcaciaBipinnate":    {"kind": "green",     "bg_thresh": 0.86, "soft_band": 0.16, "rough_range": (0.54, 0.76), "sss_range": (0.48, 0.80), "albedo_gain": 0.92, "sat_boost": 1.20},
+    "PalmFrond":          {"kind": "green",     "bg_thresh": 0.86, "soft_band": 0.16, "rough_range": (0.46, 0.68), "sss_range": (0.46, 0.78), "albedo_gain": 0.94, "sat_boost": 1.22},
+    "BaobabCompound":     {"kind": "green",     "bg_thresh": 0.86, "soft_band": 0.15, "rough_range": (0.50, 0.70), "sss_range": (0.46, 0.78), "albedo_gain": 0.94, "sat_boost": 1.18},
+    "RedwoodFlat":        {"kind": "green",     "bg_thresh": 0.85, "soft_band": 0.18, "rough_range": (0.58, 0.78), "sss_range": (0.34, 0.62), "albedo_gain": 0.88, "sat_boost": 1.28},
 }
 
 

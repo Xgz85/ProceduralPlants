@@ -74,6 +74,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.20f;
 			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
 			P.Trunk.BarkBaseColor = {0.135f, 0.104f, 0.079f};
 			P.Trunk.MossColor = {0.042f, 0.082f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.22f;
@@ -106,14 +108,16 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::OakLobedSprig;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 74.0f;
-			P.Foliage.LeafWidthCm = 62.0f;
+			P.Foliage.LeafLengthCm = 64.0f;
+			P.Foliage.LeafWidthCm = 54.0f;
 			P.Foliage.LeafCurlAmount = 0.24f;
 			P.Foliage.LeafMidribFold = 0.18f;
 			P.Foliage.CanopyNormalTransferWeight = 0.74f;
-			P.Foliage.FoliageDensity = 1.10f;
+			P.Foliage.FoliageDensity = 0.80f;
+			P.Foliage.CrownAiriness = 0.30f;
+			P.Foliage.MinLightExposureForLeaves = 0.26f;
 			P.Foliage.BlossomFruitRatio = 0.0f;
 			P.Foliage.SummerLeafColor = {0.068f, 0.145f, 0.030f};
 			P.Foliage.SpringLeafColor = {0.140f, 0.245f, 0.038f};
@@ -145,6 +149,8 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.34f;
 			P.Trunk.KnotBumpStrength = 0.24f;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
 			P.Trunk.BarkUVTilingPerMeter = 0.72f;
 			P.Trunk.BarkBaseColor = {0.227f, 0.133f, 0.102f};
 			P.Trunk.MossColor = {0.04f, 0.075f, 0.025f};
@@ -178,13 +184,15 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::PineNeedleFan;
-			P.Foliage.LeavesPerNode = 7;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 82.0f;
-			P.Foliage.LeafWidthCm = 86.0f;
+			P.Foliage.LeafLengthCm = 68.0f;
+			P.Foliage.LeafWidthCm = 72.0f;
 			P.Foliage.LeafCurlAmount = 0.14f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 1.25f;
+			P.Foliage.FoliageDensity = 0.80f;
+			P.Foliage.CrownAiriness = 0.28f;
+			P.Foliage.MinLightExposureForLeaves = 0.24f;
 			P.Foliage.SummerLeafColor = {0.045f, 0.105f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.068f, 0.145f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.045f, 0.102f, 0.035f};
@@ -215,6 +223,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.30f;
 			P.Trunk.LOD0RadialSegments = 20;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::FlutedColumnar;
+			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
 			P.Trunk.BarkBaseColor = {0.189f, 0.145f, 0.097f};
 			P.Trunk.MossColor = {0.035f, 0.078f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.36f;
@@ -246,13 +256,15 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Opposite;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::BanyanLaurelSprig;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 72.0f;
-			P.Foliage.LeafWidthCm = 62.0f;
+			P.Foliage.LeafLengthCm = 64.0f;
+			P.Foliage.LeafWidthCm = 56.0f;
 			P.Foliage.LeafCurlAmount = 0.26f;
 			P.Foliage.CanopyNormalTransferWeight = 0.78f;
-			P.Foliage.FoliageDensity = 1.20f;
+			P.Foliage.FoliageDensity = 0.88f;
+			P.Foliage.CrownAiriness = 0.24f;
+			P.Foliage.MinLightExposureForLeaves = 0.22f;
 			P.Foliage.AerialRootCount = 20;
 			P.Foliage.SummerLeafColor = {0.048f, 0.122f, 0.028f};
 			P.Foliage.SpringLeafColor = {0.095f, 0.185f, 0.036f};
@@ -282,6 +294,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.32f;
 			P.Trunk.LOD0RadialSegments = 14;
 			P.Trunk.BarkStyle = EBarkTextureStyle::WeatheredDeadwood;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
 			P.Trunk.BarkBaseColor = {0.355f, 0.310f, 0.273f};
 			P.Trunk.MossColor = {0.055f, 0.085f, 0.032f};
 			P.Trunk.BarkMossHeightRatio = 0.28f;
@@ -329,6 +343,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.14f;
 			P.Trunk.LOD0RadialSegments = 14;
 			P.Trunk.BarkStyle = EBarkTextureStyle::SmoothMaple;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::MultiStemClump;
+			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
 			P.Trunk.BarkBaseColor = {0.229f, 0.193f, 0.139f};
 			P.Trunk.MossColor = {0.045f, 0.090f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.24f;
@@ -359,13 +375,15 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Opposite;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::MaplePalmateSprig;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 58.0f;
+			P.Foliage.LeafLengthCm = 60.0f;
+			P.Foliage.LeafWidthCm = 54.0f;
 			P.Foliage.LeafCurlAmount = 0.22f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 1.15f;
+			P.Foliage.FoliageDensity = 0.88f;
+			P.Foliage.CrownAiriness = 0.24f;
+			P.Foliage.MinLightExposureForLeaves = 0.24f;
 			// Distinct ornamental reddish-green summer -> glowing scarlet-crimson autumn!
 			P.Foliage.SummerLeafColor = {0.185f, 0.048f, 0.020f};
 			P.Foliage.SpringLeafColor = {0.310f, 0.062f, 0.022f};
@@ -397,6 +415,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.14f;
 			P.Trunk.LOD0RadialSegments = 14;
 			P.Trunk.BarkStyle = EBarkTextureStyle::ScalySpruce;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
 			P.Trunk.BarkUVTilingPerMeter = 0.75f;
 			P.Trunk.BarkBaseColor = {0.164f, 0.119f, 0.100f};
 			P.Trunk.MossColor = {0.035f, 0.072f, 0.022f};
@@ -424,13 +444,15 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::SpruceNeedleSpray;
-			P.Foliage.LeavesPerNode = 6;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 1;
-			P.Foliage.LeafLengthCm = 74.0f;
-			P.Foliage.LeafWidthCm = 62.0f;
+			P.Foliage.LeafLengthCm = 64.0f;
+			P.Foliage.LeafWidthCm = 54.0f;
 			P.Foliage.LeafCurlAmount = 0.18f;
 			P.Foliage.CanopyNormalTransferWeight = 0.68f;
-			P.Foliage.FoliageDensity = 1.30f;
+			P.Foliage.FoliageDensity = 0.86f;
+			P.Foliage.CrownAiriness = 0.24f;
+			P.Foliage.MinLightExposureForLeaves = 0.20f;
 			P.Foliage.SummerLeafColor = {0.038f, 0.098f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.060f, 0.135f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.038f, 0.095f, 0.035f};
@@ -461,6 +483,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.22f;
 			P.Trunk.LOD0RadialSegments = 16;
 			P.Trunk.BarkStyle = EBarkTextureStyle::RopeyWillow;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
 			P.Trunk.BarkBaseColor = {0.118f, 0.094f, 0.066f};
 			P.Trunk.MossColor = {0.048f, 0.095f, 0.026f};
 			P.Trunk.BarkMossHeightRatio = 0.28f;
@@ -491,13 +515,15 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::WillowHangingFrond;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 3;
 			P.Foliage.MinFoliageBranchLevel = 3;
-			P.Foliage.LeafLengthCm = 92.0f;
-			P.Foliage.LeafWidthCm = 42.0f;
+			P.Foliage.LeafLengthCm = 86.0f;
+			P.Foliage.LeafWidthCm = 38.0f;
 			P.Foliage.WeepingCurtainLengthCm = 410.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.65f;
-			P.Foliage.FoliageDensity = 1.15f;
+			P.Foliage.FoliageDensity = 0.76f;
+			P.Foliage.CrownAiriness = 0.30f;
+			P.Foliage.MinLightExposureForLeaves = 0.22f;
 			P.Foliage.SummerLeafColor = {0.095f, 0.195f, 0.038f};
 			P.Foliage.SpringLeafColor = {0.165f, 0.275f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.420f, 0.285f, 0.025f};
@@ -528,6 +554,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.08f;
 			P.Trunk.LOD0RadialSegments = 14;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PeelingBirch;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::MultiStemClump;
+			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
 			P.Trunk.BarkBaseColor = {0.599f, 0.562f, 0.500f}; // Chalk-white birch bark (darkened at crevices by texture!)
 			P.Trunk.MossColor = {0.045f, 0.075f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.12f;
@@ -559,12 +587,14 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::BirchSerratedSprig;
-			P.Foliage.LeavesPerNode = 6;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafLengthCm = 60.0f;
+			P.Foliage.LeafWidthCm = 52.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.70f;
-			P.Foliage.FoliageDensity = 1.15f;
+			P.Foliage.FoliageDensity = 0.88f;
+			P.Foliage.CrownAiriness = 0.22f;
+			P.Foliage.MinLightExposureForLeaves = 0.20f;
 			P.Foliage.SummerLeafColor = {0.088f, 0.180f, 0.034f};
 			P.Foliage.SpringLeafColor = {0.155f, 0.265f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.580f, 0.385f, 0.018f}; // Luminous birch gold!
@@ -595,6 +625,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.16f;
 			P.Trunk.LOD0RadialSegments = 16;
 			P.Trunk.BarkStyle = EBarkTextureStyle::CherryLenticel;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
 			P.Trunk.BarkBaseColor = {0.123f, 0.066f, 0.048f}; // Dark cherry mahogany bark
 			P.Trunk.MossColor = {0.042f, 0.080f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.18f;
@@ -625,12 +657,14 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::SakuraBlossomSprig;
-			P.Foliage.LeavesPerNode = 6;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 70.0f;
-			P.Foliage.LeafWidthCm = 62.0f;
+			P.Foliage.LeafLengthCm = 64.0f;
+			P.Foliage.LeafWidthCm = 56.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.78f;
-			P.Foliage.FoliageDensity = 1.25f;
+			P.Foliage.FoliageDensity = 0.92f;
+			P.Foliage.CrownAiriness = 0.24f;
+			P.Foliage.MinLightExposureForLeaves = 0.22f;
 			P.Foliage.BlossomFruitRatio = 0.0f; // Blossoms are baked richly right into the SakuraBlossomSprig atlas!
 			// Spring: luminous Yoshino sakura pink-white, Summer: fresh cherry green, Autumn: warm burnt-orange!
 			P.Foliage.SpringLeafColor = {0.85f, 0.45f, 0.54f};
@@ -667,6 +701,8 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.38f;
 			P.Trunk.LOD0RadialSegments = 28;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
 			P.Trunk.BarkUVTilingPerMeter = 0.16f;
 			P.Trunk.BarkBaseColor = {0.165f, 0.098f, 0.068f};
 			P.Trunk.MossColor = {0.036f, 0.074f, 0.024f};
@@ -703,14 +739,16 @@ namespace PFT
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::PineNeedleFan;
-			P.Foliage.LeavesPerNode = 10;
+			P.Foliage.LeavesPerNode = 7;
 			P.Foliage.MinFoliageBranchLevel = 2;
 			P.Foliage.LeafLengthCm = 2350.0f;   // 23.5m sweeping feathery needle-fan clusters
 			P.Foliage.LeafWidthCm = 2650.0f;
 			P.Foliage.LeafCurlAmount = 0.20f;
 			P.Foliage.LeafMidribFold = 0.16f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 1.40f;
+			P.Foliage.FoliageDensity = 1.12f;
+			P.Foliage.CrownAiriness = 0.22f;
+			P.Foliage.MinLightExposureForLeaves = 0.22f;
 			P.Foliage.SummerLeafColor = {0.036f, 0.095f, 0.034f};
 			P.Foliage.SpringLeafColor = {0.056f, 0.132f, 0.040f};
 			P.Foliage.AutumnLeafColor = {0.036f, 0.092f, 0.033f};
@@ -720,6 +758,417 @@ namespace PFT
 			P.Phenology.AutumnStartTempC = 2.0f;
 			P.Phenology.LeafDropTempC = -40.0f;
 			P.Phenology.SnowRetentionFactor = 1.65f;
+			break;
+		}
+		case ETreeSpeciesPreset::GinkgoBiloba:
+		{
+			// Ginkgo Biloba (金秋银杏): upright slightly irregular pyramidal crown with sparse airy tiered limbs,
+			// deeply corky gray-brown ridged bark, luminous notched fan leaves turning brilliant golden-yellow in autumn!
+			P.Architecture = ETreeArchitectureModel::AiryFanDeciduous;
+			P.AgeNormalized = 0.80f;
+			P.SelfPruningStrength = 0.56f;
+
+			P.Trunk.TreeHeightCm = 1520.0f;
+			P.Trunk.BaseRadiusCm = 42.0f;
+			P.Trunk.CrownBaseRatio = 0.28f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.12f;
+			P.Trunk.MinTipRadiusCm = 0.50f;
+			P.Trunk.TrunkTwistDeg = 22.0f;
+			P.Trunk.TrunkGnarliness = 0.14f;
+			P.Trunk.KnotBumpStrength = 0.18f;
+			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
+			P.Trunk.BarkStyle = EBarkTextureStyle::GinkgoRidged;
+			P.Trunk.BarkBaseColor = {0.137f, 0.119f, 0.091f};
+			P.Trunk.MossColor = {0.045f, 0.085f, 0.024f};
+			P.Trunk.BarkMossHeightRatio = 0.18f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 5;
+			P.Root.FlareHeightRatio = 0.14f;
+			P.Root.FlareRadiusMultiplier = 1.62f;
+			P.Root.SurfaceRootCount = 5;
+			P.Root.SurfaceRootReachMultiplier = 3.6f;
+			P.Root.TerrainRootExtensionCm = 70.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Conical;
+			P.Crown.CrownRadiusCm = 460.0f;
+			P.Crown.CrownHeightCm = 1120.0f;
+			P.Crown.WhorlTierCount = 10;
+			P.Crown.SubCrownLobeCount = 6;
+			P.Crown.StepLengthCm = 34.0f;
+
+			P.Levels[1].SplitAngleDeg = 46.0f;
+			P.Levels[1].Phototropism = 0.42f;
+			P.Levels[1].GravitropismDroop = 0.10f;
+			P.Levels[1].TipUpwardBias = 0.36f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::GinkgoFanSprig;
+			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 72.0f;
+			P.Foliage.LeafWidthCm = 70.0f;
+			P.Foliage.LeafCurlAmount = 0.18f;
+			P.Foliage.CanopyNormalTransferWeight = 0.72f;
+			P.Foliage.FoliageDensity = 1.15f;
+			P.Foliage.CrownAiriness = 0.18f;
+			P.Foliage.MinLightExposureForLeaves = 0.16f;
+			P.Foliage.SummerLeafColor = {0.115f, 0.220f, 0.036f};
+			P.Foliage.SpringLeafColor = {0.190f, 0.305f, 0.048f};
+			P.Foliage.AutumnLeafColor = {0.720f, 0.480f, 0.024f};
+
+			P.Phenology.bIsEvergreen = false;
+			P.Phenology.BudburstTempC = 10.5f;
+			P.Phenology.AutumnStartTempC = 15.5f;
+			P.Phenology.LeafDropTempC = 2.5f;
+			P.Phenology.SnowRetentionFactor = 0.75f;
+			break;
+		}
+		case ETreeSpeciesPreset::MediterraneanCypress:
+		{
+			// Mediterranean / Italian Cypress (意大利柱柏): unmistakable tall narrow flame/column silhouette,
+			// steeply ascending trunk-hugging branches, vertical shreddy silver-brown bark, deep feathery scale sprays.
+			P.Architecture = ETreeArchitectureModel::FastigiateColumnar;
+			P.AgeNormalized = 0.82f;
+			P.SelfPruningStrength = 0.30f;
+
+			P.Trunk.TreeHeightCm = 1650.0f;
+			P.Trunk.BaseRadiusCm = 28.0f;
+			P.Trunk.CrownBaseRatio = 0.10f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.08f;
+			P.Trunk.MinTipRadiusCm = 0.45f;
+			P.Trunk.TrunkTwistDeg = 16.0f;
+			P.Trunk.TrunkGnarliness = 0.06f;
+			P.Trunk.KnotBumpStrength = 0.12f;
+			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
+			P.Trunk.BranchForm = EBranchFormStyle::FastigiateUpward;
+			P.Trunk.BarkStyle = EBarkTextureStyle::CypressShreddy;
+			P.Trunk.BarkUVTilingPerMeter = 0.68f;
+			P.Trunk.BarkBaseColor = {0.173f, 0.136f, 0.104f};
+			P.Trunk.MossColor = {0.036f, 0.070f, 0.024f};
+			P.Trunk.BarkMossHeightRatio = 0.12f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 5;
+			P.Root.FlareHeightRatio = 0.09f;
+			P.Root.FlareRadiusMultiplier = 1.42f;
+			P.Root.SurfaceRootCount = 4;
+			P.Root.SurfaceRootReachMultiplier = 2.8f;
+			P.Root.TerrainRootExtensionCm = 65.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Conical;
+			P.Crown.CrownRadiusCm = 175.0f;
+			P.Crown.CrownHeightCm = 1480.0f;
+			P.Crown.WhorlTierCount = 28;
+			P.Crown.StepLengthCm = 34.0f;
+
+			P.Levels[1].SplitAngleDeg = 18.0f;
+			P.Levels[1].Phototropism = 0.85f;
+			P.Levels[1].GravitropismDroop = 0.04f;
+			P.Levels[1].TipUpwardBias = 0.72f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::CypressScaleSpray;
+			P.Foliage.LeavesPerNode = 6;
+			P.Foliage.MinFoliageBranchLevel = 1;
+			P.Foliage.LeafLengthCm = 78.0f;
+			P.Foliage.LeafWidthCm = 68.0f;
+			P.Foliage.LeafCurlAmount = 0.16f;
+			P.Foliage.CanopyNormalTransferWeight = 0.72f;
+			P.Foliage.FoliageDensity = 1.45f;
+			P.Foliage.CrownAiriness = 0.08f;
+			P.Foliage.MinLightExposureForLeaves = 0.06f;
+			P.Foliage.SummerLeafColor = {0.036f, 0.090f, 0.042f};
+			P.Foliage.SpringLeafColor = {0.052f, 0.122f, 0.048f};
+			P.Foliage.AutumnLeafColor = {0.036f, 0.088f, 0.040f};
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = 6.0f;
+			P.Phenology.AutumnStartTempC = 3.0f;
+			P.Phenology.LeafDropTempC = -20.0f;
+			P.Phenology.SnowRetentionFactor = 0.90f;
+			break;
+		}
+		case ETreeSpeciesPreset::SavannaAcacia:
+		{
+			// African Savanna Umbrella Thorn Acacia (非洲草原平顶金合欢): iconic tall bare V-forking limbs
+			// spreading into an ultra-wide crisp flat-top umbrella layered with feathery airy bipinnate leaf pads!
+			P.Architecture = ETreeArchitectureModel::FlatTopUmbrella;
+			P.AgeNormalized = 0.85f;
+			P.SelfPruningStrength = 0.58f;
+
+			P.Trunk.TreeHeightCm = 1120.0f;
+			P.Trunk.BaseRadiusCm = 42.0f;
+			P.Trunk.CrownBaseRatio = 0.44f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.16f;
+			P.Trunk.MinTipRadiusCm = 0.55f;
+			P.Trunk.TrunkTwistDeg = 32.0f;
+			P.Trunk.TrunkGnarliness = 0.24f;
+			P.Trunk.KnotBumpStrength = 0.20f;
+			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::UmbrellaFlatTop;
+			P.Trunk.BarkStyle = EBarkTextureStyle::AcaciaCracked;
+			P.Trunk.BarkBaseColor = {0.060f, 0.043f, 0.030f};
+			P.Trunk.MossColor = {0.060f, 0.072f, 0.025f};
+			P.Trunk.BarkMossHeightRatio = 0.08f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 5;
+			P.Root.FlareHeightRatio = 0.14f;
+			P.Root.FlareRadiusMultiplier = 1.58f;
+			P.Root.SurfaceRootCount = 5;
+			P.Root.SurfaceRootReachMultiplier = 3.8f;
+			P.Root.TerrainRootExtensionCm = 70.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 860.0f;
+			P.Crown.CrownHeightCm = 420.0f;
+			P.Crown.SubCrownLobeCount = 7;
+			P.Crown.StepLengthCm = 36.0f;
+
+			P.Levels[1].SplitAngleDeg = 60.0f;
+			P.Levels[1].Phototropism = 0.28f;
+			P.Levels[1].GravitropismDroop = 0.08f;
+			P.Levels[1].TipUpwardBias = 0.20f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::AcaciaBipinnateSpray;
+			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 88.0f;
+			P.Foliage.LeafWidthCm = 82.0f;
+			P.Foliage.LeafCurlAmount = 0.12f;
+			P.Foliage.CanopyNormalTransferWeight = 0.78f;
+			P.Foliage.FoliageDensity = 1.25f;
+			P.Foliage.CrownAiriness = 0.14f;
+			P.Foliage.MinLightExposureForLeaves = 0.12f;
+			P.Foliage.SummerLeafColor = {0.095f, 0.155f, 0.036f};
+			P.Foliage.SpringLeafColor = {0.145f, 0.220f, 0.044f};
+			P.Foliage.AutumnLeafColor = {0.420f, 0.260f, 0.040f};
+
+			P.Phenology.bIsEvergreen = false;
+			P.Phenology.BudburstTempC = 15.0f;
+			P.Phenology.AutumnStartTempC = 10.0f;
+			P.Phenology.LeafDropTempC = 2.0f;
+			P.Phenology.SnowRetentionFactor = 0.35f;
+			break;
+		}
+		case ETreeSpeciesPreset::TropicalCoconutPalm:
+		{
+			// Tropical Coconut Palm (热带椰子树): gracefully curving slender ringed trunk with leaf-scar ridges,
+			// terminal crown rosette of 15 arching 3D feathered pinnate palm fronds + coconut cluster!
+			P.Architecture = ETreeArchitectureModel::PalmRosette;
+			P.AgeNormalized = 0.80f;
+			P.SelfPruningStrength = 0.0f;
+
+			P.Trunk.TreeHeightCm = 1380.0f;
+			P.Trunk.BaseRadiusCm = 24.0f;
+			P.Trunk.CrownBaseRatio = 0.90f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.0f;
+			P.Trunk.MinTipRadiusCm = 13.5f;
+			P.Trunk.TrunkTwistDeg = 8.0f;
+			P.Trunk.TrunkGnarliness = 0.18f;
+			P.Trunk.KnotBumpStrength = 0.08f;
+			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::RingedPalmStem;
+			P.Trunk.BranchForm = EBranchFormStyle::PalmFrondRosette;
+			P.Trunk.BarkStyle = EBarkTextureStyle::PalmRinged;
+			P.Trunk.BarkUVTilingPerMeter = 0.72f;
+			P.Trunk.BarkBaseColor = {0.179f, 0.139f, 0.096f};
+			P.Trunk.MossColor = {0.060f, 0.085f, 0.032f};
+			P.Trunk.BarkMossHeightRatio = 0.08f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 8;
+			P.Root.FlareHeightRatio = 0.09f;
+			P.Root.FlareRadiusMultiplier = 1.52f;
+			P.Root.ButtressRidgeSharpness = 0.35f;
+			P.Root.SurfaceRootCount = 0; // Authentic fibrous root-ball swell instead of oak buttress claws
+			P.Root.TerrainRootExtensionCm = 65.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 460.0f;
+			P.Crown.CrownHeightCm = 260.0f;
+			P.Crown.WhorlTierCount = 15;
+			P.Crown.CrownAsymmetryOffsetCm = {160.0f, 65.0f};
+			P.Crown.StepLengthCm = 42.0f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Whorled;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::PalmFrond;
+			P.Foliage.LeavesPerNode = 1;
+			P.Foliage.MinFoliageBranchLevel = 1;
+			P.Foliage.LeafLengthCm = 410.0f;
+			P.Foliage.LeafWidthCm = 148.0f;
+			P.Foliage.LeafCurlAmount = 0.45f;
+			P.Foliage.LeafMidribFold = 0.36f;
+			P.Foliage.CanopyNormalTransferWeight = 0.45f;
+			P.Foliage.FoliageDensity = 1.0f;
+			P.Foliage.CrownAiriness = 0.0f;
+			P.Foliage.MinLightExposureForLeaves = 0.0f;
+			P.Foliage.SummerLeafColor = {0.075f, 0.165f, 0.032f};
+			P.Foliage.SpringLeafColor = {0.105f, 0.205f, 0.036f};
+			P.Foliage.AutumnLeafColor = {0.095f, 0.165f, 0.032f};
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = 18.0f;
+			P.Phenology.AutumnStartTempC = 5.0f;
+			P.Phenology.LeafDropTempC = -5.0f;
+			P.Phenology.SnowRetentionFactor = 0.25f;
+			break;
+		}
+		case ETreeSpeciesPreset::AncientBaobab:
+		{
+			// Ancient African Baobab (猴面包树): colossal swollen smooth elephant-skin bottle trunk tapering sharply
+			// into stubby thick candelabra arms crowned with sparse airy digitate compound leaf tufts!
+			P.Architecture = ETreeArchitectureModel::SwollenCandelabra;
+			P.AgeNormalized = 0.94f;
+			P.SelfPruningStrength = 0.48f;
+
+			P.Trunk.TreeHeightCm = 1280.0f;
+			P.Trunk.BaseRadiusCm = 128.0f;
+			P.Trunk.CrownBaseRatio = 0.62f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.18f;
+			P.Trunk.MinTipRadiusCm = 1.8f;
+			P.Trunk.TrunkTwistDeg = 14.0f;
+			P.Trunk.TrunkGnarliness = 0.14f;
+			P.Trunk.KnotBumpStrength = 0.22f;
+			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::SwollenBottle;
+			P.Trunk.BranchForm = EBranchFormStyle::CandelabraStubby;
+			P.Trunk.BarkStyle = EBarkTextureStyle::BaobabSmoothBottle;
+			P.Trunk.BarkUVTilingPerMeter = 0.38f;
+			P.Trunk.BarkBaseColor = {0.246f, 0.204f, 0.165f};
+			P.Trunk.MossColor = {0.065f, 0.075f, 0.035f};
+			P.Trunk.BarkMossHeightRatio = 0.06f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 7;
+			P.Root.FlareHeightRatio = 0.18f;
+			P.Root.FlareRadiusMultiplier = 1.48f;
+			P.Root.ButtressRidgeSharpness = 0.42f;
+			P.Root.SurfaceRootCount = 5;
+			P.Root.SurfaceRootReachMultiplier = 2.4f;
+			P.Root.TerrainRootExtensionCm = 95.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 520.0f;
+			P.Crown.CrownHeightCm = 460.0f;
+			P.Crown.WhorlTierCount = 7;
+			P.Crown.StepLengthCm = 38.0f;
+
+			P.Levels[1].SplitAngleDeg = 48.0f;
+			P.Levels[1].Phototropism = 0.48f;
+			P.Levels[1].GravitropismDroop = 0.10f;
+			P.Levels[1].TipUpwardBias = 0.46f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::BaobabCompoundSprig;
+			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 84.0f;
+			P.Foliage.LeafWidthCm = 76.0f;
+			P.Foliage.LeafCurlAmount = 0.22f;
+			P.Foliage.CanopyNormalTransferWeight = 0.68f;
+			P.Foliage.FoliageDensity = 1.05f;
+			P.Foliage.CrownAiriness = 0.14f;
+			P.Foliage.MinLightExposureForLeaves = 0.10f;
+			P.Foliage.SummerLeafColor = {0.088f, 0.168f, 0.036f};
+			P.Foliage.SpringLeafColor = {0.140f, 0.235f, 0.044f};
+			P.Foliage.AutumnLeafColor = {0.380f, 0.240f, 0.032f};
+
+			P.Phenology.bIsEvergreen = false;
+			P.Phenology.BudburstTempC = 16.0f;
+			P.Phenology.AutumnStartTempC = 11.0f;
+			P.Phenology.LeafDropTempC = 3.0f;
+			P.Phenology.SnowRetentionFactor = 0.35f;
+			break;
+		}
+		case ETreeSpeciesPreset::CoastRedwood:
+		{
+			// Coast Redwood (北美海岸红杉): towering straight colossal fluted reddish-cinnamon trunk,
+			// tall clean lower bole, airy layered horizontal flat-needle boughs tapering high into a cathedral spire!
+			P.Architecture = ETreeArchitectureModel::TieredGiantConifer;
+			P.AgeNormalized = 0.92f;
+			P.SelfPruningStrength = 0.45f;
+
+			P.Trunk.TreeHeightCm = 2480.0f;
+			P.Trunk.BaseRadiusCm = 78.0f;
+			P.Trunk.CrownBaseRatio = 0.34f;
+			P.Trunk.MainStemCount = 1;
+			P.Trunk.PipeModelExponent = 2.08f;
+			P.Trunk.MinTipRadiusCm = 0.55f;
+			P.Trunk.TrunkTwistDeg = 12.0f;
+			P.Trunk.TrunkGnarliness = 0.05f;
+			P.Trunk.KnotBumpStrength = 0.18f;
+			P.Trunk.LOD0RadialSegments = 20;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::FlutedColumnar;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
+			P.Trunk.BarkStyle = EBarkTextureStyle::RedwoodCinnamon;
+			P.Trunk.BarkUVTilingPerMeter = 0.55f;
+			P.Trunk.BarkBaseColor = {0.184f, 0.039f, 0.017f};
+			P.Trunk.MossColor = {0.038f, 0.072f, 0.022f};
+			P.Trunk.BarkMossHeightRatio = 0.18f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 9;
+			P.Root.FlareHeightRatio = 0.14f;
+			P.Root.FlareRadiusMultiplier = 1.72f;
+			P.Root.ButtressRidgeSharpness = 0.85f;
+			P.Root.SurfaceRootCount = 6;
+			P.Root.SurfaceRootReachMultiplier = 3.2f;
+			P.Root.TerrainRootExtensionCm = 110.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Conical;
+			P.Crown.CrownRadiusCm = 390.0f;
+			P.Crown.CrownHeightCm = 1620.0f;
+			P.Crown.WhorlTierCount = 20;
+			P.Crown.StepLengthCm = 46.0f;
+
+			P.Levels[1].SplitAngleDeg = 82.0f;
+			P.Levels[1].GravitropismDroop = 0.24f;
+			P.Levels[1].TipUpwardBias = 0.30f;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::RedwoodFlatSpray;
+			P.Foliage.LeavesPerNode = 3;
+			P.Foliage.MinFoliageBranchLevel = 1;
+			P.Foliage.LeafLengthCm = 66.0f;
+			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafCurlAmount = 0.16f;
+			P.Foliage.CanopyNormalTransferWeight = 0.68f;
+			P.Foliage.FoliageDensity = 0.78f;
+			P.Foliage.CrownAiriness = 0.28f;
+			P.Foliage.MinLightExposureForLeaves = 0.20f;
+			P.Foliage.SummerLeafColor = {0.036f, 0.095f, 0.034f};
+			P.Foliage.SpringLeafColor = {0.056f, 0.132f, 0.042f};
+			P.Foliage.AutumnLeafColor = {0.036f, 0.092f, 0.033f};
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = 6.0f;
+			P.Phenology.AutumnStartTempC = 2.0f;
+			P.Phenology.LeafDropTempC = -25.0f;
+			P.Phenology.SnowRetentionFactor = 1.25f;
 			break;
 		}
 		}

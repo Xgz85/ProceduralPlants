@@ -21,9 +21,10 @@ namespace PFT
 	enum class ETreeChainRole : uint8_t
 	{
 		TrunkOrBranch = 0,
-		SurfaceRoot = 1,   // Sprawling 3D buttress root limbs gripping the soil
+		SurfaceRoot = 1,    // Sprawling 3D buttress root limbs gripping the soil
 		AerialPropRoot = 2, // Vertical hanging Banyan aerial prop roots descending from boughs
-		WeepingCurtain = 3  // Long vertical cascading Willow foliage shoots
+		WeepingCurtain = 3, // Long vertical cascading Willow foliage shoots
+		PalmFrond = 4       // Curved arching pinnate palm frond rib chain
 	};
 
 	struct FTreeNode
@@ -81,6 +82,7 @@ namespace PFT
 		int32_t SurfaceRootChainCount = 0;
 		int32_t AerialRootChainCount = 0;
 		int32_t WeepingCurtainChainCount = 0;
+		int32_t PalmFrondChainCount = 0;
 
 		int32_t GetNodeCount() const { return static_cast<int32_t>(Nodes.size()); }
 		int32_t GetChainCount() const { return static_cast<int32_t>(Chains.size()); }

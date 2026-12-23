@@ -299,6 +299,62 @@ class BotanicalCanvas:
             edge_t = np.clip(av / np.maximum(0.05, hw), 0.0, 1.0)
             grad_t = su * 0.72 + edge_t * 0.28
             fold_shade = 0.92 + 0.14 * (1.0 - edge_t) * (0.6 + 0.4 * (vc < 0.0))
+        elif kind == "ginkgo":
+            # Iconic notched pleated fan leaf (Ginkgo biloba) with radiating dichotomous veins!
+            su = np.clip(u, 0.001, 0.999)
+            ang = np.arctan2(vc * 0.95, su)
+            r = np.sqrt(su * su + (vc * 0.92) ** 2)
+            # Fan spans ~±1.02 rad from narrow wedge base; curved wavy upper rim with classic central cleft notch!
+            fan_ang = 0.98
+            in_wedge = np.abs(ang) < fan_ang
+            wave = 0.94 + 0.055 * np.sin(ang * 14.0)
+            notch = 0.24 * np.exp(-((ang) ** 2) / (2.0 * 0.085 ** 2))
+            max_r = wave - notch
+            sdf_r = max_r - r
+            sdf_a = (fan_ang - np.abs(ang)) * np.maximum(0.08, r) * 1.15
+            sdf = np.minimum(sdf_r, sdf_a)
+            cov = np.clip(sdf * (length_px * 0.42) + 0.5, 0.0, 1.0)
+            cov = np.where((u < 0.0) | (~in_wedge & (sdf_a < -0.04)), 0.0, cov)
+            # Fine radiating dichotomous fan pleats/veins
+            vein_freq = np.abs(np.sin(ang * 24.0))
+            vein = (1.0 - smoothstep(0.06, 0.26, vein_freq)) * smoothstep(0.10, 0.26, r) * 0.52
+            edge_t = np.clip(r / np.maximum(0.05, max_r), 0.0, 1.0)
+            grad_t = edge_t
+            fold_shade = 0.92 + 0.14 * np.sin(ang * 16.0) * edge_t + 0.06 * (vc < 0.0)
+        elif kind == "redwood_needle":
+            su = np.clip(u, 0.001, 0.999)
+            hw = np.where(su < 0.80, 1.0 - 0.12 * su, np.maximum(0.0, (1.0 - su) / 0.20))
+            sdf = hw - av
+            cov = np.clip(sdf * (width_px * 0.55) + 0.5, 0.0, 1.0)
+            cov = np.where((u < 0.0) | (u > 1.0), 0.0, cov)
+            mid_v = 1.0 - smoothstep(0.0, 0.18, av)
+            vein = mid_v * 0.55
+            edge_t = np.clip(av / np.maximum(0.05, hw), 0.0, 1.0)
+            grad_t = su * 0.72 + edge_t * 0.28
+            fold_shade = 0.90 + 0.18 * (1.0 - edge_t)
+        elif kind == "palm_leaflet":
+            # Long graceful tapering pinnate coconut palm leaflet with crisp yellow-green central midrib
+            su = np.clip(u, 0.001, 0.999)
+            hw = np.sin(np.power(su, 0.62) * math.pi) * (1.05 - 0.25 * su)
+            sdf = hw - av
+            cov = np.clip(sdf * (width_px * 0.52) + 0.5, 0.0, 1.0)
+            cov = np.where((u < 0.0) | (u > 1.0), 0.0, cov)
+            mid_v = 1.0 - smoothstep(0.0, 0.14, av)
+            vein = mid_v * 0.82
+            edge_t = np.clip(av / np.maximum(0.05, hw), 0.0, 1.0)
+            grad_t = su * 0.68 + edge_t * 0.32
+            fold_shade = 0.92 + 0.16 * (vc < 0.0) - 0.10 * edge_t
+        elif kind == "acacia_leaflet":
+            # Tiny feathery airy oblong bipinnate leaflet
+            su = np.clip(u, 0.001, 0.999)
+            hw = np.power(np.maximum(0.0, np.sin(su * math.pi)), 0.52)
+            sdf = hw - av
+            cov = np.clip(sdf * (width_px * 0.52) + 0.5, 0.0, 1.0)
+            cov = np.where((u < 0.0) | (u > 1.0), 0.0, cov)
+            vein = (1.0 - smoothstep(0.0, 0.22, av)) * 0.32
+            edge_t = np.clip(av / np.maximum(0.05, hw), 0.0, 1.0)
+            grad_t = su * 0.6 + edge_t * 0.4
+            fold_shade = 0.96 + 0.10 * (vc < 0.0)
         elif kind == "cherry_leaf":
             su = np.clip(u, 0.001, 0.999)
             env = np.power(np.maximum(0.0, np.sin(su * math.pi)), 0.78)
@@ -684,23 +740,224 @@ def make_sakura(out_path: Path, bark_dir: Path, grain: np.ndarray):
     c.save_jpg(out_path)
 
 
+def make_ginkgo(out_path: Path, bark_dir: Path, grain: np.ndarray):
+    # Airy Ginkgo Biloba twig with distinct notched pleated fan leaves & open negative space!
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "GinkgoRidged")
+    rng = np.random.default_rng(1001)
+    twigs = [
+        ([(S * 0.50, S * 0.97), (S * 0.49, S * 0.68), (S * 0.51, S * 0.40), (S * 0.50, S * 0.16)], 12, 4.0, 7),
+        ([(S * 0.49, S * 0.72), (S * 0.32, S * 0.56), (S * 0.20, S * 0.42)], 8.5, 3.0, 5),
+        ([(S * 0.50, S * 0.62), (S * 0.68, S * 0.48), (S * 0.80, S * 0.34)], 8.5, 3.0, 5),
+        ([(S * 0.51, S * 0.44), (S * 0.36, S * 0.28)], 6.5, 2.5, 3),
+        ([(S * 0.50, S * 0.38), (S * 0.65, S * 0.24)], 6.5, 2.5, 3),
+    ]
+    for tid, (pts, rs, re, _) in enumerate(twigs):
+        c.draw_woody_twig(pts, rs, re, bark, tint=(0.76, 0.68, 0.56), seed=tid + 50)
+    for tid, (pts, _, _, cnt) in enumerate(twigs):
+        for i in range(cnt):
+            t = 0.22 + 0.76 * (i / max(1, cnt - 1))
+            px, py, ang = sample_poly(pts, t)
+            side = -1.0 if (i % 2 == 0) else 1.0
+            la = ang + (0.0 if i == cnt - 1 else side * rng.uniform(0.45, 0.92))
+            llen = S * rng.uniform(0.145, 0.195)
+            lwid = llen * rng.uniform(1.12, 1.32)
+            # Slender long Ginkgo petiole stem
+            bx, by = px + math.cos(la) * llen * 0.28, py + math.sin(la) * llen * 0.28
+            c.draw_woody_twig([(px, py), (bx, by)], 2.8, 1.8, bark, tint=(0.78, 0.76, 0.42), seed=i)
+            sh = rng.uniform(0.84, 1.16)
+            bc = (0.30 * sh, 0.44 * sh, 0.11 * sh)
+            tc = (0.44 * sh, 0.58 * sh, 0.15 * sh)
+            vc = (0.54 * sh, 0.66 * sh, 0.21 * sh)
+            c.draw_leaf_blade("ginkgo", bx, by, la, llen, lwid, bc, tc, vc, grain, curve=rng.uniform(-0.04, 0.04), seed=tid * 100 + i, shadow_strength=0.22)
+    c.save_jpg(out_path)
+
+
+def make_cypress(out_path: Path, bark_dir: Path, _grain: np.ndarray):
+    # Feathery upright Mediterranean Cypress scale-needle spray (deep blue-green rich branching plumes)
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "CypressShreddy")
+    rng = np.random.default_rng(1102)
+    stems = [
+        ([(S * 0.50, S * 0.97), (S * 0.49, S * 0.62), (S * 0.50, S * 0.08)], 12, 3.5),
+        ([(S * 0.49, S * 0.82), (S * 0.33, S * 0.58), (S * 0.24, S * 0.30)], 8.5, 2.8),
+        ([(S * 0.50, S * 0.76), (S * 0.67, S * 0.52), (S * 0.76, S * 0.26)], 8.5, 2.8),
+        ([(S * 0.49, S * 0.60), (S * 0.36, S * 0.38), (S * 0.31, S * 0.16)], 6.5, 2.2),
+        ([(S * 0.50, S * 0.56), (S * 0.64, S * 0.34), (S * 0.69, S * 0.14)], 6.5, 2.2),
+        ([(S * 0.36, S * 0.62), (S * 0.20, S * 0.46), (S * 0.16, S * 0.32)], 5.5, 2.0),
+        ([(S * 0.64, S * 0.56), (S * 0.80, S * 0.40), (S * 0.84, S * 0.26)], 5.5, 2.0),
+    ]
+    for tid, (pts, rs, re) in enumerate(stems):
+        c.draw_woody_twig(pts, rs, re, bark, tint=(0.68, 0.56, 0.44), seed=tid + 60)
+    for tid, (pts, _, _) in enumerate(stems):
+        for i in range(48):
+            t = 0.06 + 0.90 * (i / 47.0)
+            px, py, ang = sample_poly(pts, t)
+            side = -1.0 if (i % 2 == 0) else 1.0
+            nlen = S * rng.uniform(0.068, 0.118) * (1.0 - 0.28 * t)
+            nwid = rng.uniform(11.0, 16.5)
+            na = ang + side * rng.uniform(0.30, 0.64)
+            layer = rng.random()
+            cb = (0.06 + 0.04 * layer, 0.17 + 0.07 * layer, 0.10 + 0.04 * layer)
+            ct = (0.14 + 0.09 * layer, 0.31 + 0.11 * layer, 0.16 + 0.06 * layer)
+            c.draw_pine_needle(px, py, na, nlen, nwid, cb, ct, curve=side * 0.10, seed=tid * 100 + i)
+    c.save_jpg(out_path)
+
+
+def make_acacia(out_path: Path, bark_dir: Path, grain: np.ndarray):
+    # Airy Savanna Acacia bipinnate feathery spray (~17% coverage: fine sunlit lace with sky shining right through!)
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "AcaciaCracked")
+    rng = np.random.default_rng(1203)
+    main = [(S * 0.50, S * 0.96), (S * 0.48, S * 0.64), (S * 0.52, S * 0.34), (S * 0.49, S * 0.08)]
+    c.draw_woody_twig(main, 9.5, 3.0, bark, tint=(0.76, 0.68, 0.58), seed=71)
+
+    pinnae = [
+        (0.18, -1.0, 0.28), (0.22, 1.0, 0.27),
+        (0.34, -1.0, 0.34), (0.38, 1.0, 0.33),
+        (0.50, -1.0, 0.35), (0.54, 1.0, 0.34),
+        (0.66, -1.0, 0.31), (0.70, 1.0, 0.30),
+        (0.80, -1.0, 0.25), (0.84, 1.0, 0.24),
+        (0.92, -1.0, 0.17), (0.94, 1.0, 0.16),
+    ]
+    for pid, (t, side, plen_f) in enumerate(pinnae):
+        px, py, ang = sample_poly(main, t)
+        pa = ang + side * rng.uniform(0.72, 0.98)
+        ex = px + math.cos(pa) * S * plen_f
+        ey = py + math.sin(pa) * S * plen_f
+        rachis = [(px, py), ((px + ex) * 0.5 + side * 8, (py + ey) * 0.5), (ex, ey)]
+        c.draw_woody_twig(rachis, 3.4, 1.6, bark, tint=(0.66, 0.72, 0.34), seed=pid + 80)
+        n_pairs = 15
+        for j in range(n_pairs):
+            jt = 0.06 + 0.90 * (j / float(n_pairs - 1))
+            qx, qy, qang = sample_poly(rachis, jt)
+            for s2 in (-1.0, 1.0):
+                la = qang + s2 * rng.uniform(0.95, 1.25)
+                ll = S * rng.uniform(0.044, 0.060) * (1.0 - 0.25 * jt)
+                lw = ll * 0.40
+                sh = rng.uniform(0.84, 1.18)
+                bc = (0.24 * sh, 0.39 * sh, 0.12 * sh)
+                tc = (0.38 * sh, 0.54 * sh, 0.17 * sh)
+                vc = (0.44 * sh, 0.60 * sh, 0.22 * sh)
+                c.draw_leaf_blade("acacia_leaflet", qx, qy, la, ll, lw, bc, tc, vc, grain, curve=0.0, seed=pid * 100 + j * 2 + (1 if s2 > 0 else 0), shadow_strength=0.08)
+    c.save_jpg(out_path)
+
+
+def make_palm_frond(out_path: Path, bark_dir: Path, grain: np.ndarray):
+    # Tall pinnate Coconut Palm frond: petiole base anchored at bottom (y=0.98*S) -> tapering tip at top (y=0.03*S)
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "PalmRinged")
+    rng = np.random.default_rng(1304)
+    rachis = [(S * 0.50, S * 0.98), (S * 0.50, S * 0.65), (S * 0.50, S * 0.32), (S * 0.50, S * 0.04)]
+    c.draw_woody_twig(rachis, 20.0, 4.5, bark, tint=(0.62, 0.72, 0.32), seed=90)
+    n_pairs = 27
+    for i in range(n_pairs):
+        t = 0.09 + 0.89 * (i / float(n_pairs - 1))
+        px, py, ang = sample_poly(rachis, t)
+        # Widest graceful arch mid-frond, cleanly tapering near base & apex
+        env = math.sin(math.pow(min(1.0, max(0.05, t)), 0.72) * math.pi)
+        llen = S * (0.14 + 0.32 * env) * rng.uniform(0.92, 1.08)
+        lwid = S * rng.uniform(0.020, 0.027) * (0.65 + 0.35 * env)
+        for side in (-1.0, 1.0):
+            # Sweep slightly forward toward tip (ang = -pi/2)
+            sweep = (1.18 - 0.55 * t) * side + rng.uniform(-0.06, 0.06)
+            la = ang + sweep
+            sh = rng.uniform(0.80, 1.18)
+            bc = (0.17 * sh, 0.35 * sh, 0.09 * sh)
+            tc = (0.31 * sh, 0.50 * sh, 0.14 * sh)
+            vc = (0.45 * sh, 0.60 * sh, 0.21 * sh)
+            c.draw_leaf_blade("palm_leaflet", px, py, la, llen, lwid, bc, tc, vc, grain, curve=side * 0.22, seed=i * 10 + (1 if side > 0 else 0), shadow_strength=0.14, sheen=0.12)
+    c.save_jpg(out_path)
+
+
+def make_baobab(out_path: Path, bark_dir: Path, grain: np.ndarray):
+    # Stout Baobab twig carrying airy digitate 5-leaflet palmate compound clusters
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "BaobabSmoothBottle")
+    rng = np.random.default_rng(1405)
+    main = [(S * 0.50, S * 0.96), (S * 0.49, S * 0.66), (S * 0.50, S * 0.36)]
+    l1 = [(S * 0.49, S * 0.70), (S * 0.30, S * 0.52)]
+    r1 = [(S * 0.50, S * 0.64), (S * 0.70, S * 0.46)]
+    for tid, (pts, rs, re) in enumerate([(main, 16, 7), (l1, 11, 6), (r1, 11, 6)]):
+        c.draw_woody_twig(pts, rs, re, bark, tint=(0.76, 0.72, 0.68), seed=tid + 95)
+
+    clusters = [(0.30, 0.52, -2.0), (0.70, 0.46, -1.1), (0.50, 0.36, -1.57), (0.46, 0.60, -2.2), (0.54, 0.54, -0.9)]
+    for cid, (cx, cy, base_a) in enumerate(clusters):
+        px, py = S * cx, S * cy
+        for k in range(5):
+            la = base_a + (k - 2) * 0.56 + rng.uniform(-0.10, 0.10)
+            llen = S * rng.uniform(0.14, 0.18) * (1.0 if k == 2 else (0.90 if abs(k - 2) == 1 else 0.72))
+            lwid = llen * 0.48
+            sh = rng.uniform(0.80, 1.15)
+            bc = (0.19 * sh, 0.35 * sh, 0.10 * sh)
+            tc = (0.31 * sh, 0.50 * sh, 0.14 * sh)
+            vc = (0.42 * sh, 0.58 * sh, 0.21 * sh)
+            c.draw_leaf_blade("banyan", px, py, la, llen, lwid, bc, tc, vc, grain, curve=rng.uniform(-0.08, 0.08), seed=cid * 31 + k, shadow_strength=0.20, sheen=0.12)
+    c.save_jpg(out_path)
+
+
+def make_redwood(out_path: Path, bark_dir: Path, grain: np.ndarray):
+    # Coast Redwood flat two-ranked linear needle sprays on warm cinnamon shoots!
+    c = BotanicalCanvas(1536)
+    S = c.S
+    bark = load_bark_patch(bark_dir, "RedwoodCinnamon")
+    rng = np.random.default_rng(1506)
+    stems = [
+        ([(S * 0.50, S * 0.96), (S * 0.50, S * 0.52), (S * 0.50, S * 0.08)], 12, 3.5),
+        ([(S * 0.50, S * 0.78), (S * 0.30, S * 0.62), (S * 0.18, S * 0.48)], 8.5, 2.5),
+        ([(S * 0.50, S * 0.72), (S * 0.70, S * 0.56), (S * 0.82, S * 0.42)], 8.5, 2.5),
+        ([(S * 0.50, S * 0.54), (S * 0.34, S * 0.38), (S * 0.24, S * 0.24)], 7.0, 2.2),
+        ([(S * 0.50, S * 0.48), (S * 0.66, S * 0.32), (S * 0.76, S * 0.20)], 7.0, 2.2),
+    ]
+    for tid, (pts, rs, re) in enumerate(stems):
+        c.draw_woody_twig(pts, rs, re, bark, tint=(0.86, 0.60, 0.44), seed=tid + 105)
+    for tid, (pts, _, _) in enumerate(stems):
+        n_pairs = 18 if tid == 0 else 13
+        for i in range(n_pairs):
+            t = 0.08 + 0.88 * (i / float(n_pairs - 1))
+            px, py, ang = sample_poly(pts, t)
+            taper = 1.0 - 0.38 * t
+            for side in (-1.0, 1.0):
+                la = ang + side * rng.uniform(0.90, 1.18)
+                ll = S * 0.088 * taper * rng.uniform(0.86, 1.12)
+                lw = S * 0.015
+                sh = rng.uniform(0.76, 1.16)
+                bc = (0.09 * sh, 0.22 * sh, 0.08 * sh)
+                tc = (0.18 * sh, 0.36 * sh, 0.12 * sh)
+                vc = (0.28 * sh, 0.46 * sh, 0.18 * sh)
+                c.draw_leaf_blade("redwood_needle", px, py, la, ll, lw, bc, tc, vc, grain, curve=side * 0.05, seed=tid * 100 + i * 2 + (1 if side > 0 else 0), shadow_strength=0.14)
+    c.save_jpg(out_path)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bark-dir", required=True)
     parser.add_argument("--oak-jpg", required=True)
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--only-new", action="store_true")
     args = parser.parse_args()
 
     bark_dir = Path(args.bark_dir)
     out_dir = Path(args.out_dir)
     grain = extract_oak_leaf_grain(Path(args.oak_jpg))
 
-    make_maple(out_dir / "sprig_maple.jpg", bark_dir, grain)
-    make_pine(out_dir / "sprig_pine.jpg", bark_dir, grain)
-    make_willow(out_dir / "sprig_willow.jpg", bark_dir, grain)
-    make_birch(out_dir / "sprig_birch.jpg", bark_dir, grain)
-    make_banyan(out_dir / "sprig_banyan.jpg", bark_dir, grain)
-    make_sakura(out_dir / "sprig_sakura.jpg", bark_dir, grain)
+    if not args.only_new:
+        make_maple(out_dir / "sprig_maple.jpg", bark_dir, grain)
+        make_pine(out_dir / "sprig_pine.jpg", bark_dir, grain)
+        make_willow(out_dir / "sprig_willow.jpg", bark_dir, grain)
+        make_birch(out_dir / "sprig_birch.jpg", bark_dir, grain)
+        make_banyan(out_dir / "sprig_banyan.jpg", bark_dir, grain)
+        make_sakura(out_dir / "sprig_sakura.jpg", bark_dir, grain)
+
+    make_ginkgo(out_dir / "sprig_ginkgo.jpg", bark_dir, grain)
+    make_cypress(out_dir / "sprig_cypress.jpg", bark_dir, grain)
+    make_acacia(out_dir / "sprig_acacia.jpg", bark_dir, grain)
+    make_palm_frond(out_dir / "sprig_palm.jpg", bark_dir, grain)
+    make_baobab(out_dir / "sprig_baobab.jpg", bark_dir, grain)
+    make_redwood(out_dir / "sprig_redwood.jpg", bark_dir, grain)
 
 
 if __name__ == "__main__":

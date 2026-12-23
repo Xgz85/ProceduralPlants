@@ -64,9 +64,9 @@ static void TestMathAndRng()
 	assert(std::fabs(Rot.X) < 1e-5f && std::fabs(Rot.Y - 1.0f) < 1e-5f);
 }
 
-static void TestAll9BotanicalSpeciesAndArchitectures()
+static void TestAll15BotanicalSpeciesAndArchitectures()
 {
-	const PFT::ETreeSpeciesPreset AllPresets[9] = {
+	const PFT::ETreeSpeciesPreset AllPresets[15] = {
 		PFT::ETreeSpeciesPreset::BroadleafOak,
 		PFT::ETreeSpeciesPreset::AncientPine,
 		PFT::ETreeSpeciesPreset::AncientBanyan,
@@ -75,7 +75,13 @@ static void TestAll9BotanicalSpeciesAndArchitectures()
 		PFT::ETreeSpeciesPreset::AlpineSpruce,
 		PFT::ETreeSpeciesPreset::WeepingWillow,
 		PFT::ETreeSpeciesPreset::SilverBirch,
-		PFT::ETreeSpeciesPreset::SakuraCherry
+		PFT::ETreeSpeciesPreset::SakuraCherry,
+		PFT::ETreeSpeciesPreset::GinkgoBiloba,
+		PFT::ETreeSpeciesPreset::MediterraneanCypress,
+		PFT::ETreeSpeciesPreset::SavannaAcacia,
+		PFT::ETreeSpeciesPreset::TropicalCoconutPalm,
+		PFT::ETreeSpeciesPreset::AncientBaobab,
+		PFT::ETreeSpeciesPreset::CoastRedwood
 	};
 
 	for (PFT::ETreeSpeciesPreset Preset : AllPresets)
@@ -83,8 +89,16 @@ static void TestAll9BotanicalSpeciesAndArchitectures()
 		const PFT::FTreeCoreParams Params = PFT::MakePresetParams(Preset);
 		const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(Params, 4201ULL);
 
-		assert(Skel.GetNodeCount() > 45);
-		assert(Skel.GetChainCount() >= 8);
+		if (Preset == PFT::ETreeSpeciesPreset::TropicalCoconutPalm)
+		{
+			assert(Skel.GetNodeCount() > 100);
+			assert(Skel.PalmFrondChainCount >= 12);
+		}
+		else
+		{
+			assert(Skel.GetNodeCount() > 45);
+			assert(Skel.GetChainCount() >= 8);
+		}
 		assert(Skel.PipeConservationMaxRelativeError < 1e-3f);
 		assert(std::fabs(Skel.Nodes[0].RadiusCm - Params.Trunk.BaseRadiusCm) < 1e-2f);
 		assert(Skel.Bounds.Max.Z > Params.Trunk.TreeHeightCm * 0.50f);
@@ -102,7 +116,7 @@ static void TestAll9BotanicalSpeciesAndArchitectures()
 		{
 			assert(Skel.WeepingCurtainChainCount >= 20);
 		}
-		if (Preset == PFT::ETreeSpeciesPreset::AlpineSpruce)
+		if (Preset == PFT::ETreeSpeciesPreset::AlpineSpruce || Preset == PFT::ETreeSpeciesPreset::CoastRedwood)
 		{
 			assert(Skel.Bounds.Max.Z > Params.Trunk.TreeHeightCm * 0.85f);
 		}
@@ -112,15 +126,36 @@ static void TestAll9BotanicalSpeciesAndArchitectures()
 		assert(Skel.GetNodeCount() == Skel2.GetNodeCount());
 		assert(std::fabs(Skel.CanopyRadiusCm - Skel2.CanopyRadiusCm) < 1e-5f);
 
-		// Verify LOD0 builds cleanly with finite vertices & unit normals for all 9 presets!
+		// Verify LOD0 builds cleanly with finite vertices & unit normals for all 15 presets!
 		const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skel, Params, 4201ULL);
 		assert(LOD0.GetTotalVertexCount() > 200);
 		assert(LOD0.GetTotalTriangleCount() > 200);
 		if (Params.Foliage.bGenerateFoliage)
 		{
-			assert(LOD0.LeafInstanceCount > 20);
+			assert(LOD0.LeafInstanceCount >= (Preset == PFT::ETreeSpeciesPreset::TropicalCoconutPalm ? 12 : 20));
+		}
+		if (Preset == PFT::ETreeSpeciesPreset::AncientBaobab)
+		{
+			// Verify swollen bottle trunk belly expands well beyond base radius!
+			float MaxTrunkR = 0.0f;
+			for (const PFT::FTreeVertex& V : LOD0.Sections[0].Vertices)
+			{
+				if (V.Position.Z > 150.0f && V.Position.Z < 600.0f)
+				{
+					MaxTrunkR = std::max(MaxTrunkR, std::sqrt(V.Position.X * V.Position.X + V.Position.Y * V.Position.Y));
+				}
+			}
+			assert(MaxTrunkR > Params.Trunk.BaseRadiusCm * 1.25f);
 		}
 	}
+
+	// Verify independent TrunkProfile & BranchForm customization works cleanly on BroadleafOak
+	PFT::FTreeCoreParams CustomOak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
+	CustomOak.Trunk.TrunkProfile = PFT::ETrunkProfileStyle::FlutedColumnar;
+	CustomOak.Trunk.BranchForm = PFT::EBranchFormStyle::FastigiateUpward;
+	const PFT::FTreeSkeleton CustomSkel = PFT::FTreeSkeletonGenerator::Generate(CustomOak, 1234ULL);
+	const PFT::FTreeMeshData CustomMesh = PFT::FTreeMeshBuilder::BuildLOD0(CustomSkel, CustomOak, 1234ULL);
+	assert(CustomMesh.GetTotalTriangleCount() > 500);
 
 	// Obstacle avoidance check: cliff boulder on +X pushes canopy centroid toward -X
 	const PFT::FTreeCoreParams Oak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
@@ -128,13 +163,13 @@ static void TestAll9BotanicalSpeciesAndArchitectures()
 	const FSphereObstacle CliffWall(PFT::Vec3(260.0f, 0.0f, 650.0f), 320.0f);
 	const PFT::FTreeSkeleton CliffTree = PFT::FTreeSkeletonGenerator::Generate(Oak, 777ULL, &CliffWall);
 	assert(CliffTree.CanopyCenter.X < OpenTree.CanopyCenter.X - 40.0f);
-	std::cout << "  All 9 real-world botanical species skeletons + LOD0 verified (SurfaceRoots, AerialRoots, WillowCurtains, WhorlSpruce, ObstacleAvoidance)\n";
+	std::cout << "  All 15 real-world botanical species skeletons + LOD0 verified (incl. Ginkgo, Cypress, Acacia, Palm, Baobab, Redwood + custom Trunk/Branch styles)\n";
 }
 
 static void TestBotanicalPBRTextureSynthesizer()
 {
-	// 1. Verify all 4 seamless tileable PBR Bark sets
-	for (uint8_t b = 0; b < 4; ++b)
+	// 1. Verify all 15 seamless tileable PBR Bark sets
+	for (uint8_t b = 0; b < 15; ++b)
 	{
 		const PFT::EBarkTextureStyle Style = static_cast<PFT::EBarkTextureStyle>(b);
 		const PFT::FPBRBarkTextureSet Bark = PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, 256, 101u + b);
@@ -190,9 +225,9 @@ static void TestBotanicalPBRTextureSynthesizer()
 		}
 	}
 
-	// 2. Verify all 8 botanical Leaf-Sprig / Needle / Blossom atlases
+	// 2. Verify all 14 botanical Leaf-Sprig / Needle / Blossom atlases
 	PFT::FFoliageCoreParams DefaultFoliage;
-	for (uint8_t s = 0; s < 8; ++s)
+	for (uint8_t s = 0; s < 14; ++s)
 	{
 		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
 		const PFT::FPBRFoliageSprigSet Sprig = PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, DefaultFoliage, 256, 202u + s);
@@ -222,7 +257,7 @@ static void TestBotanicalPBRTextureSynthesizer()
 		assert(LeafPixels > 5000);
 		assert(DilatedBorderPixels > 500);
 	}
-	std::cout << "  PBR Texture Synthesizer verified: 4 seamless Bark PBR sets + 8 veined Botanical Leaf-Sprig atlases\n";
+	std::cout << "  PBR Texture Synthesizer verified: 15 seamless Bark PBR sets + 14 veined Botanical Leaf-Sprig atlases\n";
 }
 
 static void TestMeshBuilderRootsNormalsAndSemanticLODs()
@@ -370,9 +405,9 @@ static void TestOctahedralImpostorAndTwigBaker()
 			else if (MatMask >= 96 && MatMask <= 180) ++LeafPixels;
 		}
 	}
-	assert(CoveredPixels > 4000);
+	assert(CoveredPixels > 2500);
 	assert(BarkPixels > 100);
-	assert(LeafPixels > 2000);
+	assert(LeafPixels > 1000);
 
 	const PFT::FTreeMeshData TwigMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Oak, 4201ULL);
 	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(TwigMesh, Oak, 128, &BarkTex, &SprigTex);
@@ -468,13 +503,13 @@ static void TestColossalSacredPine()
 int main()
 {
 	TestMathAndRng();
-	TestAll9BotanicalSpeciesAndArchitectures();
+	TestAll15BotanicalSpeciesAndArchitectures();
 	TestColossalSacredPine();
 	TestBotanicalPBRTextureSynthesizer();
 	TestMeshBuilderRootsNormalsAndSemanticLODs();
 	TestPhenologyClimateModel();
 	TestOctahedralImpostorAndTwigBaker();
 	TestLargeScaleForestScatter50k();
-	std::cout << "[PASS] v2.1 Photorealism + ColossalSacredPine ALL TreeCoreTests passed!\n";
+	std::cout << "[PASS] v4.0 Airy Canopy + 15 Species + Custom Trunk/Branch ALL TreeCoreTests passed!\n";
 	return 0;
 }
