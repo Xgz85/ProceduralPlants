@@ -343,7 +343,8 @@ namespace
 		AddCustomInput(WindCustom, TEXT("WorldPos"), WorldPosNode);
 		AddCustomInput(WindCustom, TEXT("CameraPos"), CamPosNode);
 		AddCustomInput(WindCustom, TEXT("VertNormal"), VertexNormalNode);
-		AddCustomInput(WindCustom, TEXT("VertColor"), VertColNode);
+		AddCustomInput(WindCustom, TEXT("VertColor"), VertColNode, 0);
+		AddCustomInput(WindCustom, TEXT("VertColorA"), VertColNode, 4);
 		AddCustomInput(WindCustom, TEXT("UV2"), UV2);
 		AddCustomInput(WindCustom, TEXT("WindTime"), MPC_WindTime);
 		AddCustomInput(WindCustom, TEXT("WindDirVec"), MPC_WindDir);
@@ -357,14 +358,14 @@ namespace
 
 		WindCustom->Code = FString::Printf(TEXT(
 			"return PFT_EvaluateTreeWindWPO(\n"
-			"    WorldPos, CameraPos, VertNormal, float4(VertColor.rgb, 1.0f), UV2,\n"
+			"    WorldPos, CameraPos, VertNormal, float4(VertColor.rgb, VertColorA), UV2,\n"
 			"    %.1ff, WindTime, WindDirVec.xy, WindSpeed, WindGust,\n"
 			"    InstWindPhase, InstAge, WPOFadeStart, WPODisableDist, FreezeVSM);\n"),
 			bIsFoliageFlag);
 		WindCustom->RebuildOutputs();
 
 		Mat->GetEditorOnlyData()->WorldPositionOffset.Connect(0, WindCustom);
-		Mat->MaxWorldPositionOffsetDisplacement = 45.0f;
+		Mat->MaxWorldPositionOffsetDisplacement = 70.0f;
 	}
 
 	void ClearMaterialPins(UMaterial* Mat)
@@ -569,8 +570,8 @@ UMaterialParameterCollection* FTreeAssetFactory::CreateOrUpdateClimateMPC(const 
 	UpsertScalar(UClimateSeasonSubsystem::Param_AltitudeLapseRate, -0.65f);
 	UpsertScalar(UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, 0.0f);
 	UpsertScalar(UClimateSeasonSubsystem::Param_SnowAccumulation, 0.0f);
-	UpsertScalar(UClimateSeasonSubsystem::Param_WindSpeedMps, 4.5f);
-	UpsertScalar(UClimateSeasonSubsystem::Param_WindGustStrength, 0.45f);
+	UpsertScalar(UClimateSeasonSubsystem::Param_WindSpeedMps, 5.5f);
+	UpsertScalar(UClimateSeasonSubsystem::Param_WindGustStrength, 0.55f);
 	UpsertScalar(UClimateSeasonSubsystem::Param_WindTimeAccumulated, 0.0f);
 	UpsertScalar(UClimateSeasonSubsystem::Param_WPODisableDistanceCm, 4000.0f);
 	UpsertScalar(UClimateSeasonSubsystem::Param_WPOFadeStartCm, 2880.0f);

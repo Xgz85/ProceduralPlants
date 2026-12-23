@@ -47,6 +47,7 @@ namespace PFT
 
 		float LightExposure = 1.0f; // [0..1] 0=deep interior shadow, 1=outer sunlit canopy
 		float WindPhase01 = 0.0f;
+		float BranchWindWeight = 0.0f; // [0..1] continuous parent-inherited hierarchical sway weight
 
 		bool bIsTerminalTip = false;
 		bool bPrunedForLOD1 = false;
@@ -78,6 +79,8 @@ namespace PFT
 		Vec3 CanopyCenter{0.0f, 0.0f, 500.0f};
 		float CanopyRadiusCm = 300.0f;
 		float PipeConservationMaxRelativeError = 0.0f;
+		/** Deterministic per-seed leaf density multiplier applied identically across LOD0..LOD4 & Impostor */
+		float LeafDensityMultiplier = 1.0f;
 
 		int32_t SurfaceRootChainCount = 0;
 		int32_t AerialRootChainCount = 0;

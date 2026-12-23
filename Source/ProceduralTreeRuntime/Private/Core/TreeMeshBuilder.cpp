@@ -19,6 +19,7 @@ namespace PFT
 			float TreeHeight01 = 0.0f;
 			float CanopyRadial01 = 0.0f;
 			float LightExposure = 1.0f;
+			float BranchWindWeight = 0.0f;
 			float CollarFlare = 1.0f;
 			float CollarNormalBlend = 0.0f;
 			Vec3 ParentNormalHint{0.0f, 0.0f, 1.0f};
@@ -141,6 +142,7 @@ namespace PFT
 					TopRing.TreeHeight01 = Saturate(N.Position.Z / TreeHeight);
 					TopRing.CanopyRadial01 = Saturate((N.Position - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
 					TopRing.LightExposure = N.LightExposure * 0.72f;
+					TopRing.BranchWindWeight = N.BranchWindWeight;
 					Rings.push_back(TopRing);
 					continue;
 				}
@@ -162,6 +164,7 @@ namespace PFT
 					CollarRoot.TreeHeight01 = Saturate(CollarRoot.Center.Z / TreeHeight);
 					CollarRoot.CanopyRadial01 = Saturate((CollarRoot.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
 					CollarRoot.LightExposure = N.LightExposure * 0.62f;
+					CollarRoot.BranchWindWeight = N.BranchWindWeight;
 					CollarRoot.CollarFlare = CollarFlareMax;
 					CollarRoot.CollarNormalBlend = 0.50f;
 					CollarRoot.ParentNormalHint = Vec3::Cross(N.Direction, Vec3::Cross(Tan, N.Direction)).Normalized(Tan);
@@ -179,6 +182,7 @@ namespace PFT
 						Shoulder.TreeHeight01 = Saturate(Shoulder.Center.Z / TreeHeight);
 						Shoulder.CanopyRadial01 = Saturate((Shoulder.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
 						Shoulder.LightExposure = Lerp(N.LightExposure * 0.72f, ChildNode.LightExposure, 0.5f);
+						Shoulder.BranchWindWeight = Lerp(N.BranchWindWeight, ChildNode.BranchWindWeight, 0.34f);
 						Shoulder.CollarNormalBlend = 0.22f;
 						Shoulder.ParentNormalHint = CollarRoot.ParentNormalHint;
 						Rings.push_back(Shoulder);
@@ -201,6 +205,7 @@ namespace PFT
 				S.TreeHeight01 = Saturate(N.Position.Z / TreeHeight);
 				S.CanopyRadial01 = Saturate((N.Position - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
 				S.LightExposure = N.LightExposure;
+				S.BranchWindWeight = N.BranchWindWeight;
 				S.bIsRootZone = (bIsTrunk && Params.Root.bEnableRootFlare && N.Position.Z <= FlareHeightCm);
 				Rings.push_back(S);
 			}
@@ -282,14 +287,14 @@ namespace PFT
 				else if (bIsAerialRoot)
 				{
 					TrunkWindW = 0.0f;
-					BranchWindW = std::sin(Ring.BranchT * Pi) * 0.28f * Params.Wind.BranchBendAmplitude;
+					BranchWindW = Saturate(Ring.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 				}
 				else
 				{
 					TrunkWindW = Saturate(std::pow(Ring.TreeHeight01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
 					BranchWindW = (Chain.BranchLevel == 0)
 						? 0.0f
-						: Saturate(std::pow(Ring.BranchT, 1.35f) * Params.Wind.BranchBendAmplitude * (0.45f + 0.55f * LevelNorm));
+						: Saturate(Ring.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 				}
 
 				const float InvStiffness = Saturate(1.0f / std::max(0.5f, Ring.RadiusCm * 0.12f));
@@ -566,7 +571,7 @@ namespace PFT
 
 					const float Height01 = Saturate(N.Position.Z / TreeHeight);
 					const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
-					const float BranchWindW = Saturate(Lerp(0.25f, 1.0f, Frac) * Params.Wind.BranchBendAmplitude);
+					const float BranchWindW = Saturate(N.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 					const float FlutterW = Saturate(Lerp(0.18f, 1.0f, Frac) * FlutterAmp);
 					// Strictly monotonic UV0.Y = 0.98 at top attachment -> 0.02 at trailing bottom tip (no mid-ribbon UV wrap!)
 					const float SafeV = Lerp(0.98f, 0.02f, Frac);
@@ -659,7 +664,7 @@ namespace PFT
 
 				const float Height01 = Saturate(N.Position.Z / TreeHeight);
 				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
-				const float BranchWindW = Saturate(Lerp(0.18f, 1.0f, Frac) * Params.Wind.BranchBendAmplitude);
+				const float BranchWindW = Saturate(N.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 				const float FlutterW = Saturate(Lerp(0.10f, 1.0f, Frac) * FlutterAmp);
 				const float SafeV = Lerp(0.98f, 0.02f, Frac);
 
@@ -1071,8 +1076,13 @@ namespace PFT
 			Rng Random(Seed ^ 0xA5A5F0F012345678ULL);
 			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
 			const int32_t MinLvl = std::max(1, std::min(3, Params.Foliage.MinFoliageBranchLevel));
-			const int32_t BaseLeavesPerNode = std::max(1, static_cast<int32_t>(std::round(
-				static_cast<float>(Params.Foliage.LeavesPerNode) * Params.Foliage.FoliageDensity * (Params.bFastPreview ? 0.50f : 1.0f))));
+			const float LeafMul = Clamp(Skeleton.LeafDensityMultiplier, 0.0f, 2.5f);
+			if (LeafMul <= 0.01f)
+			{
+				return;
+			}
+			const float ExactBaseLeaves = static_cast<float>(Params.Foliage.LeavesPerNode)
+				* Params.Foliage.FoliageDensity * LeafMul * (Params.bFastPreview ? 0.50f : 1.0f);
 			const int32_t Stride = std::max(1, LeafThinningStep);
 			const bool bIsSprigMode = (Params.Foliage.GeometryMode == ELeafGeometryMode::BotanicalSprigCluster);
 
@@ -1115,8 +1125,9 @@ namespace PFT
 				OutMesh.TotalLeafSurfaceAreaCm2 = TotalLeafArea;
 				return;
 			}
-			const float MinLight = Clamp(Params.Foliage.MinLightExposureForLeaves, 0.0f, 0.70f);
-			const float AirinessSkip = Clamp(Params.Foliage.CrownAiriness, 0.0f, 0.85f);
+			// Modulate airiness inversely with per-seed LeafDensityMultiplier so sparse individuals reveal branches while lush ones fill richly!
+			const float AirinessSkip = Clamp(Params.Foliage.CrownAiriness + (1.0f - LeafMul) * 0.24f, 0.0f, 0.85f);
+			const float MinLight = Clamp(Params.Foliage.MinLightExposureForLeaves + (1.0f - LeafMul) * 0.08f, 0.0f, 0.70f);
 			for (const FTreeNode& Node : Skeleton.Nodes)
 			{
 				if (Node.Role != ETreeChainRole::TrunkOrBranch)
@@ -1156,16 +1167,27 @@ namespace PFT
 				const float Height01 = Saturate(Node.Position.Z / TreeHeight);
 				const float LevelNorm = static_cast<float>(Node.BranchLevel) / 3.0f;
 				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
-				const float BranchWindW = Saturate(std::pow(Node.BranchNormalizedT, 1.25f) * Params.Wind.BranchBendAmplitude * (0.45f + 0.55f * LevelNorm));
+				const float BranchWindW = Saturate(Node.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 
-				const int32_t TipBonus = (Params.Foliage.FoliageDensity >= 0.95f) ? (bIsSprigMode ? 1 : 2) : 0;
-				int32_t NumLeavesHere = Node.bIsTerminalTip
-					? std::max(1, BaseLeavesPerNode + TipBonus)
-					: std::max(1, BaseLeavesPerNode);
+				const float TipBonusF = (Params.Foliage.FoliageDensity * LeafMul >= 0.90f) ? (bIsSprigMode ? 1.1f : 2.0f) : 0.0f;
+				float NodeLeavesF = ExactBaseLeaves + (Node.bIsTerminalTip ? TipBonusF : 0.0f);
 				if (Params.Architecture == ETreeArchitectureModel::PendulousWeeping)
 				{
-					// Willow gets dense curtains below, keep upper crown sprigs airy so structure breathes
-					NumLeavesHere = std::max(1, NumLeavesHere / 2);
+					// Lush upper willow canopy draping smoothly into cascading curtains below
+					NodeLeavesF = std::max(2.0f * LeafMul, NodeLeavesF * 0.68f);
+				}
+				int32_t NumLeavesHere = static_cast<int32_t>(std::floor(NodeLeavesF));
+				if (Random.NextFloat() < (NodeLeavesF - static_cast<float>(NumLeavesHere)))
+				{
+					++NumLeavesHere;
+				}
+				if (Node.bIsTerminalTip)
+				{
+					NumLeavesHere = std::max(1, NumLeavesHere);
+				}
+				if (NumLeavesHere <= 0)
+				{
+					continue;
 				}
 
 				const float BaseAzimuth = Random.NextRange(0.0f, TwoPi);
@@ -1265,7 +1287,6 @@ namespace PFT
 					const float SizeJitter = Random.NextRange(0.80f, 1.24f) * LeafAreaScaleMultiplier * SpireScale;
 					const float LeafLen = Params.Foliage.LeafLengthCm * SizeJitter;
 					const float LeafWid = Params.Foliage.LeafWidthCm * SizeJitter;
-					const float LeafPhase = Random.NextFloat();
 					const float PhenologyHash = Saturate(Lerp(Node.WindPhase01, Random.NextFloat(), 0.55f));
 
 					// Anchor botanical sprigs right onto their woody shoot (never floating far off into empty space!)
@@ -1275,7 +1296,7 @@ namespace PFT
 					const Vec3 LeafOrigin = AttachPos + RadialVec * (Node.RadiusCm * 0.65f + ClusterSpreadCm)
 						+ Vec3(0.0f, 0.0f, bIsCloudPine ? Random.NextRange(0.0f, 0.12f) * LeafLen : Random.NextRange(-0.08f, 0.12f) * LeafLen);
 
-					const bool bCrossFan = (AirinessSkip < 0.42f) && (Node.bIsTerminalTip || Node.LightExposure > 0.58f);
+					const bool bCrossFan = Node.bIsTerminalTip || (LeafMul >= 0.85f && Node.LightExposure > Lerp(0.50f, 0.24f, Clamp((LeafMul - 0.7f) * 1.4f, 0.0f, 1.0f)));
 					TotalLeafArea += AppendLeafBlade(
 						FoliageSec,
 						LeafOrigin,
@@ -1290,7 +1311,9 @@ namespace PFT
 						TrunkWindW,
 						BranchWindW,
 						LevelNorm,
-						LeafPhase,
+						// Lock UV2.Y to parent branch WindPhase01 so leaf petioles NEVER detach from swaying twigs!
+						// Per-leaf random flutter phase rides cleanly in VertexColor.A (PhenologyHash)!
+						Node.WindPhase01,
 						PhenologyHash,
 						Node.LightExposure,
 						bCrossFan);
@@ -1308,7 +1331,7 @@ namespace PFT
 							TreeHeight,
 							TrunkWindW,
 							BranchWindW,
-							LeafPhase,
+							Node.WindPhase01,
 							PhenologyHash,
 							Node.LightExposure);
 						++OutMesh.BlossomInstanceCount;

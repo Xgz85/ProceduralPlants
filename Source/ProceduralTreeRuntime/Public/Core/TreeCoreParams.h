@@ -246,11 +246,16 @@ namespace PFT
 		float LeafCurlAmount = 0.26f;
 		float LeafMidribFold = 0.18f;
 		float CanopyNormalTransferWeight = 0.76f;
-		float FoliageDensity = 0.72f;
+		float FoliageDensity = 0.95f;
+		/** Per-seed deterministic random leaf-count multiplier range (Min..Max, triangularly centered around mean) */
+		float FoliageDensityMinMultiplier = 0.72f;
+		float FoliageDensityMaxMultiplier = 1.32f;
+		/** Optional fixed override (>= 0 disables randomization for exact preview/art-direction control; < 0 = auto per-seed) */
+		float FoliageDensityOverrideMultiplier = -1.0f;
 		/** Probability [0..0.85] to skip interior non-terminal sprigs so trunks & branches stay clearly visible */
-		float CrownAiriness = 0.34f;
+		float CrownAiriness = 0.18f;
 		/** Minimum per-node light exposure [0..0.7] required to emit leaves on non-terminal interior nodes */
-		float MinLightExposureForLeaves = 0.28f;
+		float MinLightExposureForLeaves = 0.16f;
 		/** Length (cm) of hanging willow curtain shoots when Architecture == PendulousWeeping */
 		float WeepingCurtainLengthCm = 340.0f;
 		/** Number of hanging aerial prop roots when Architecture == AncientBanyanAerial */

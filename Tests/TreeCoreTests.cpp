@@ -507,6 +507,71 @@ static void TestColossalSacredPine()
 		<< "m, tris=" << LOD0.GetTotalTriangleCount() << ", needle_clusters=" << LOD0.LeafInstanceCount << "\n";
 }
 
+static void TestRandomLeafDensityTwigsAndWindCoherence()
+{
+	// 1. Per-seed random foliage density stays in [Min, Max] with real natural spread
+	PFT::FTreeCoreParams Oak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
+	float MinSeen = 10.0f;
+	float MaxSeen = 0.0f;
+	for (uint64_t s = 1; s <= 64; ++s)
+	{
+		const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(Oak, 7000ULL + s * 131ULL);
+		assert(Skel.LeafDensityMultiplier >= Oak.Foliage.FoliageDensityMinMultiplier - 1e-4f);
+		assert(Skel.LeafDensityMultiplier <= Oak.Foliage.FoliageDensityMaxMultiplier + 1e-4f);
+		MinSeen = std::min(MinSeen, Skel.LeafDensityMultiplier);
+		MaxSeen = std::max(MaxSeen, Skel.LeafDensityMultiplier);
+	}
+	assert(MaxSeen - MinSeen > 0.25f);
+
+	// 2. Explicit override scales leaf count smoothly & substantially (sparse 0.60x vs lush 1.45x)
+	Oak.Foliage.FoliageDensityOverrideMultiplier = 0.60f;
+	const PFT::FTreeSkeleton SkelSparse = PFT::FTreeSkeletonGenerator::Generate(Oak, 4201ULL);
+	const PFT::FTreeMeshData MeshSparse = PFT::FTreeMeshBuilder::BuildLOD0(SkelSparse, Oak, 4201ULL);
+
+	Oak.Foliage.FoliageDensityOverrideMultiplier = 1.45f;
+	const PFT::FTreeSkeleton SkelLush = PFT::FTreeSkeletonGenerator::Generate(Oak, 4201ULL);
+	const PFT::FTreeMeshData MeshLush = PFT::FTreeMeshBuilder::BuildLOD0(SkelLush, Oak, 4201ULL);
+	assert(MeshLush.LeafInstanceCount > static_cast<int32_t>(MeshSparse.LeafInstanceCount * 1.8f));
+
+	// 3. Species-differentiated fine twig (Level 3) counts
+	auto CountL3Nodes = [](PFT::ETreeSpeciesPreset Preset, uint64_t Seed)
+	{
+		const PFT::FTreeCoreParams P = PFT::MakePresetParams(Preset);
+		const PFT::FTreeSkeleton S = PFT::FTreeSkeletonGenerator::Generate(P, Seed);
+		int32_t L3 = 0;
+		for (const PFT::FTreeNode& N : S.Nodes)
+		{
+			if (N.Role == PFT::ETreeChainRole::TrunkOrBranch && N.BranchLevel >= 3) ++L3;
+		}
+		return L3;
+	};
+	const int32_t BirchL3 = CountL3Nodes(PFT::ETreeSpeciesPreset::SilverBirch, 4623ULL);
+	const int32_t OakL3 = CountL3Nodes(PFT::ETreeSpeciesPreset::BroadleafOak, 4201ULL);
+	const int32_t GinkgoL3 = CountL3Nodes(PFT::ETreeSpeciesPreset::GinkgoBiloba, 5149ULL);
+	const int32_t DeadL3 = CountL3Nodes(PFT::ETreeSpeciesPreset::DeadwoodSapling, 5043ULL);
+	assert(BirchL3 > GinkgoL3);
+	assert(OakL3 > GinkgoL3);
+	assert(GinkgoL3 > DeadL3);
+
+	// 4. Coherent hierarchical wind: L2/L3 twigs inherit parent WindPhase01 & stay attached continuously
+	Oak.Foliage.FoliageDensityOverrideMultiplier = 1.0f;
+	const PFT::FTreeSkeleton SkelOak = PFT::FTreeSkeletonGenerator::Generate(Oak, 4201ULL);
+	for (const PFT::FTreeNode& N : SkelOak.Nodes)
+	{
+		if (N.Role == PFT::ETreeChainRole::TrunkOrBranch && N.BranchLevel >= 2 && N.ParentId >= 0)
+		{
+			const PFT::FTreeNode& Parent = SkelOak.Nodes[static_cast<size_t>(N.ParentId)];
+			assert(std::fabs(N.WindPhase01 - Parent.WindPhase01) < 1e-5f);
+			assert(N.BranchWindWeight >= Parent.BranchWindWeight - 1e-5f);
+		}
+	}
+
+	std::cout << "  RandomLeafDensity range seen=[" << MinSeen << ", " << MaxSeen
+	          << "], Oak 0.60x=" << MeshSparse.LeafInstanceCount << " vs 1.45x=" << MeshLush.LeafInstanceCount
+	          << " sprigs | L3 twigs: Birch=" << BirchL3 << ", Oak=" << OakL3
+	          << ", Ginkgo=" << GinkgoL3 << ", Dead=" << DeadL3 << "\n";
+}
+
 int main()
 {
 	TestMathAndRng();
@@ -517,6 +582,7 @@ int main()
 	TestPhenologyClimateModel();
 	TestOctahedralImpostorAndTwigBaker();
 	TestLargeScaleForestScatter50k();
-	std::cout << "[PASS] v4.0 Airy Canopy + 15 Species + Custom Trunk/Branch ALL TreeCoreTests passed!\n";
+	TestRandomLeafDensityTwigsAndWindCoherence();
+	std::cout << "[PASS] v5.0 Lush Foliage + Random Density + Species Twigs + Coherent Wind ALL TreeCoreTests passed!\n";
 	return 0;
 }

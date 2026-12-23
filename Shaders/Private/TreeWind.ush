@@ -45,25 +45,32 @@ float3 PFT_EvaluateTreeWindWPO(
 	float SpeedFactor = clamp(WindSpeedMps * 0.14f, 0.0f, 3.5f) * GustEnvelope;
 	float AgeStiffness = lerp(1.18f, 0.72f, saturate(NormalizedAge));
 
-	// Level 0: Low-frequency trunk lean & sway
-	float TrunkWave = sin(WindTime * 1.15f + InstanceWindPhase + WorldWaveCoord);
-	float TrunkCross = cos(WindTime * 0.78f + InstanceWindPhase * 1.7f) * 0.35f;
+	// Level 0: Low-frequency coherent trunk lean & gentle cross-wind torsion
+	float TrunkWave = sin(WindTime * 1.12f + InstanceWindPhase + WorldWaveCoord);
+	float TrunkCross = cos(WindTime * 0.74f + InstanceWindPhase * 1.73f) * 0.38f;
 	float TrunkWeight = VertexColor.r * AgeStiffness;
-	float3 TrunkOffset = (WindDir3D * (TrunkWave * 0.65f + 0.35f) + WindPerp3D * TrunkCross)
-		* (TrunkWeight * SpeedFactor * 14.0f);
+	float3 TrunkOffset = (WindDir3D * (TrunkWave * 0.62f + 0.38f) + WindPerp3D * TrunkCross)
+		* (TrunkWeight * SpeedFactor * 16.0f);
 
-	// Level 1-2: Medium-frequency independent branch oscillation
+	// Level 1-3: Coherent parent-inherited branch & twig oscillation
+	// UV2.y carries parent primary-limb WindPhase01 so twig roots & leaf petioles stay 100% locked to their parent!
 	float BranchPhase = InstanceWindPhase + UV2_LevelPhase.y * PFT_TWO_PI;
-	float BranchWave = sin(WindTime * 2.65f + BranchPhase);
-	float BranchLift = cos(WindTime * 2.10f + BranchPhase * 1.3f) * 0.40f;
-	float3 BranchOffset = (WindDir3D * BranchWave + float3(0.0f, 0.0f, BranchLift))
-		* (VertexColor.g * SpeedFactor * 6.5f);
+	float BranchMain = sin(WindTime * 2.25f + BranchPhase);
+	float BranchSecondary = sin(WindTime * 3.45f + BranchPhase * 1.61f) * 0.32f;
+	float BranchCross = cos(WindTime * 1.78f + BranchPhase * 1.29f) * 0.42f;
+	float BranchLift = cos(WindTime * 2.05f + BranchPhase * 1.37f) * 0.44f - abs(BranchMain) * 0.14f;
+	float3 BranchOffset = (WindDir3D * (BranchMain + BranchSecondary) + WindPerp3D * BranchCross + float3(0.0f, 0.0f, BranchLift))
+		* (VertexColor.g * SpeedFactor * 8.2f);
 
-	// Level 3: High-frequency leaf edge flutter (only on foliage/blossom material slots)
+	// Leaf/Curved-frond tips: High-frequency independent flutter keyed off VertexColor.a (per-leaf hash)
 	float LeafWeight = bIsFoliage * VertexColor.b;
-	float FlutterPhase = BranchPhase * 2.3f + dot(WorldPos, float3(0.07f, 0.09f, 0.11f));
-	float FlutterSignal = sin(WindTime * 7.8f + FlutterPhase) * 0.65f + cos(WindTime * 11.4f + FlutterPhase * 1.4f) * 0.35f;
-	float3 LeafOffset = (VertexNormalWS * 0.55f + WindPerp3D * 0.45f) * (LeafWeight * SpeedFactor * FlutterSignal * 2.4f);
+	float LeafSeedPhase = VertexColor.a * PFT_TWO_PI;
+	float FlutterPhase = BranchPhase * 1.7f + LeafSeedPhase + dot(WorldPos, float3(0.045f, 0.062f, 0.078f));
+	float FlutterSignal = sin(WindTime * 6.8f + FlutterPhase) * 0.58f
+		+ cos(WindTime * 10.6f + FlutterPhase * 1.43f) * 0.30f
+		+ sin(WindTime * 15.2f + LeafSeedPhase * 2.1f) * 0.12f;
+	float3 LeafOffset = (VertexNormalWS * 0.48f + WindPerp3D * 0.38f + WindDir3D * 0.14f)
+		* (LeafWeight * SpeedFactor * FlutterSignal * 3.2f);
 
 	return (TrunkOffset + BranchOffset + LeafOffset) * DistFade;
 }

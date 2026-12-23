@@ -119,6 +119,9 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Foliage.LeafMidribFold = Core.Foliage.LeafMidribFold;
 	Foliage.CanopyNormalTransferWeight = Core.Foliage.CanopyNormalTransferWeight;
 	Foliage.FoliageDensity = Core.Foliage.FoliageDensity;
+	Foliage.FoliageDensityMinMultiplier = Core.Foliage.FoliageDensityMinMultiplier;
+	Foliage.FoliageDensityMaxMultiplier = Core.Foliage.FoliageDensityMaxMultiplier;
+	Foliage.FoliageDensityOverrideMultiplier = Core.Foliage.FoliageDensityOverrideMultiplier;
 	Foliage.CrownAiriness = Core.Foliage.CrownAiriness;
 	Foliage.MinLightExposureForLeaves = Core.Foliage.MinLightExposureForLeaves;
 	Foliage.WeepingCurtainLengthCm = Core.Foliage.WeepingCurtainLengthCm;
@@ -238,6 +241,9 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Foliage.LeafMidribFold = Foliage.LeafMidribFold;
 	Out.Foliage.CanopyNormalTransferWeight = Foliage.CanopyNormalTransferWeight;
 	Out.Foliage.FoliageDensity = Foliage.FoliageDensity;
+	Out.Foliage.FoliageDensityMinMultiplier = Foliage.FoliageDensityMinMultiplier;
+	Out.Foliage.FoliageDensityMaxMultiplier = Foliage.FoliageDensityMaxMultiplier;
+	Out.Foliage.FoliageDensityOverrideMultiplier = Foliage.FoliageDensityOverrideMultiplier;
 	Out.Foliage.CrownAiriness = Foliage.CrownAiriness;
 	Out.Foliage.MinLightExposureForLeaves = Foliage.MinLightExposureForLeaves;
 	Out.Foliage.WeepingCurtainLengthCm = Foliage.WeepingCurtainLengthCm;

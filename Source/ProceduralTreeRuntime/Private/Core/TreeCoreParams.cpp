@@ -101,27 +101,36 @@ namespace PFT
 
 			P.Levels[1].SplitAngleDeg = 52.0f;
 			P.Levels[1].GravitropismDroop = 0.20f;
+			P.Levels[2].BranchDensity = 0.95f;
 			P.Levels[2].GravitropismDroop = 0.22f;
+			P.Levels[3].BranchDensity = 1.15f;
 			P.Levels[3].TipUpwardBias = 0.30f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::OakLobedSprig;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafLengthCm = 68.0f;
+			P.Foliage.LeafWidthCm = 58.0f;
 			P.Foliage.LeafCurlAmount = 0.24f;
 			P.Foliage.LeafMidribFold = 0.18f;
 			P.Foliage.CanopyNormalTransferWeight = 0.74f;
-			P.Foliage.FoliageDensity = 0.80f;
-			P.Foliage.CrownAiriness = 0.30f;
-			P.Foliage.MinLightExposureForLeaves = 0.26f;
+			P.Foliage.FoliageDensity = 0.96f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.72f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.18f;
+			P.Foliage.MinLightExposureForLeaves = 0.16f;
 			P.Foliage.BlossomFruitRatio = 0.0f;
 			P.Foliage.SummerLeafColor = {0.068f, 0.145f, 0.030f};
 			P.Foliage.SpringLeafColor = {0.140f, 0.245f, 0.038f};
 			P.Foliage.AutumnLeafColor = {0.390f, 0.125f, 0.014f};
+
+			P.Wind.TrunkSwayAmplitude = 0.72f;
+			P.Wind.BranchBendAmplitude = 1.00f;
+			P.Wind.LeafFlutterAmplitude = 1.12f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 11.0f;
@@ -179,23 +188,32 @@ namespace PFT
 			P.Levels[1].Phototropism = 0.10f;
 			P.Levels[1].GravitropismDroop = 0.22f;
 			P.Levels[1].TipUpwardBias = 0.45f;
+			P.Levels[2].BranchDensity = 0.85f;
+			P.Levels[3].BranchDensity = 0.95f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::PineNeedleFan;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 68.0f;
-			P.Foliage.LeafWidthCm = 72.0f;
+			P.Foliage.LeafLengthCm = 70.0f;
+			P.Foliage.LeafWidthCm = 74.0f;
 			P.Foliage.LeafCurlAmount = 0.14f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 0.80f;
-			P.Foliage.CrownAiriness = 0.28f;
-			P.Foliage.MinLightExposureForLeaves = 0.24f;
+			P.Foliage.FoliageDensity = 1.00f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.78f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.26f;
+			P.Foliage.CrownAiriness = 0.16f;
+			P.Foliage.MinLightExposureForLeaves = 0.15f;
 			P.Foliage.SummerLeafColor = {0.045f, 0.105f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.068f, 0.145f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.045f, 0.102f, 0.035f};
+
+			P.Wind.TrunkSwayAmplitude = 0.68f;
+			P.Wind.BranchBendAmplitude = 0.92f;
+			P.Wind.LeafFlutterAmplitude = 0.96f;
 
 			P.Phenology.bIsEvergreen = true;
 			P.Phenology.BudburstTempC = 6.0f;
@@ -250,25 +268,34 @@ namespace PFT
 
 			P.Levels[1].SplitAngleDeg = 60.0f;
 			P.Levels[1].GravitropismDroop = 0.25f;
+			P.Levels[2].BranchDensity = 1.00f;
 			P.Levels[2].GravitropismDroop = 0.26f;
+			P.Levels[3].BranchDensity = 1.15f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Opposite;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::BanyanLaurelSprig;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 56.0f;
+			P.Foliage.LeafLengthCm = 66.0f;
+			P.Foliage.LeafWidthCm = 58.0f;
 			P.Foliage.LeafCurlAmount = 0.26f;
 			P.Foliage.CanopyNormalTransferWeight = 0.78f;
-			P.Foliage.FoliageDensity = 0.88f;
-			P.Foliage.CrownAiriness = 0.24f;
-			P.Foliage.MinLightExposureForLeaves = 0.22f;
+			P.Foliage.FoliageDensity = 1.05f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.74f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.14f;
+			P.Foliage.MinLightExposureForLeaves = 0.14f;
 			P.Foliage.AerialRootCount = 20;
 			P.Foliage.SummerLeafColor = {0.048f, 0.122f, 0.028f};
 			P.Foliage.SpringLeafColor = {0.095f, 0.185f, 0.036f};
 			P.Foliage.AutumnLeafColor = {0.260f, 0.145f, 0.024f};
+
+			P.Wind.TrunkSwayAmplitude = 0.55f;
+			P.Wind.BranchBendAmplitude = 0.90f;
+			P.Wind.LeafFlutterAmplitude = 1.08f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 14.0f;
@@ -318,8 +345,15 @@ namespace PFT
 			P.Crown.StepLengthCm = 32.0f;
 			P.Crown.MaxIterations = 65;
 
+			P.Levels[2].BranchDensity = 0.35f;
+			P.Levels[3].BranchDensity = 0.22f;
 			P.Foliage.bGenerateFoliage = false; // Authentic deadwood snag
 			P.Foliage.FoliageDensity = 0.0f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.0f;
+			P.Foliage.FoliageDensityMaxMultiplier = 0.0f;
+			P.Wind.TrunkSwayAmplitude = 0.55f;
+			P.Wind.BranchBendAmplitude = 0.72f;
+			P.Wind.LeafFlutterAmplitude = 0.0f;
 			P.Phenology.DefaultVitality = 0.15f;
 			P.Phenology.SnowRetentionFactor = 0.70f;
 			break;
@@ -369,25 +403,34 @@ namespace PFT
 
 			P.Levels[1].SplitAngleDeg = 54.0f;
 			P.Levels[1].GravitropismDroop = 0.22f;
+			P.Levels[2].BranchDensity = 1.05f;
 			P.Levels[2].GravitropismDroop = 0.24f;
+			P.Levels[3].BranchDensity = 1.35f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Opposite;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::MaplePalmateSprig;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 60.0f;
-			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafLengthCm = 62.0f;
+			P.Foliage.LeafWidthCm = 56.0f;
 			P.Foliage.LeafCurlAmount = 0.22f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 0.88f;
-			P.Foliage.CrownAiriness = 0.24f;
-			P.Foliage.MinLightExposureForLeaves = 0.24f;
+			P.Foliage.FoliageDensity = 1.02f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.72f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.14f;
+			P.Foliage.MinLightExposureForLeaves = 0.14f;
 			// Distinct ornamental reddish-green summer -> glowing scarlet-crimson autumn!
 			P.Foliage.SummerLeafColor = {0.185f, 0.048f, 0.020f};
 			P.Foliage.SpringLeafColor = {0.310f, 0.062f, 0.022f};
 			P.Foliage.AutumnLeafColor = {0.560f, 0.038f, 0.008f};
+
+			P.Wind.TrunkSwayAmplitude = 0.90f;
+			P.Wind.BranchBendAmplitude = 1.15f;
+			P.Wind.LeafFlutterAmplitude = 1.25f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 10.0f;
@@ -439,23 +482,32 @@ namespace PFT
 			P.Levels[1].SplitAngleDeg = 74.0f;
 			P.Levels[1].GravitropismDroop = 0.34f;
 			P.Levels[1].TipUpwardBias = 0.42f;
+			P.Levels[2].BranchDensity = 0.95f;
+			P.Levels[3].BranchDensity = 1.05f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::SpruceNeedleSpray;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 1;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafLengthCm = 66.0f;
+			P.Foliage.LeafWidthCm = 56.0f;
 			P.Foliage.LeafCurlAmount = 0.18f;
 			P.Foliage.CanopyNormalTransferWeight = 0.68f;
-			P.Foliage.FoliageDensity = 0.86f;
-			P.Foliage.CrownAiriness = 0.24f;
-			P.Foliage.MinLightExposureForLeaves = 0.20f;
+			P.Foliage.FoliageDensity = 1.05f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.78f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.26f;
+			P.Foliage.CrownAiriness = 0.14f;
+			P.Foliage.MinLightExposureForLeaves = 0.12f;
 			P.Foliage.SummerLeafColor = {0.038f, 0.098f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.060f, 0.135f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.038f, 0.095f, 0.035f};
+
+			P.Wind.TrunkSwayAmplitude = 0.82f;
+			P.Wind.BranchBendAmplitude = 0.98f;
+			P.Wind.LeafFlutterAmplitude = 0.90f;
 
 			P.Phenology.bIsEvergreen = true;
 			P.Phenology.BudburstTempC = 5.0f;
@@ -509,24 +561,33 @@ namespace PFT
 
 			P.Levels[1].SplitAngleDeg = 46.0f;
 			P.Levels[1].GravitropismDroop = 0.28f;
+			P.Levels[2].BranchDensity = 1.00f;
 			P.Levels[2].GravitropismDroop = 0.45f;
+			P.Levels[3].BranchDensity = 1.45f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::WillowHangingFrond;
-			P.Foliage.LeavesPerNode = 3;
-			P.Foliage.MinFoliageBranchLevel = 3;
-			P.Foliage.LeafLengthCm = 86.0f;
-			P.Foliage.LeafWidthCm = 38.0f;
-			P.Foliage.WeepingCurtainLengthCm = 410.0f;
+			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 88.0f;
+			P.Foliage.LeafWidthCm = 42.0f;
+			P.Foliage.WeepingCurtainLengthCm = 420.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.65f;
-			P.Foliage.FoliageDensity = 0.76f;
-			P.Foliage.CrownAiriness = 0.30f;
-			P.Foliage.MinLightExposureForLeaves = 0.22f;
+			P.Foliage.FoliageDensity = 0.98f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.72f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.18f;
+			P.Foliage.MinLightExposureForLeaves = 0.14f;
 			P.Foliage.SummerLeafColor = {0.095f, 0.195f, 0.038f};
 			P.Foliage.SpringLeafColor = {0.165f, 0.275f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.420f, 0.285f, 0.025f};
+
+			P.Wind.TrunkSwayAmplitude = 1.15f;
+			P.Wind.BranchBendAmplitude = 1.45f;
+			P.Wind.LeafFlutterAmplitude = 1.38f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 9.0f;
@@ -581,23 +642,32 @@ namespace PFT
 			P.Levels[1].SplitAngleDeg = 38.0f;
 			P.Levels[1].Phototropism = 0.45f;
 			P.Levels[1].GravitropismDroop = 0.14f;
+			P.Levels[2].BranchDensity = 1.15f;
 			P.Levels[2].GravitropismDroop = 0.28f;
+			P.Levels[3].BranchDensity = 1.55f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::BirchSerratedSprig;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 60.0f;
-			P.Foliage.LeafWidthCm = 52.0f;
+			P.Foliage.LeafLengthCm = 62.0f;
+			P.Foliage.LeafWidthCm = 54.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.70f;
-			P.Foliage.FoliageDensity = 0.88f;
-			P.Foliage.CrownAiriness = 0.22f;
-			P.Foliage.MinLightExposureForLeaves = 0.20f;
+			P.Foliage.FoliageDensity = 1.04f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.72f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.12f;
+			P.Foliage.MinLightExposureForLeaves = 0.12f;
 			P.Foliage.SummerLeafColor = {0.088f, 0.180f, 0.034f};
 			P.Foliage.SpringLeafColor = {0.155f, 0.265f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.580f, 0.385f, 0.018f}; // Luminous birch gold!
+
+			P.Wind.TrunkSwayAmplitude = 1.28f;
+			P.Wind.BranchBendAmplitude = 1.35f;
+			P.Wind.LeafFlutterAmplitude = 1.42f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 8.5f;
@@ -651,26 +721,35 @@ namespace PFT
 
 			P.Levels[1].SplitAngleDeg = 54.0f;
 			P.Levels[1].GravitropismDroop = 0.22f;
+			P.Levels[2].BranchDensity = 1.00f;
 			P.Levels[2].GravitropismDroop = 0.26f;
+			P.Levels[3].BranchDensity = 1.30f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::SakuraBlossomSprig;
-			P.Foliage.LeavesPerNode = 4;
+			P.Foliage.LeavesPerNode = 5;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 64.0f;
-			P.Foliage.LeafWidthCm = 56.0f;
+			P.Foliage.LeafLengthCm = 66.0f;
+			P.Foliage.LeafWidthCm = 58.0f;
 			P.Foliage.CanopyNormalTransferWeight = 0.78f;
-			P.Foliage.FoliageDensity = 0.92f;
-			P.Foliage.CrownAiriness = 0.24f;
-			P.Foliage.MinLightExposureForLeaves = 0.22f;
+			P.Foliage.FoliageDensity = 1.08f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.72f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.32f;
+			P.Foliage.CrownAiriness = 0.12f;
+			P.Foliage.MinLightExposureForLeaves = 0.14f;
 			P.Foliage.BlossomFruitRatio = 0.0f; // Blossoms are baked richly right into the SakuraBlossomSprig atlas!
 			// Spring: luminous Yoshino sakura pink-white, Summer: fresh cherry green, Autumn: warm burnt-orange!
 			P.Foliage.SpringLeafColor = {0.85f, 0.45f, 0.54f};
 			P.Foliage.SummerLeafColor = {0.075f, 0.155f, 0.035f};
 			P.Foliage.AutumnLeafColor = {0.440f, 0.120f, 0.018f};
 			P.Foliage.BlossomFruitColor = {0.82f, 0.46f, 0.54f};
+
+			P.Wind.TrunkSwayAmplitude = 0.92f;
+			P.Wind.BranchBendAmplitude = 1.15f;
+			P.Wind.LeafFlutterAmplitude = 1.25f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 10.5f;
@@ -804,23 +883,32 @@ namespace PFT
 			P.Levels[1].Phototropism = 0.42f;
 			P.Levels[1].GravitropismDroop = 0.10f;
 			P.Levels[1].TipUpwardBias = 0.36f;
+			P.Levels[2].BranchDensity = 0.72f;
+			P.Levels[3].BranchDensity = 0.78f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::GinkgoFanSprig;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 6;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 72.0f;
-			P.Foliage.LeafWidthCm = 70.0f;
+			P.Foliage.LeafLengthCm = 74.0f;
+			P.Foliage.LeafWidthCm = 72.0f;
 			P.Foliage.LeafCurlAmount = 0.18f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 1.15f;
-			P.Foliage.CrownAiriness = 0.18f;
-			P.Foliage.MinLightExposureForLeaves = 0.16f;
+			P.Foliage.FoliageDensity = 1.22f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.68f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.28f;
+			P.Foliage.CrownAiriness = 0.12f;
+			P.Foliage.MinLightExposureForLeaves = 0.10f;
 			P.Foliage.SummerLeafColor = {0.115f, 0.220f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.190f, 0.305f, 0.048f};
 			P.Foliage.AutumnLeafColor = {0.720f, 0.480f, 0.024f};
+
+			P.Wind.TrunkSwayAmplitude = 0.95f;
+			P.Wind.BranchBendAmplitude = 1.05f;
+			P.Wind.LeafFlutterAmplitude = 1.25f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 10.5f;
@@ -873,6 +961,9 @@ namespace PFT
 			P.Levels[1].Phototropism = 0.85f;
 			P.Levels[1].GravitropismDroop = 0.04f;
 			P.Levels[1].TipUpwardBias = 0.72f;
+			P.Levels[2].BranchDensity = 1.00f;
+			P.Levels[3].BranchDensity = 1.20f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
@@ -884,12 +975,18 @@ namespace PFT
 			P.Foliage.LeafWidthCm = 68.0f;
 			P.Foliage.LeafCurlAmount = 0.16f;
 			P.Foliage.CanopyNormalTransferWeight = 0.72f;
-			P.Foliage.FoliageDensity = 1.45f;
-			P.Foliage.CrownAiriness = 0.08f;
-			P.Foliage.MinLightExposureForLeaves = 0.06f;
+			P.Foliage.FoliageDensity = 1.50f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.80f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.24f;
+			P.Foliage.CrownAiriness = 0.06f;
+			P.Foliage.MinLightExposureForLeaves = 0.05f;
 			P.Foliage.SummerLeafColor = {0.036f, 0.090f, 0.042f};
 			P.Foliage.SpringLeafColor = {0.052f, 0.122f, 0.048f};
 			P.Foliage.AutumnLeafColor = {0.036f, 0.088f, 0.040f};
+
+			P.Wind.TrunkSwayAmplitude = 1.20f;
+			P.Wind.BranchBendAmplitude = 0.90f;
+			P.Wind.LeafFlutterAmplitude = 0.95f;
 
 			P.Phenology.bIsEvergreen = true;
 			P.Phenology.BudburstTempC = 6.0f;
@@ -941,23 +1038,32 @@ namespace PFT
 			P.Levels[1].Phototropism = 0.28f;
 			P.Levels[1].GravitropismDroop = 0.08f;
 			P.Levels[1].TipUpwardBias = 0.20f;
+			P.Levels[2].BranchDensity = 0.90f;
+			P.Levels[3].BranchDensity = 1.10f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Alternate;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::AcaciaBipinnateSpray;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 6;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 88.0f;
-			P.Foliage.LeafWidthCm = 82.0f;
+			P.Foliage.LeafLengthCm = 90.0f;
+			P.Foliage.LeafWidthCm = 84.0f;
 			P.Foliage.LeafCurlAmount = 0.12f;
 			P.Foliage.CanopyNormalTransferWeight = 0.78f;
-			P.Foliage.FoliageDensity = 1.25f;
-			P.Foliage.CrownAiriness = 0.14f;
-			P.Foliage.MinLightExposureForLeaves = 0.12f;
+			P.Foliage.FoliageDensity = 1.30f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.68f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.28f;
+			P.Foliage.CrownAiriness = 0.10f;
+			P.Foliage.MinLightExposureForLeaves = 0.08f;
 			P.Foliage.SummerLeafColor = {0.095f, 0.155f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.145f, 0.220f, 0.044f};
 			P.Foliage.AutumnLeafColor = {0.420f, 0.260f, 0.040f};
+
+			P.Wind.TrunkSwayAmplitude = 0.80f;
+			P.Wind.BranchBendAmplitude = 1.10f;
+			P.Wind.LeafFlutterAmplitude = 1.22f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 15.0f;
@@ -1003,9 +1109,11 @@ namespace PFT
 			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
 			P.Crown.CrownRadiusCm = 460.0f;
 			P.Crown.CrownHeightCm = 260.0f;
-			P.Crown.WhorlTierCount = 15;
+			P.Crown.WhorlTierCount = 16;
 			P.Crown.CrownAsymmetryOffsetCm = {160.0f, 65.0f};
 			P.Crown.StepLengthCm = 42.0f;
+			P.Levels[2].BranchDensity = 0.0f;
+			P.Levels[3].BranchDensity = 0.0f;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::Whorled;
@@ -1019,11 +1127,17 @@ namespace PFT
 			P.Foliage.LeafMidribFold = 0.36f;
 			P.Foliage.CanopyNormalTransferWeight = 0.45f;
 			P.Foliage.FoliageDensity = 1.0f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.80f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.25f;
 			P.Foliage.CrownAiriness = 0.0f;
 			P.Foliage.MinLightExposureForLeaves = 0.0f;
 			P.Foliage.SummerLeafColor = {0.075f, 0.165f, 0.032f};
 			P.Foliage.SpringLeafColor = {0.105f, 0.205f, 0.036f};
 			P.Foliage.AutumnLeafColor = {0.095f, 0.165f, 0.032f};
+
+			P.Wind.TrunkSwayAmplitude = 1.35f;
+			P.Wind.BranchBendAmplitude = 1.50f;
+			P.Wind.LeafFlutterAmplitude = 1.35f;
 
 			P.Phenology.bIsEvergreen = true;
 			P.Phenology.BudburstTempC = 18.0f;
@@ -1077,23 +1191,32 @@ namespace PFT
 			P.Levels[1].Phototropism = 0.48f;
 			P.Levels[1].GravitropismDroop = 0.10f;
 			P.Levels[1].TipUpwardBias = 0.46f;
+			P.Levels[2].BranchDensity = 0.62f;
+			P.Levels[3].BranchDensity = 0.65f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::BaobabCompoundSprig;
-			P.Foliage.LeavesPerNode = 5;
+			P.Foliage.LeavesPerNode = 6;
 			P.Foliage.MinFoliageBranchLevel = 2;
-			P.Foliage.LeafLengthCm = 84.0f;
-			P.Foliage.LeafWidthCm = 76.0f;
+			P.Foliage.LeafLengthCm = 86.0f;
+			P.Foliage.LeafWidthCm = 78.0f;
 			P.Foliage.LeafCurlAmount = 0.22f;
 			P.Foliage.CanopyNormalTransferWeight = 0.68f;
-			P.Foliage.FoliageDensity = 1.05f;
-			P.Foliage.CrownAiriness = 0.14f;
-			P.Foliage.MinLightExposureForLeaves = 0.10f;
+			P.Foliage.FoliageDensity = 1.20f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.68f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.28f;
+			P.Foliage.CrownAiriness = 0.10f;
+			P.Foliage.MinLightExposureForLeaves = 0.06f;
 			P.Foliage.SummerLeafColor = {0.088f, 0.168f, 0.036f};
 			P.Foliage.SpringLeafColor = {0.140f, 0.235f, 0.044f};
 			P.Foliage.AutumnLeafColor = {0.380f, 0.240f, 0.032f};
+
+			P.Wind.TrunkSwayAmplitude = 0.38f;
+			P.Wind.BranchBendAmplitude = 0.65f;
+			P.Wind.LeafFlutterAmplitude = 1.05f;
 
 			P.Phenology.bIsEvergreen = false;
 			P.Phenology.BudburstTempC = 16.0f;
@@ -1146,23 +1269,32 @@ namespace PFT
 			P.Levels[1].SplitAngleDeg = 82.0f;
 			P.Levels[1].GravitropismDroop = 0.24f;
 			P.Levels[1].TipUpwardBias = 0.30f;
+			P.Levels[2].BranchDensity = 0.78f;
+			P.Levels[3].BranchDensity = 0.88f;
+			P.Levels[3].LOD0RadialSegments = 4;
 
 			P.Foliage.bGenerateFoliage = true;
 			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
 			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
 			P.Foliage.SprigStyle = EFoliageSprigStyle::RedwoodFlatSpray;
-			P.Foliage.LeavesPerNode = 3;
+			P.Foliage.LeavesPerNode = 4;
 			P.Foliage.MinFoliageBranchLevel = 1;
-			P.Foliage.LeafLengthCm = 66.0f;
-			P.Foliage.LeafWidthCm = 54.0f;
+			P.Foliage.LeafLengthCm = 70.0f;
+			P.Foliage.LeafWidthCm = 58.0f;
 			P.Foliage.LeafCurlAmount = 0.16f;
 			P.Foliage.CanopyNormalTransferWeight = 0.68f;
-			P.Foliage.FoliageDensity = 0.78f;
-			P.Foliage.CrownAiriness = 0.28f;
-			P.Foliage.MinLightExposureForLeaves = 0.20f;
+			P.Foliage.FoliageDensity = 1.02f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.78f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.26f;
+			P.Foliage.CrownAiriness = 0.15f;
+			P.Foliage.MinLightExposureForLeaves = 0.12f;
 			P.Foliage.SummerLeafColor = {0.036f, 0.095f, 0.034f};
 			P.Foliage.SpringLeafColor = {0.056f, 0.132f, 0.042f};
 			P.Foliage.AutumnLeafColor = {0.036f, 0.092f, 0.033f};
+
+			P.Wind.TrunkSwayAmplitude = 0.48f;
+			P.Wind.BranchBendAmplitude = 0.80f;
+			P.Wind.LeafFlutterAmplitude = 0.88f;
 
 			P.Phenology.bIsEvergreen = true;
 			P.Phenology.BudburstTempC = 6.0f;

@@ -374,15 +374,27 @@ struct PROCEDURALTREERUNTIME_API FTreeFoliageSettings
 	float CanopyNormalTransferWeight = 0.76f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "2.5"))
-	float FoliageDensity = 0.72f;
+	float FoliageDensity = 0.95f;
+
+	/** Minimum per-seed random multiplier controlling sparse individuals (recommended 0.68-0.80) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage|Random Variation", meta = (ClampMin = "0.25", ClampMax = "2.0"))
+	float FoliageDensityMinMultiplier = 0.72f;
+
+	/** Maximum per-seed random multiplier controlling lush individuals (recommended 1.25-1.35) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage|Random Variation", meta = (ClampMin = "0.25", ClampMax = "2.0"))
+	float FoliageDensityMaxMultiplier = 1.32f;
+
+	/** Fixed leaf-density multiplier override (>= 0 disables per-seed randomization; < 0 = auto random from Seed) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage|Random Variation", meta = (ClampMin = "-1.0", ClampMax = "2.5"))
+	float FoliageDensityOverrideMultiplier = -1.0f;
 
 	/** Interior non-terminal sprig skip probability (0 = dense, 0.45+ = airy transparent crown revealing branches) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "0.85"))
-	float CrownAiriness = 0.34f;
+	float CrownAiriness = 0.18f;
 
 	/** Minimum interior node light exposure [0..0.7] required to grow leaves on non-terminal nodes */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "0.0", ClampMax = "0.70"))
-	float MinLightExposureForLeaves = 0.28f;
+	float MinLightExposureForLeaves = 0.16f;
 
 	/** Hanging foliage curtain length (cm) for PendulousWeeping architecture (Weeping Willow) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Special Botanical Features", meta = (ClampMin = "0.0", ClampMax = "900.0"))
