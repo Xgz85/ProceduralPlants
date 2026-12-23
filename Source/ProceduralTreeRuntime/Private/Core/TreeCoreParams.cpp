@@ -74,7 +74,7 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.20f;
 			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
-			P.Trunk.BarkBaseColor = {0.14f, 0.11f, 0.085f};
+			P.Trunk.BarkBaseColor = {0.135f, 0.104f, 0.079f};
 			P.Trunk.MossColor = {0.042f, 0.082f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.22f;
 
@@ -146,7 +146,7 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.24f;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
 			P.Trunk.BarkUVTilingPerMeter = 0.72f;
-			P.Trunk.BarkBaseColor = {0.175f, 0.105f, 0.075f};
+			P.Trunk.BarkBaseColor = {0.227f, 0.133f, 0.102f};
 			P.Trunk.MossColor = {0.04f, 0.075f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.16f;
 
@@ -215,7 +215,7 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.30f;
 			P.Trunk.LOD0RadialSegments = 20;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
-			P.Trunk.BarkBaseColor = {0.13f, 0.115f, 0.095f};
+			P.Trunk.BarkBaseColor = {0.189f, 0.145f, 0.097f};
 			P.Trunk.MossColor = {0.035f, 0.078f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.36f;
 
@@ -281,8 +281,8 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.42f;
 			P.Trunk.KnotBumpStrength = 0.32f;
 			P.Trunk.LOD0RadialSegments = 14;
-			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
-			P.Trunk.BarkBaseColor = {0.22f, 0.20f, 0.18f};
+			P.Trunk.BarkStyle = EBarkTextureStyle::WeatheredDeadwood;
+			P.Trunk.BarkBaseColor = {0.355f, 0.310f, 0.273f};
 			P.Trunk.MossColor = {0.055f, 0.085f, 0.032f};
 			P.Trunk.BarkMossHeightRatio = 0.28f;
 
@@ -328,8 +328,8 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.28f;
 			P.Trunk.KnotBumpStrength = 0.14f;
 			P.Trunk.LOD0RadialSegments = 14;
-			P.Trunk.BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
-			P.Trunk.BarkBaseColor = {0.15f, 0.125f, 0.11f};
+			P.Trunk.BarkStyle = EBarkTextureStyle::SmoothMaple;
+			P.Trunk.BarkBaseColor = {0.229f, 0.193f, 0.139f};
 			P.Trunk.MossColor = {0.045f, 0.090f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.24f;
 
@@ -396,9 +396,9 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.07f;
 			P.Trunk.KnotBumpStrength = 0.14f;
 			P.Trunk.LOD0RadialSegments = 14;
-			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
+			P.Trunk.BarkStyle = EBarkTextureStyle::ScalySpruce;
 			P.Trunk.BarkUVTilingPerMeter = 0.75f;
-			P.Trunk.BarkBaseColor = {0.15f, 0.095f, 0.068f};
+			P.Trunk.BarkBaseColor = {0.164f, 0.119f, 0.100f};
 			P.Trunk.MossColor = {0.035f, 0.072f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.14f;
 
@@ -460,8 +460,8 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.26f;
 			P.Trunk.KnotBumpStrength = 0.22f;
 			P.Trunk.LOD0RadialSegments = 16;
-			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
-			P.Trunk.BarkBaseColor = {0.145f, 0.125f, 0.095f};
+			P.Trunk.BarkStyle = EBarkTextureStyle::RopeyWillow;
+			P.Trunk.BarkBaseColor = {0.118f, 0.094f, 0.066f};
 			P.Trunk.MossColor = {0.048f, 0.095f, 0.026f};
 			P.Trunk.BarkMossHeightRatio = 0.28f;
 
@@ -528,7 +528,7 @@ namespace PFT
 			P.Trunk.KnotBumpStrength = 0.08f;
 			P.Trunk.LOD0RadialSegments = 14;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PeelingBirch;
-			P.Trunk.BarkBaseColor = {0.68f, 0.66f, 0.62f}; // Chalk-white birch bark (darkened at crevices by texture!)
+			P.Trunk.BarkBaseColor = {0.599f, 0.562f, 0.500f}; // Chalk-white birch bark (darkened at crevices by texture!)
 			P.Trunk.MossColor = {0.045f, 0.075f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.12f;
 
@@ -594,8 +594,8 @@ namespace PFT
 			P.Trunk.TrunkGnarliness = 0.22f;
 			P.Trunk.KnotBumpStrength = 0.16f;
 			P.Trunk.LOD0RadialSegments = 16;
-			P.Trunk.BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
-			P.Trunk.BarkBaseColor = {0.11f, 0.075f, 0.068f}; // Dark cherry mahogany bark
+			P.Trunk.BarkStyle = EBarkTextureStyle::CherryLenticel;
+			P.Trunk.BarkBaseColor = {0.123f, 0.066f, 0.048f}; // Dark cherry mahogany bark
 			P.Trunk.MossColor = {0.042f, 0.080f, 0.025f};
 			P.Trunk.BarkMossHeightRatio = 0.18f;
 

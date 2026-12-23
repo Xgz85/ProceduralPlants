@@ -27,10 +27,15 @@ enum class ETreeArchitectureModelBP : uint8
 UENUM(BlueprintType)
 enum class EBarkTextureStyleBP : uint8
 {
-	FissuredBroadleaf UMETA(DisplayName = "Fissured Broadleaf (Oak / Maple)"),
-	PlatedConifer UMETA(DisplayName = "Plated Conifer (Pine / Spruce)"),
-	PeelingBirch UMETA(DisplayName = "Peeling Papery Birch (White + Lenticels)"),
-	FibrousAncient UMETA(DisplayName = "Fibrous Ancient (Banyan / Willow / Snag)")
+	FissuredBroadleaf UMETA(DisplayName = "English Oak (Deeply Fissured)"),
+	PlatedConifer UMETA(DisplayName = "Huangshan Pine (Flaky Terracotta Plates)"),
+	PeelingBirch UMETA(DisplayName = "Silver Birch (Papery White + Lenticels)"),
+	FibrousAncient UMETA(DisplayName = "Ancient Banyan (Fluted Fibrous)"),
+	CherryLenticel UMETA(DisplayName = "Sakura Cherry (Mahogany + Lenticels)"),
+	SmoothMaple UMETA(DisplayName = "Japanese Maple (Fine Olive-Gray)"),
+	ScalySpruce UMETA(DisplayName = "Alpine Spruce (Small Scaly Plates)"),
+	RopeyWillow UMETA(DisplayName = "Weeping Willow (Ropey Ridges)"),
+	WeatheredDeadwood UMETA(DisplayName = "Deadwood Snag (Bleached Heartwood)")
 };
 
 UENUM(BlueprintType)

@@ -1002,11 +1002,16 @@ namespace PFT
 	{
 		switch (Style)
 		{
-			case EBarkTextureStyle::FissuredBroadleaf: return Vec3(0.115f, 0.088f, 0.068f);
-			case EBarkTextureStyle::PlatedConifer:     return Vec3(0.145f, 0.088f, 0.062f);
-			case EBarkTextureStyle::PeelingBirch:      return Vec3(0.560f, 0.535f, 0.495f);
-			case EBarkTextureStyle::FibrousAncient:    return Vec3(0.130f, 0.112f, 0.092f);
-			default:                                   return Vec3(0.12f, 0.09f, 0.07f);
+			case EBarkTextureStyle::FissuredBroadleaf: return Vec3(0.135f, 0.104f, 0.079f);
+			case EBarkTextureStyle::PlatedConifer:     return Vec3(0.227f, 0.133f, 0.102f);
+			case EBarkTextureStyle::PeelingBirch:      return Vec3(0.599f, 0.562f, 0.500f);
+			case EBarkTextureStyle::FibrousAncient:    return Vec3(0.189f, 0.145f, 0.097f);
+			case EBarkTextureStyle::CherryLenticel:    return Vec3(0.123f, 0.066f, 0.048f);
+			case EBarkTextureStyle::SmoothMaple:       return Vec3(0.229f, 0.193f, 0.139f);
+			case EBarkTextureStyle::ScalySpruce:       return Vec3(0.164f, 0.119f, 0.100f);
+			case EBarkTextureStyle::RopeyWillow:       return Vec3(0.118f, 0.094f, 0.066f);
+			case EBarkTextureStyle::WeatheredDeadwood: return Vec3(0.355f, 0.310f, 0.273f);
+			default:                                   return Vec3(0.135f, 0.104f, 0.079f);
 		}
 	}
 
@@ -1050,6 +1055,8 @@ namespace PFT
 				switch (Style)
 				{
 					case EBarkTextureStyle::FissuredBroadleaf:
+					case EBarkTextureStyle::SmoothMaple:
+					case EBarkTextureStyle::CherryLenticel:
 					{
 						// Crisp high-frequency vertical fissured oak / maple bark plates + fine woody fibers + subtle lichen specks
 						NormalStrength = 5.6f;
@@ -1078,6 +1085,7 @@ namespace PFT
 						break;
 					}
 					case EBarkTextureStyle::PlatedConifer:
+					case EBarkTextureStyle::ScalySpruce:
 					{
 						// Photorealistic fine-scale flaky reddish-brown / slate-gray pine & alpine spruce bark plates
 						NormalStrength = 5.2f;
@@ -1144,6 +1152,8 @@ namespace PFT
 						break;
 					}
 					case EBarkTextureStyle::FibrousAncient:
+					case EBarkTextureStyle::RopeyWillow:
+					case EBarkTextureStyle::WeatheredDeadwood:
 					{
 						// Sinuous twisted fibrous flutes for ancient Banyan, Weeping Willow, and weathered Deadwood
 						NormalStrength = 4.6f;

@@ -247,6 +247,23 @@ namespace PFT
 			const float ButtressExp = Lerp(1.0f, 3.2f, Saturate(Params.Root.ButtressRidgeSharpness));
 			const float LevelNorm = static_cast<float>(Chain.BranchLevel) / 3.0f;
 
+			// Compute ONE continuous UTile per branch chain from its representative base radius
+			// (prevents discontinuous per-ring UV shearing/jumping as tapered trunks & branches narrow!).
+			float ChainRefRadiusCm = 1.0f;
+			for (const FRingSample& RS : Rings)
+			{
+				if (!RS.bIsRootSkirt)
+				{
+					ChainRefRadiusCm = std::max(ChainRefRadiusCm, RS.RadiusCm);
+					break;
+				}
+			}
+			const float RefCircumferenceCm = TwoPi * ChainRefRadiusCm;
+			const float TargetTileCircumferenceCm = std::max(120.0f, 100.0f / std::max(0.05f, Params.Trunk.BarkUVTilingPerMeter));
+			const float ChainUTile = bIsTrunk
+				? std::max(1.0f, std::round(RefCircumferenceCm / TargetTileCircumferenceCm))
+				: std::max(1.0f, std::round(RefCircumferenceCm / std::max(80.0f, TargetTileCircumferenceCm * 0.85f)));
+
 			BarkSection.Vertices.reserve(BarkSection.Vertices.size() + Rings.size() * static_cast<size_t>(VertsPerRing));
 
 			for (size_t r = 0; r < Rings.size(); ++r)
@@ -357,18 +374,11 @@ namespace PFT
 					}
 					const Vec3 Bitangent = Vec3::Cross(Norm, Ring.Tangent).Normalized();
 
-					// Scale U tiling naturally with branch circumference so bark plates stay crisp even on 64m-diam colossal trunks!
-					const float CircumferenceCm = TwoPi * std::max(1.0f, Ring.RadiusCm);
-					const float TargetTileCircumferenceCm = std::max(120.0f, 100.0f / std::max(0.05f, Params.Trunk.BarkUVTilingPerMeter));
-					const float UTile = bIsTrunk
-						? std::max(1.0f, std::round(CircumferenceCm / TargetTileCircumferenceCm))
-						: std::max(1.0f, std::round(CircumferenceCm / std::max(80.0f, TargetTileCircumferenceCm * 0.85f)));
-
 					FTreeVertex V;
 					V.Position = Pos;
 					V.Normal = Norm;
 					V.Tangent = Bitangent;
-					V.UV0 = Vec2(U * UTile, Ring.ArcLengthCm * UVVScale);
+					V.UV0 = Vec2(U * ChainUTile, Ring.ArcLengthCm * UVVScale);
 					V.UV1 = Vec2(Ring.CanopyRadial01, Ring.TreeHeight01);
 					V.UV2 = Vec2(LevelNorm, Chain.WindPhase01);
 					V.UV3 = Vec2(Ring.BranchT, InvStiffness);
@@ -642,8 +652,8 @@ namespace PFT
 				auto EmitSprigFan = [&](const Vec3& FanFwd, const Vec3& FanSide, const Vec3& FanUp, float Len, float Wid) -> float
 				{
 					const uint32_t BaseIdx = static_cast<uint32_t>(FoliageSec.Vertices.size());
-					const float FCurl = Clamp(Params.Foliage.LeafCurlAmount, 0.0f, 1.0f) * Len * 0.22f;
-					const float FCup = Clamp(Params.Foliage.LeafMidribFold, 0.0f, 1.0f) * Wid * 0.16f;
+					const float FCurl = Clamp(Params.Foliage.LeafCurlAmount, 0.0f, 1.0f) * Len * 0.28f;
+					const float FCup = Clamp(Params.Foliage.LeafMidribFold, 0.0f, 1.0f) * Wid * 0.22f;
 
 					// Tightly tapered 6-vertex diamond-pentagon fan hugging sprig contour (zero boxy corners!)
 					// V0: stem attachment base (0.5, 0.98)
@@ -687,12 +697,12 @@ namespace PFT
 				const bool bIsPinePad = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine
 					|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
 				const float CrossRollRad = bIsPinePad
-					? DegToRad(34.0f) // Flatter layered needle clouds for Huangshan & Colossal Sacred Pines
-					: DegToRad(58.0f);
+					? DegToRad(30.0f) // Flatter layered needle clouds for Huangshan & Colossal Sacred Pines
+					: DegToRad(48.0f + 16.0f * (PhenologyOrderHash - 0.5f));
 				const Vec3 Side2 = RotateAroundAxis(Side, Fwd, CrossRollRad).Normalized();
 				const Vec3 Up2 = Vec3::Cross(Fwd, Side2).Normalized();
-				const Vec3 Fwd2 = (Fwd + Up * 0.14f).Normalized();
-				AreaCm2 += EmitSprigFan(Fwd2, Side2, Up2, LengthCm * 0.88f, WidthCm * 0.86f);
+				const Vec3 Fwd2 = (Fwd + Up * (0.18f + 0.10f * (PhenologyOrderHash - 0.5f)) + Side * (0.12f * (PhenologyOrderHash - 0.5f))).Normalized();
+				AreaCm2 += EmitSprigFan(Fwd2, Side2, Up2, LengthCm * 0.86f, WidthCm * 0.84f);
 			}
 			else if (Params.Foliage.GeometryMode == ELeafGeometryMode::OpaqueSolidLeaf)
 			{

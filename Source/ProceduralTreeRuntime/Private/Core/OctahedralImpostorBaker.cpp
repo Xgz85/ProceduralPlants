@@ -55,7 +55,8 @@ namespace PFT
 			const Vec3& ViewDir,
 			FRasterTileBuffer& TileBuf,
 			const FPBRBarkTextureSet* BarkTextures,
-			const FPBRFoliageSprigSet* FoliageTextures)
+			const FPBRFoliageSprigSet* FoliageTextures,
+			bool bPhotoFoliageColor)
 		{
 			const Vec3 CamForward = (-ViewDir).Normalized(Vec3(0.0f, 0.0f, -1.0f)); // looking toward center
 			Vec3 CamRight, CamUp;
@@ -275,13 +276,16 @@ namespace PFT
 								}
 								else
 								{
-									const Vec3 LeafBase = Vec3(
-										Params.Foliage.SummerLeafColor.X * TexLin.X,
-										Params.Foliage.SummerLeafColor.Y * TexLin.Y,
-										Params.Foliage.SummerLeafColor.Z * TexLin.Z);
+									// Preserve full photographic foliage RGB when using dedicated photographic sprig textures (no double-multiply!).
+									const Vec3 LeafBase = bPhotoFoliageColor
+										? TexLin
+										: Vec3(
+											Params.Foliage.SummerLeafColor.X * TexLin.X,
+											Params.Foliage.SummerLeafColor.Y * TexLin.Y,
+											Params.Foliage.SummerLeafColor.Z * TexLin.Z);
 									Albedo = LeafBase * (LeafVar * CanopyAO * LeafAO);
 									PixelMatMaskR = 0.5f;
-									PixelSSSWeight = SprigNS.W * 0.90f;
+									PixelSSSWeight = SprigNS.W * 0.85f;
 								}
 
 								// Subtle veined normal perturbation in object space
@@ -533,7 +537,8 @@ namespace PFT
 		int32_t AtlasResolution,
 		bool bHemisphere,
 		const FPBRBarkTextureSet* BarkTextures,
-		const FPBRFoliageSprigSet* FoliageTextures)
+		const FPBRFoliageSprigSet* FoliageTextures,
+		bool bPhotoFoliageColor)
 	{
 		FImpostorAtlasData Atlas;
 		Atlas.GridSize = std::max(2, std::min(16, GridSize));
@@ -571,7 +576,8 @@ namespace PFT
 					ViewDir,
 					HiResTile,
 					BarkTextures,
-					FoliageTextures);
+					FoliageTextures,
+					bPhotoFoliageColor);
 
 				DownsampleTileIntoAtlas(HiResTile, gx * TileSize, gy * TileSize, TileSize, Atlas);
 			}
@@ -586,7 +592,8 @@ namespace PFT
 		const FTreeCoreParams& Params,
 		int32_t AtlasResolution,
 		const FPBRBarkTextureSet* BarkTextures,
-		const FPBRFoliageSprigSet* FoliageTextures)
+		const FPBRFoliageSprigSet* FoliageTextures,
+		bool bPhotoFoliageColor)
 	{
 		FImpostorAtlasData Atlas;
 		Atlas.GridSize = 1;
@@ -610,7 +617,8 @@ namespace PFT
 			Vec3(0.0f, -1.0f, 0.0f),
 			HiResTile,
 			BarkTextures,
-			FoliageTextures);
+			FoliageTextures,
+			bPhotoFoliageColor);
 
 		DownsampleTileIntoAtlas(HiResTile, 0, 0, Atlas.Width, Atlas);
 		DilateBorderPixels(Atlas, 5);

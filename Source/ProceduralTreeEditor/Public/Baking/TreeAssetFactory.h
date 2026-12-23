@@ -40,10 +40,25 @@ struct PROCEDURALTREEEDITOR_API FTreeCoreAssetBundle
  *  - PBR Master Materials (M_TreeBark_Master, M_TreeFoliage_Master, M_TreeBlossomFruit_Master, M_TreeImpostor_Master)
  *  - 9 Real-World Preset UTreeSpeciesDataAsset recipes pre-wired to matching PBR textures
  */
+namespace PFT
+{
+	struct FPBRBarkTextureSet;
+	struct FPBRFoliageSprigSet;
+}
+
 class PROCEDURALTREEEDITOR_API FTreeAssetFactory
 {
 public:
 	static FTreeCoreAssetBundle InitializeOrRebuildCoreAssets(const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
+
+	/** Load plugin-bundled photographic 1024x1024 Bark PNG set (returns false if any PNG is missing) */
+	static bool LoadBundledBarkTextureSet(PFT::EBarkTextureStyle Style, PFT::FPBRBarkTextureSet& OutSet);
+
+	/** Load plugin-bundled photographic/high-detail 1024x1024 Foliage Sprig PNG set (returns false if any PNG is missing) */
+	static bool LoadBundledFoliageTextureSet(PFT::EFoliageSprigStyle Style, PFT::FPBRFoliageSprigSet& OutSet);
+
+	/** Return shader IsPreTintedCard / PhotoColorMode code for a sprig style (2=Green Photo, 3=Crimson Maple Photo, 4=Sakura Blossom Photo) */
+	static float GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style);
 
 	static FTreeBarkTextureAssetSet GetOrSynthesizeBarkTextureSet(
 		PFT::EBarkTextureStyle Style,

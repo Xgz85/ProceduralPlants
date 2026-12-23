@@ -22,10 +22,15 @@ namespace PFT
 
 	enum class EBarkTextureStyle : uint8_t
 	{
-		FissuredBroadleaf = 0, // Deeply fissured dark-brown oak / maple plates
-		PlatedConifer = 1,     // Reddish-brown scaly plated pine / spruce bark
-		PeelingBirch = 2,      // Chalk-white papery peeling birch bark with horizontal black lenticels
-		FibrousAncient = 3     // Twisted fibrous fluted banyan / willow / cypress bark
+		FissuredBroadleaf = 0, // Deeply fissured dark-brown oak bark
+		PlatedConifer = 1,     // Flaky reddish-terracotta & charcoal pine bark
+		PeelingBirch = 2,      // Chalk-white papery peeling birch bark with horizontal dark lenticels
+		FibrousAncient = 3,    // Braided fluted fibrous ancient banyan bark
+		CherryLenticel = 4,    // Smooth dark mahogany cherry bark with horizontal copper-tan lenticels
+		SmoothMaple = 5,       // Fine striated olive-gray / taupe Japanese maple bark
+		ScalySpruce = 6,       // Dense small rounded scaly gray-brown alpine spruce bark
+		RopeyWillow = 7,       // Interlacing craggy ropey gray-brown willow bark
+		WeatheredDeadwood = 8  // Sun-bleached silver-gray weathered deadwood heartwood
 	};
 
 	enum class EFoliageSprigStyle : uint8_t

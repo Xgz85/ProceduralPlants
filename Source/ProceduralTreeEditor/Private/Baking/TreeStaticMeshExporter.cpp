@@ -80,7 +80,7 @@ namespace
 			FLinearColor(Params.Trunk.MossColor.X, Params.Trunk.MossColor.Y, Params.Trunk.MossColor.Z, 1.0f));
 	}
 
-	/** Cached 512px CPU copies of synthesized PBR bark/sprig maps for ultra-fast Impostor & LOD2 Twig baking */
+	/** Cached CPU copies of bundled photographic (or fallback synthesized) PBR bark/sprig maps for Impostor & LOD2 Twig baking */
 	const PFT::FPBRBarkTextureSet& GetCachedCPUBarkSet(PFT::EBarkTextureStyle Style)
 	{
 		static TMap<PFT::EBarkTextureStyle, PFT::FPBRBarkTextureSet> Cache;
@@ -88,19 +88,34 @@ namespace
 		{
 			return *Found;
 		}
-		const uint32 Seed = 101u + static_cast<uint32>(Style) * 919u;
-		return Cache.Add(Style, PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, 512, Seed));
+		PFT::FPBRBarkTextureSet Set;
+		if (!FTreeAssetFactory::LoadBundledBarkTextureSet(Style, Set))
+		{
+			const uint32 Seed = 101u + static_cast<uint32>(Style) * 919u;
+			Set = PFT::FBotanicalTextureSynthesizer::SynthesizeBarkTextures(Style, 512, Seed);
+		}
+		return Cache.Add(Style, MoveTemp(Set));
 	}
 
-	const PFT::FPBRFoliageSprigSet& GetCachedCPUFoliageSet(PFT::EFoliageSprigStyle Style, const PFT::FFoliageCoreParams& FoliageParams)
+	const PFT::FPBRFoliageSprigSet& GetCachedCPUFoliageSet(PFT::EFoliageSprigStyle Style, const PFT::FFoliageCoreParams& FoliageParams, bool& bOutIsPhoto)
 	{
 		static TMap<PFT::EFoliageSprigStyle, PFT::FPBRFoliageSprigSet> Cache;
+		static TMap<PFT::EFoliageSprigStyle, bool> PhotoFlags;
 		if (const PFT::FPBRFoliageSprigSet* Found = Cache.Find(Style))
 		{
+			bOutIsPhoto = PhotoFlags.FindRef(Style);
 			return *Found;
 		}
-		const uint32 Seed = 202u + static_cast<uint32>(Style) * 1237u;
-		return Cache.Add(Style, PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, FoliageParams, 512, Seed));
+		PFT::FPBRFoliageSprigSet Set;
+		const bool bLoadedPhoto = FTreeAssetFactory::LoadBundledFoliageTextureSet(Style, Set);
+		if (!bLoadedPhoto)
+		{
+			const uint32 Seed = 202u + static_cast<uint32>(Style) * 1237u;
+			Set = PFT::FBotanicalTextureSynthesizer::SynthesizeFoliageSprigTextures(Style, FoliageParams, 512, Seed);
+		}
+		bOutIsPhoto = bLoadedPhoto;
+		PhotoFlags.Add(Style, bLoadedPhoto);
+		return Cache.Add(Style, MoveTemp(Set));
 	}
 } // namespace
 
@@ -173,17 +188,19 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	const PFT::FTreeMeshData LOD2 = PFT::FTreeMeshBuilder::BuildSemanticLOD2(Skeleton, Params, Seed64);
 
 	// 2. Offscreen-bake LOD2 Twig Cluster Atlas & LOD3/LOD4 Octahedral Impostor Atlases
-	//    sampling the real synthesized PBR Bark & Botanical Foliage Sprig textures!
+	//    sampling the real dedicated photographic PBR Bark & Botanical Foliage Sprig textures!
+	bool bUsingPhotoFoliage = false;
 	const PFT::FPBRBarkTextureSet& CPUBarkTex = GetCachedCPUBarkSet(Params.Trunk.BarkStyle);
-	const PFT::FPBRFoliageSprigSet& CPUFoliageTex = GetCachedCPUFoliageSet(Params.Foliage.SprigStyle, Params.Foliage);
+	const PFT::FPBRFoliageSprigSet& CPUFoliageTex = GetCachedCPUFoliageSet(Params.Foliage.SprigStyle, Params.Foliage, bUsingPhotoFoliage);
+	const float PhotoMode = bUsingPhotoFoliage ? FTreeAssetFactory::GetSprigPhotoColorMode(Params.Foliage.SprigStyle) : 0.0f;
 
 	const PFT::FTreeMeshData TwigClusterMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Params, Seed64);
 	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(
-		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution, &CPUBarkTex, &CPUFoliageTex);
+		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution, &CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
 
 	const PFT::FImpostorAtlasData ImpostorAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
 		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron,
-		&CPUBarkTex, &CPUFoliageTex);
+		&CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
 
 	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
 		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, /*bCrossedFourTriangles=*/true);
@@ -280,7 +297,7 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
 			FLinearColor(Params.Foliage.SummerLeafColor.X, Params.Foliage.SummerLeafColor.Y, Params.Foliage.SummerLeafColor.Z, 1.0f));
 		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), bUsesSprigAtlas ? 1.0f : 0.0f);
-		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 0.0f);
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsesSprigAtlas ? PhotoMode : 0.0f);
 		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), bUsesSprigAtlas ? 1.0f : 0.0f);
 		if (FoliageTexSet.BaseColorAlpha) LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), FoliageTexSet.BaseColorAlpha);
 		if (FoliageTexSet.NormalSSS)      LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageNormalSSSTex")), FoliageTexSet.NormalSSS);
@@ -295,7 +312,7 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		TwigMIC->SetParentEditorOnly(FoliageMaster);
 		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 1.0f);
-		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 1.0f);
+		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
 		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), 0.0f);
 		if (Result.TwigCardBaseColorTex)
 		{
@@ -331,6 +348,7 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorMaskSSS")), Result.ImpostorMaskSSSTex);
 		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorGridSize")), static_cast<float>(ImpostorAtlas.GridSize));
 		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsHemisphereOctahedron")), ImpostorAtlas.bHemisphere ? 1.0f : 0.0f);
+		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
 		ApplySpeciesPhenologyParamsToMIC(ImpMIC, Params);
 		ImpMIC->PostEditChange();
 		SavePackageToDisk(ImpMIC);

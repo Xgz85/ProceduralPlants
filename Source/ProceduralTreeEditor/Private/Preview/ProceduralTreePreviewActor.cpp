@@ -402,8 +402,9 @@ void AProceduralTreePreviewActor::ApplyGeneratedMeshOnGameThread(
 					else if (bIsFoliageSlot)
 					{
 						const bool bUsesSprig = (LiveParams.Foliage.GeometryMode != PFT::ELeafGeometryMode::OpaqueSolidLeaf);
+						const float PhotoMode = bUsesSprig ? FTreeAssetFactory::GetSprigPhotoColorMode(LiveParams.Foliage.SprigStyle) : 0.0f;
 						MID->SetScalarParameterValue(TEXT("UseAlphaTexture"), bUsesSprig ? 1.0f : 0.0f);
-						MID->SetScalarParameterValue(TEXT("IsPreTintedCard"), 0.0f);
+						MID->SetScalarParameterValue(TEXT("IsPreTintedCard"), PhotoMode);
 						MID->SetScalarParameterValue(TEXT("UseSprigNormalMap"), bUsesSprig ? 1.0f : 0.0f);
 						if (UTexture2D* T = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("FoliageBaseColorAlphaTex"), T);
 						if (UTexture2D* T = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous())      MID->SetTextureParameterValue(TEXT("FoliageNormalSSSTex"), T);
