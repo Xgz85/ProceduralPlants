@@ -282,6 +282,13 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 			FMath::Clamp(Params.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
 			1.0f);
 		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")), NormalizedBarkTint);
+		FLinearColor YoungTwigCol;
+		float YoungTwigRgh = 0.58f;
+		float YoungTwigStr = 0.45f;
+		FTreeAssetFactory::GetYoungTwigBarkParams(Params.Trunk.BarkStyle, YoungTwigCol, YoungTwigRgh, YoungTwigStr);
+		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigColor")), YoungTwigCol);
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigRoughness")), YoungTwigRgh);
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigStrength")), YoungTwigStr);
 		if (BarkTexSet.Albedo) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkAlbedoTex")), BarkTexSet.Albedo);
 		if (BarkTexSet.Normal) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkNormalTex")), BarkTexSet.Normal);
 		if (BarkTexSet.ORM)    BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkORMTex")), BarkTexSet.ORM);

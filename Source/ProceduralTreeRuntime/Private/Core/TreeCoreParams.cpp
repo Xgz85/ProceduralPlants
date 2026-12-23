@@ -15,7 +15,7 @@ namespace PFT
 		Levels[0].GravitropismDroop = 0.04f;
 		Levels[0].TipUpwardBias = 0.35f;
 		Levels[0].BranchCollarFlare = 1.0f;
-		Levels[0].LOD0RadialSegments = 16;
+		Levels[0].LOD0RadialSegments = 20;
 
 		// Level 1: Primary Scaffold Limbs
 		Levels[1].BranchDensity = 0.65f;
@@ -24,8 +24,8 @@ namespace PFT
 		Levels[1].Phototropism = 0.35f;
 		Levels[1].GravitropismDroop = 0.16f;
 		Levels[1].TipUpwardBias = 0.24f;
-		Levels[1].BranchCollarFlare = 1.32f;
-		Levels[1].LOD0RadialSegments = 10;
+		Levels[1].BranchCollarFlare = 1.44f;
+		Levels[1].LOD0RadialSegments = 14;
 
 		// Level 2: Secondary Branches
 		Levels[2].BranchDensity = 0.58f;
@@ -34,8 +34,8 @@ namespace PFT
 		Levels[2].Phototropism = 0.30f;
 		Levels[2].GravitropismDroop = 0.20f;
 		Levels[2].TipUpwardBias = 0.26f;
-		Levels[2].BranchCollarFlare = 1.24f;
-		Levels[2].LOD0RadialSegments = 7;
+		Levels[2].BranchCollarFlare = 1.32f;
+		Levels[2].LOD0RadialSegments = 9;
 
 		// Level 3: Terminal Twigs
 		Levels[3].BranchDensity = 0.50f;
@@ -44,8 +44,8 @@ namespace PFT
 		Levels[3].Phototropism = 0.38f;
 		Levels[3].GravitropismDroop = 0.12f;
 		Levels[3].TipUpwardBias = 0.32f;
-		Levels[3].BranchCollarFlare = 1.15f;
-		Levels[3].LOD0RadialSegments = 5;
+		Levels[3].BranchCollarFlare = 1.18f;
+		Levels[3].LOD0RadialSegments = 6;
 	}
 
 	FTreeCoreParams MakePresetParams(ETreeSpeciesPreset Preset)
@@ -72,7 +72,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 28.0f;
 			P.Trunk.TrunkGnarliness = 0.24f;
 			P.Trunk.KnotBumpStrength = 0.20f;
-			P.Trunk.LOD0RadialSegments = 18;
+			P.Trunk.LOD0RadialSegments = 26;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FissuredBroadleaf;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
@@ -157,6 +157,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 48.0f;
 			P.Trunk.TrunkGnarliness = 0.34f;
 			P.Trunk.KnotBumpStrength = 0.24f;
+			P.Trunk.LOD0RadialSegments = 22;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
 			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
@@ -239,7 +240,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 55.0f;
 			P.Trunk.TrunkGnarliness = 0.34f;
 			P.Trunk.KnotBumpStrength = 0.30f;
-			P.Trunk.LOD0RadialSegments = 20;
+			P.Trunk.LOD0RadialSegments = 28;
 			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::FlutedColumnar;
 			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
@@ -319,7 +320,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 62.0f;
 			P.Trunk.TrunkGnarliness = 0.42f;
 			P.Trunk.KnotBumpStrength = 0.32f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::WeatheredDeadwood;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
 			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
@@ -375,7 +376,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 30.0f;
 			P.Trunk.TrunkGnarliness = 0.28f;
 			P.Trunk.KnotBumpStrength = 0.14f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::SmoothMaple;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::MultiStemClump;
 			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
@@ -456,7 +457,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 18.0f;
 			P.Trunk.TrunkGnarliness = 0.07f;
 			P.Trunk.KnotBumpStrength = 0.14f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::ScalySpruce;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
@@ -533,7 +534,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 32.0f;
 			P.Trunk.TrunkGnarliness = 0.26f;
 			P.Trunk.KnotBumpStrength = 0.22f;
-			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.LOD0RadialSegments = 22;
 			P.Trunk.BarkStyle = EBarkTextureStyle::RopeyWillow;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
@@ -613,7 +614,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 14.0f;
 			P.Trunk.TrunkGnarliness = 0.14f;
 			P.Trunk.KnotBumpStrength = 0.08f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PeelingBirch;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::MultiStemClump;
 			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
@@ -693,7 +694,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 22.0f;
 			P.Trunk.TrunkGnarliness = 0.22f;
 			P.Trunk.KnotBumpStrength = 0.16f;
-			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.LOD0RadialSegments = 22;
 			P.Trunk.BarkStyle = EBarkTextureStyle::CherryLenticel;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
@@ -856,7 +857,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 22.0f;
 			P.Trunk.TrunkGnarliness = 0.14f;
 			P.Trunk.KnotBumpStrength = 0.18f;
-			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.LOD0RadialSegments = 20;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
 			P.Trunk.BarkStyle = EBarkTextureStyle::GinkgoRidged;
@@ -934,7 +935,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 16.0f;
 			P.Trunk.TrunkGnarliness = 0.06f;
 			P.Trunk.KnotBumpStrength = 0.12f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::NaturalTapered;
 			P.Trunk.BranchForm = EBranchFormStyle::FastigiateUpward;
 			P.Trunk.BarkStyle = EBarkTextureStyle::CypressShreddy;
@@ -1012,7 +1013,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 32.0f;
 			P.Trunk.TrunkGnarliness = 0.24f;
 			P.Trunk.KnotBumpStrength = 0.20f;
-			P.Trunk.LOD0RadialSegments = 16;
+			P.Trunk.LOD0RadialSegments = 20;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
 			P.Trunk.BranchForm = EBranchFormStyle::UmbrellaFlatTop;
 			P.Trunk.BarkStyle = EBarkTextureStyle::AcaciaCracked;
@@ -1089,7 +1090,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 8.0f;
 			P.Trunk.TrunkGnarliness = 0.18f;
 			P.Trunk.KnotBumpStrength = 0.08f;
-			P.Trunk.LOD0RadialSegments = 14;
+			P.Trunk.LOD0RadialSegments = 18;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::RingedPalmStem;
 			P.Trunk.BranchForm = EBranchFormStyle::PalmFrondRosette;
 			P.Trunk.BarkStyle = EBarkTextureStyle::PalmRinged;
@@ -1163,7 +1164,7 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 14.0f;
 			P.Trunk.TrunkGnarliness = 0.14f;
 			P.Trunk.KnotBumpStrength = 0.22f;
-			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.LOD0RadialSegments = 26;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::SwollenBottle;
 			P.Trunk.BranchForm = EBranchFormStyle::CandelabraStubby;
 			P.Trunk.BarkStyle = EBarkTextureStyle::BaobabSmoothBottle;
@@ -1242,12 +1243,12 @@ namespace PFT
 			P.Trunk.TrunkTwistDeg = 12.0f;
 			P.Trunk.TrunkGnarliness = 0.05f;
 			P.Trunk.KnotBumpStrength = 0.18f;
-			P.Trunk.LOD0RadialSegments = 20;
+			P.Trunk.LOD0RadialSegments = 26;
 			P.Trunk.TrunkProfile = ETrunkProfileStyle::FlutedColumnar;
 			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
 			P.Trunk.BarkStyle = EBarkTextureStyle::RedwoodCinnamon;
-			P.Trunk.BarkUVTilingPerMeter = 0.55f;
-			P.Trunk.BarkBaseColor = {0.184f, 0.039f, 0.017f};
+			P.Trunk.BarkUVTilingPerMeter = 0.58f;
+			P.Trunk.BarkBaseColor = {0.106f, 0.052f, 0.034f};
 			P.Trunk.MossColor = {0.038f, 0.072f, 0.022f};
 			P.Trunk.BarkMossHeightRatio = 0.18f;
 

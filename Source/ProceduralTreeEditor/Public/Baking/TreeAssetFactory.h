@@ -60,6 +60,13 @@ public:
 	/** Return shader IsPreTintedCard / PhotoColorMode code for a sprig style (2=Green Photo, 3=Crimson Maple Photo, 4=Sakura Blossom Photo) */
 	static float GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style);
 
+	/** Species-accurate young L2/L3 twig bark transition (e.g., chalk-white Birch -> glossy dark mahogany twigs!) */
+	static void GetYoungTwigBarkParams(
+		PFT::EBarkTextureStyle Style,
+		FLinearColor& OutColor,
+		float& OutRoughness,
+		float& OutStrength);
+
 	static FTreeBarkTextureAssetSet GetOrSynthesizeBarkTextureSet(
 		PFT::EBarkTextureStyle Style,
 		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"),

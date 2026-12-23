@@ -395,6 +395,13 @@ void AProceduralTreePreviewActor::ApplyGeneratedMeshOnGameThread(
 							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), 0.45f, 1.75f),
 							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
 							1.0f));
+						FLinearColor YoungTwigCol;
+						float YoungTwigRgh = 0.58f;
+						float YoungTwigStr = 0.45f;
+						FTreeAssetFactory::GetYoungTwigBarkParams(LiveParams.Trunk.BarkStyle, YoungTwigCol, YoungTwigRgh, YoungTwigStr);
+						MID->SetVectorParameterValue(TEXT("YoungTwigColor"), YoungTwigCol);
+						MID->SetScalarParameterValue(TEXT("YoungTwigRoughness"), YoungTwigRgh);
+						MID->SetScalarParameterValue(TEXT("YoungTwigStrength"), YoungTwigStr);
 						if (UTexture2D* T = SpeciesAsset->BarkAlbedoTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkAlbedoTex"), T);
 						if (UTexture2D* T = SpeciesAsset->BarkNormalTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkNormalTex"), T);
 						if (UTexture2D* T = SpeciesAsset->BarkORMTex.LoadSynchronous())    MID->SetTextureParameterValue(TEXT("BarkORMTex"), T);

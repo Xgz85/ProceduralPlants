@@ -17,6 +17,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
@@ -425,6 +426,69 @@ float FTreeAssetFactory::GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style)
 	}
 }
 
+void FTreeAssetFactory::GetYoungTwigBarkParams(
+	PFT::EBarkTextureStyle Style,
+	FLinearColor& OutColor,
+	float& OutRoughness,
+	float& OutStrength)
+{
+	switch (Style)
+	{
+		case PFT::EBarkTextureStyle::PeelingBirch:
+			// Authentic Silver Birch: chalk-white trunk -> glossy dark reddish-chocolate fine twigs!
+			OutColor = FLinearColor(0.068f, 0.036f, 0.028f, 1.0f);
+			OutRoughness = 0.42f;
+			OutStrength = 0.92f;
+			break;
+		case PFT::EBarkTextureStyle::CherryLenticel:
+			OutColor = FLinearColor(0.095f, 0.044f, 0.032f, 1.0f);
+			OutRoughness = 0.46f;
+			OutStrength = 0.62f;
+			break;
+		case PFT::EBarkTextureStyle::FissuredBroadleaf:
+			OutColor = FLinearColor(0.112f, 0.088f, 0.062f, 1.0f);
+			OutRoughness = 0.62f;
+			OutStrength = 0.50f;
+			break;
+		case PFT::EBarkTextureStyle::SmoothMaple:
+			OutColor = FLinearColor(0.118f, 0.068f, 0.050f, 1.0f);
+			OutRoughness = 0.48f;
+			OutStrength = 0.58f;
+			break;
+		case PFT::EBarkTextureStyle::RopeyWillow:
+			OutColor = FLinearColor(0.132f, 0.118f, 0.058f, 1.0f);
+			OutRoughness = 0.54f;
+			OutStrength = 0.58f;
+			break;
+		case PFT::EBarkTextureStyle::RedwoodCinnamon:
+			OutColor = FLinearColor(0.098f, 0.058f, 0.036f, 1.0f);
+			OutRoughness = 0.64f;
+			OutStrength = 0.45f;
+			break;
+		case PFT::EBarkTextureStyle::GinkgoRidged:
+			OutColor = FLinearColor(0.135f, 0.112f, 0.082f, 1.0f);
+			OutRoughness = 0.60f;
+			OutStrength = 0.48f;
+			break;
+		case PFT::EBarkTextureStyle::PlatedConifer:
+		case PFT::EBarkTextureStyle::ScalySpruce:
+			OutColor = FLinearColor(0.115f, 0.072f, 0.048f, 1.0f);
+			OutRoughness = 0.62f;
+			OutStrength = 0.44f;
+			break;
+		case PFT::EBarkTextureStyle::WeatheredDeadwood:
+			OutColor = FLinearColor(0.240f, 0.215f, 0.188f, 1.0f);
+			OutRoughness = 0.84f;
+			OutStrength = 0.25f;
+			break;
+		default:
+			OutColor = FLinearColor(0.115f, 0.088f, 0.062f, 1.0f);
+			OutRoughness = 0.58f;
+			OutStrength = 0.42f;
+			break;
+	}
+}
+
 FTreeBarkTextureAssetSet FTreeAssetFactory::GetOrSynthesizeBarkTextureSet(
 	PFT::EBarkTextureStyle Style,
 	const FString& RootPackageFolder,
@@ -605,47 +669,87 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	Mat->TwoSided = false;
 	Mat->bTangentSpaceNormal = true;
 
-	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1350, -440);
-	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1350, -340);
-	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1350, -200);
-	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1350, -100);
-	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, 0);
+	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1450, -440);
+	UMaterialExpressionObjectPositionWS* ObjPos = AddExpr<UMaterialExpressionObjectPositionWS>(Mat, -1450, -370);
+	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1450, -300);
+	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1450, -200);
+	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1450, -100);
+	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1450, 0);
 	UV0->CoordinateIndex = 0;
+	UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1450, 50);
+	UV2->CoordinateIndex = 2;
+	UMaterialExpressionTextureCoordinate* UV3 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1450, 100);
+	UV3->CoordinateIndex = 3;
 
-	// PBR Bark Texture Parameters (wired to 1024x1024 synthesized PBR textures by default!)
-	UMaterialExpressionTextureSampleParameter2D* TexBarkAlbedo = AddTexSampleParam(
-		Mat, TEXT("BarkAlbedoTex"), DefaultBarkTextures.Albedo, SAMPLERTYPE_Color, UV0, -1050, -680);
-	UMaterialExpressionTextureSampleParameter2D* TexBarkNormal = AddTexSampleParam(
-		Mat, TEXT("BarkNormalTex"), DefaultBarkTextures.Normal, SAMPLERTYPE_Normal, UV0, -1050, -480);
-	UMaterialExpressionTextureSampleParameter2D* TexBarkORM = AddTexSampleParam(
-		Mat, TEXT("BarkORMTex"), DefaultBarkTextures.ORM, SAMPLERTYPE_Masks, UV0, -1050, -280);
+	// Dual-scale seamless micro-UV breaks tiling & adds razor-sharp 0.5-2m close-up bark relief!
+	UMaterialExpressionCustom* UVMicro = AddExpr<UMaterialExpressionCustom>(Mat, -1240, 20);
+	UVMicro->Description = TEXT("PFT_BarkMicroUV");
+	UVMicro->OutputType = CMOT_Float2;
+	UVMicro->Inputs.Empty();
+	AddCustomInput(UVMicro, TEXT("UV0"), UV0);
+	UVMicro->Code = TEXT("return float2(UV0.x * 3.80f + 0.37f, UV0.y * 2.15f + 0.61f);\n");
+	UVMicro->RebuildOutputs();
 
-	UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1350, 100);
-	UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1350, 160);
-	UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1350, 220);
-	UMaterialExpressionPerInstanceCustomData* PID3 = AddPID(Mat, 3, 0.0f, -1350, 280);
-	UMaterialExpressionPerInstanceCustomData* PID4 = AddPID(Mat, 4, 1.0f, -1350, 340);
-	UMaterialExpressionPerInstanceCustomData* PID5 = AddPID(Mat, 5, 0.8f, -1350, 400);
-	UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1350, 460);
-	UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1350, 520);
+	// Shared TextureObjectParameters sampled at BOTH base UV0 and micro UVMicro (zero extra VRAM/textures!)
+	UMaterialExpressionTextureObjectParameter* ObjBarkAlbedo = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1240, -760);
+	ObjBarkAlbedo->ParameterName = TEXT("BarkAlbedoTex");
+	ObjBarkAlbedo->SamplerType = SAMPLERTYPE_Color;
+	ObjBarkAlbedo->Texture = DefaultBarkTextures.Albedo;
 
-	UMaterialExpressionCollectionParameter* MPC_Day      = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -1050, -80);
-	UMaterialExpressionCollectionParameter* MPC_Temp     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -1050, -10);
-	UMaterialExpressionCollectionParameter* MPC_Lapse    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -1050, 60);
-	UMaterialExpressionCollectionParameter* MPC_SeaZ     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -1050, 130);
-	UMaterialExpressionCollectionParameter* MPC_Snow     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -1050, 200);
-	UMaterialExpressionCollectionParameter* MPC_SSSDist  = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -1050, 270);
-	UMaterialExpressionCollectionParameter* MPC_NormDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_DetailNormalDisableDistanceCm, -1050, 340);
+	UMaterialExpressionTextureObjectParameter* ObjBarkNormal = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1240, -560);
+	ObjBarkNormal->ParameterName = TEXT("BarkNormalTex");
+	ObjBarkNormal->SamplerType = SAMPLERTYPE_Normal;
+	ObjBarkNormal->Texture = DefaultBarkTextures.Normal;
+
+	UMaterialExpressionTextureObjectParameter* ObjBarkORM = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1240, -360);
+	ObjBarkORM->ParameterName = TEXT("BarkORMTex");
+	ObjBarkORM->SamplerType = SAMPLERTYPE_Masks;
+	ObjBarkORM->Texture = DefaultBarkTextures.ORM;
+
+	auto MakeTexSample = [&](UMaterialExpressionTextureObjectParameter* Obj, UMaterialExpression* UVExpr, EMaterialSamplerType SType, int32 X, int32 Y)
+	{
+		UMaterialExpressionTextureSample* S = AddExpr<UMaterialExpressionTextureSample>(Mat, X, Y);
+		S->Texture = Obj->Texture;
+		S->SamplerType = SType;
+		S->TextureObject.Connect(0, Obj);
+		S->Coordinates.Connect(0, UVExpr);
+		return S;
+	};
+	UMaterialExpressionTextureSample* SampBarkAlbedo      = MakeTexSample(ObjBarkAlbedo, UV0,     SAMPLERTYPE_Color,  -980, -780);
+	UMaterialExpressionTextureSample* SampBarkNormalBase  = MakeTexSample(ObjBarkNormal, UV0,     SAMPLERTYPE_Normal, -980, -600);
+	UMaterialExpressionTextureSample* SampBarkNormalMicro = MakeTexSample(ObjBarkNormal, UVMicro, SAMPLERTYPE_Normal, -980, -450);
+	UMaterialExpressionTextureSample* SampBarkORMBase     = MakeTexSample(ObjBarkORM,    UV0,     SAMPLERTYPE_Masks,  -980, -300);
+	UMaterialExpressionTextureSample* SampBarkORMMicro    = MakeTexSample(ObjBarkORM,    UVMicro, SAMPLERTYPE_Masks,  -980, -160);
+
+	UMaterialExpressionPerInstanceCustomData* PID0 = AddPID(Mat, 0, 0.5f, -1350, 160);
+	UMaterialExpressionPerInstanceCustomData* PID1 = AddPID(Mat, 1, 0.0f, -1350, 220);
+	UMaterialExpressionPerInstanceCustomData* PID2 = AddPID(Mat, 2, 0.0f, -1350, 280);
+	UMaterialExpressionPerInstanceCustomData* PID3 = AddPID(Mat, 3, 0.0f, -1350, 340);
+	UMaterialExpressionPerInstanceCustomData* PID4 = AddPID(Mat, 4, 1.0f, -1350, 400);
+	UMaterialExpressionPerInstanceCustomData* PID5 = AddPID(Mat, 5, 0.8f, -1350, 460);
+	UMaterialExpressionPerInstanceCustomData* PID6 = AddPID(Mat, 6, 0.7f, -1350, 520);
+	UMaterialExpressionPerInstanceCustomData* PID7 = AddPID(Mat, 7, 0.6f, -1350, 580);
+
+	UMaterialExpressionCollectionParameter* MPC_Day      = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -1050, -40);
+	UMaterialExpressionCollectionParameter* MPC_Temp     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -1050, 30);
+	UMaterialExpressionCollectionParameter* MPC_Lapse    = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_AltitudeLapseRate, -1050, 100);
+	UMaterialExpressionCollectionParameter* MPC_SeaZ     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SeaLevelWorldZCm, -1050, 170);
+	UMaterialExpressionCollectionParameter* MPC_Snow     = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -1050, 240);
+	UMaterialExpressionCollectionParameter* MPC_SSSDist  = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_SSSDisableDistanceCm, -1050, 310);
+	UMaterialExpressionCollectionParameter* MPC_NormDist = AddMPCParam(Mat, MPC, UClimateSeasonSubsystem::Param_DetailNormalDisableDistanceCm, -1050, 380);
 
 	// Species Material Instance overrides (BaseAlbedoColor acts as normalized artistic tint around 1.0!)
-	UMaterialExpressionVectorParameter* P_BarkTint = AddVectorParam(Mat, TEXT("BaseAlbedoColor"), FLinearColor(1.0f, 1.0f, 1.0f, 1.0f), -780, -320);
-	UMaterialExpressionVectorParameter* P_MossCol  = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.045f, 0.085f, 0.025f, 1.0f), -780, -210);
-	UMaterialExpressionScalarParameter* P_SnowRet  = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -780, -100);
-	UMaterialExpressionScalarParameter* P_NormStr  = AddScalarParam(Mat, TEXT("NormalStrength"), 1.0f, -780, -20);
-	UMaterialExpressionScalarParameter* P_Spec     = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.30f, -780, 60);
+	UMaterialExpressionVectorParameter* P_BarkTint     = AddVectorParam(Mat, TEXT("BaseAlbedoColor"), FLinearColor(1.0f, 1.0f, 1.0f, 1.0f), -740, -380);
+	UMaterialExpressionVectorParameter* P_MossCol      = AddVectorParam(Mat, TEXT("MossColor"), FLinearColor(0.045f, 0.085f, 0.025f, 1.0f), -740, -270);
+	UMaterialExpressionVectorParameter* P_YoungTwigCol = AddVectorParam(Mat, TEXT("YoungTwigColor"), FLinearColor(0.112f, 0.088f, 0.062f, 1.0f), -740, -160);
+	UMaterialExpressionScalarParameter* P_YoungTwigRgh = AddScalarParam(Mat, TEXT("YoungTwigRoughness"), 0.58f, -740, -50);
+	UMaterialExpressionScalarParameter* P_YoungTwigStr = AddScalarParam(Mat, TEXT("YoungTwigStrength"), 0.45f, -740, 20);
+	UMaterialExpressionScalarParameter* P_SnowRet      = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -740, 90);
+	UMaterialExpressionScalarParameter* P_NormStr      = AddScalarParam(Mat, TEXT("NormalStrength"), 1.18f, -740, 160);
+	UMaterialExpressionScalarParameter* P_Spec         = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.34f, -740, 230);
 
 	UMaterialExpressionCustom* BarkCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -160);
-	BarkCustom->Description = TEXT("PFT_PBRBark_CreviceMoss_Snow");
+	BarkCustom->Description = TEXT("PFT_PBRBark_DualMicro_Twig_ContactAO");
 	BarkCustom->OutputType = CMOT_Float3;
 	BarkCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
 	BarkCustom->Inputs.Empty();
@@ -661,13 +765,21 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	AddOut(TEXT("OutTangentNormal"), CMOT_Float3);
 	AddOut(TEXT("OutAO"), CMOT_Float1);
 
-	AddCustomInput(BarkCustom, TEXT("BarkAlbedoSample"), TexBarkAlbedo, 0);
-	AddCustomInput(BarkCustom, TEXT("BarkNormalSample"), TexBarkNormal, 0);
-	AddCustomInput(BarkCustom, TEXT("BarkORMSample"), TexBarkORM, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkAlbedoSample"), SampBarkAlbedo, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkNormalBase"), SampBarkNormalBase, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkNormalMicro"), SampBarkNormalMicro, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkORMBase"), SampBarkORMBase, 0);
+	AddCustomInput(BarkCustom, TEXT("BarkORMMicro"), SampBarkORMMicro, 0);
 	AddCustomInput(BarkCustom, TEXT("BarkTint"), P_BarkTint);
+	AddCustomInput(BarkCustom, TEXT("YoungTwigCol"), P_YoungTwigCol);
+	AddCustomInput(BarkCustom, TEXT("YoungTwigRgh"), P_YoungTwigRgh);
+	AddCustomInput(BarkCustom, TEXT("YoungTwigStr"), P_YoungTwigStr);
 	AddCustomInput(BarkCustom, TEXT("WorldPos"), WorldPos);
+	AddCustomInput(BarkCustom, TEXT("ObjPos"), ObjPos);
 	AddCustomInput(BarkCustom, TEXT("CamPos"), CamPos);
 	AddCustomInput(BarkCustom, TEXT("WorldNorm"), VertNorm);
+	AddCustomInput(BarkCustom, TEXT("UV2"), UV2);
+	AddCustomInput(BarkCustom, TEXT("UV3"), UV3);
 	AddCustomInput(BarkCustom, TEXT("VertColRGB"), VertCol, 0);
 	AddCustomInput(BarkCustom, TEXT("VertColA"), VertCol, 4);
 	AddCustomInput(BarkCustom, TEXT("PID0"), PID0);
@@ -690,18 +802,37 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	AddCustomInput(BarkCustom, TEXT("NormStr"), P_NormStr);
 
 	BarkCustom->Code = TEXT(
-		"float3 AlbedoIn = BarkAlbedoSample * BarkTint.rgb;\n"
-		"float  CavityAO = lerp(0.56f, 1.0f, BarkORMSample.r * lerp(0.65f, 1.0f, VertColA));\n"
-		"float  RoughIn  = clamp(BarkORMSample.g, 0.50f, 0.96f);\n"
-		"float  HeightIn = BarkORMSample.b;\n"
+		"float HeightBase  = BarkORMBase.b;\n"
+		"float HeightMicro = BarkORMMicro.b;\n"
+		"float HeightComb  = saturate(HeightBase * 0.72f + HeightMicro * 0.28f);\n"
+		"float MicroLumaMod = lerp(0.82f, 1.15f, HeightMicro);\n"
+		"float3 AlbedoIn = BarkAlbedoSample * BarkTint.rgb * MicroLumaMod;\n"
+		"float BaseAO    = pow(saturate(BarkORMBase.r * lerp(0.84f, 1.08f, BarkORMMicro.r)), 1.08f);\n"
+		"float CavityAO  = lerp(0.56f, 1.06f, BaseAO * lerp(0.70f, 1.0f, VertColA));\n"
+		"// Strong physically grounded ridge-vs-furrow roughness contrast (worn ridges vs dead-matte deep fissures)\n"
+		"float RoughIn   = clamp(lerp(0.96f, 0.56f, smoothstep(0.26f, 0.86f, HeightComb)) * lerp(0.90f, 1.10f, BarkORMBase.g), 0.48f, 0.97f);\n"
+		"// Noise-broken damp soil contact darkening grounding roots & trunk flare seamlessly into terrain\n"
+		"float SoilNoise = PFT_Fbm3D(WorldPos * 0.032f + float3(5.3f, 1.9f, 7.7f));\n"
+		"float GroundContact = 1.0f - smoothstep(0.0f, 40.0f, max(0.0f, (WorldPos.z - ObjPos.z) + (SoilNoise - 0.5f) * 24.0f));\n"
+		"AlbedoIn *= lerp(float3(1.0f, 1.0f, 1.0f), float3(0.58f, 0.54f, 0.48f), GroundContact * 0.46f);\n"
+		"CavityAO *= lerp(1.0f, 0.78f, GroundContact * 0.48f);\n"
+		"RoughIn   = lerp(RoughIn, 0.72f, GroundContact * 0.40f);\n"
+		"// Branch-level young-twig bark transition (keeps mature trunk & thick L1 white on Birch, darkens ONLY slender L2/L3 twigs!)\n"
+		"float TwigFactor = smoothstep(0.58f, 0.94f, UV2.x * 0.68f + UV3.y * 0.34f) * saturate(YoungTwigStr);\n"
+		"AlbedoIn = lerp(AlbedoIn, YoungTwigCol.rgb * lerp(0.84f, 1.16f, HeightMicro), TwigFactor);\n"
+		"RoughIn  = lerp(RoughIn, YoungTwigRgh, TwigFactor);\n"
+		"float ActiveNormStr = NormStr * lerp(1.0f, 0.36f, TwigFactor);\n"
 		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
 		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-		"    AlbedoIn, 1.0f, RoughIn, CavityAO, HeightIn, 0.0f, 0.0f,\n"
+		"    AlbedoIn, 1.0f, RoughIn, CavityAO, HeightComb, 0.0f, 0.0f,\n"
 		"    WorldPos, CamPos, WorldNorm, 0.5f, VertColRGB.b, 0.0f, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
 		"    1.0f, 10.0f, 14.0f, 2.0f, SnowRet,\n"
 		"    float3(0.05f, 0.1f, 0.03f), float3(0.05f, 0.1f, 0.03f), float3(0.2f, 0.1f, 0.03f), MossCol.rgb);\n"
-		"float3 DetailN = normalize(float3(BarkNormalSample.xy * NormStr, max(0.15f, BarkNormalSample.z)));\n"
+		"float MicroFade = PFT_DistanceFadeFactor(length(WorldPos - CamPos), 450.0f, 1600.0f);\n"
+		"float3 NBase  = float3(BarkNormalBase.xy * ActiveNormStr, max(0.20f, BarkNormalBase.z));\n"
+		"float3 NMicro = float3(BarkNormalMicro.xy * (ActiveNormStr * 0.40f * MicroFade), 1.0f);\n"
+		"float3 DetailN = normalize(float3(NBase.xy + NMicro.xy, NBase.z));\n"
 		"OutRoughness = R.Roughness;\n"
 		"OutTangentNormal = normalize(lerp(float3(0.0f, 0.0f, 1.0f), DetailN, R.DetailNormalWeight * (1.0f - R.SnowAmount * 0.65f)));\n"
 		"OutAO = CavityAO;\n"
@@ -800,7 +931,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	UMaterialExpressionScalarParameter* P_UseAlphaTex    = AddScalarParam(Mat, TEXT("UseAlphaTexture"), bIsBlossomVariant ? 0.0f : 1.0f, -780, 370);
 	UMaterialExpressionScalarParameter* P_IsPreTinted    = AddScalarParam(Mat, TEXT("IsPreTintedCard"), 0.0f, -780, 430);
 	UMaterialExpressionScalarParameter* P_UseSprigNormal = AddScalarParam(Mat, TEXT("UseSprigNormalMap"), bIsBlossomVariant ? 0.0f : 1.0f, -780, 490);
-	UMaterialExpressionScalarParameter* P_Spec           = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.24f, -780, 550);
+	UMaterialExpressionScalarParameter* P_Spec           = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.36f, -780, 550);
 
 	const float DefaultRole = bIsBlossomVariant ? 1.0f : 0.5f;
 
@@ -853,6 +984,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"{\n"
 		"    float DistFade = PFT_DistanceFadeFactor(length(WorldPos - CamPos), DetailNormDist * 0.60f, DetailNormDist);\n"
 		"    float3 MapN = normalize(SprigNormRGB * 2.0f - 1.0f);\n"
+		"    MapN = normalize(float3(MapN.xy * 0.72f, max(0.25f, MapN.z)));\n"
 		"    N = normalize(lerp(float3(0.0f, 0.0f, 1.0f), MapN, DistFade));\n"
 		"}\n"
 		"return N;\n");
@@ -914,11 +1046,11 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 
 	FoliageCustom->Code = FString::Printf(TEXT(
 		"float CanopyExposure = saturate(UV3.y * 0.62f + UV1.x * 0.22f + UV1.y * 0.20f);\n"
-		"float InteriorCanopyAO = lerp(0.54f, 1.03f, CanopyExposure);\n"
+		"float InteriorCanopyAO = lerp(0.66f, 1.06f, CanopyExposure);\n"
 		"float3 AlbedoIn = BaseAlbedo.rgb;\n"
-		"float  RoughIn = 0.62f;\n"
+		"float  RoughIn = 0.54f;\n"
 		"float  LeafSelfAO = 1.0f;\n"
-		"float  SSSThick = 0.70f;\n"
+		"float  SSSThick = 0.72f;\n"
 		"float  EffectiveRole = %.2ff;\n"
 		"float  PreTintFlag = IsPreTinted;\n"
 		"if (UseAlphaTex > 0.5f)\n"
@@ -926,8 +1058,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"    AlbedoIn = SprigBCRGB;\n"
 		"    if (IsPreTinted < 0.5f || IsPreTinted > 1.5f)\n"
 		"    {\n"
-		"        LeafSelfAO = lerp(0.60f, 1.0f, SprigRoughAORGB.r);\n"
-		"        RoughIn = clamp(SprigRoughAORGB.g, 0.44f, 0.92f);\n"
+		"        LeafSelfAO = lerp(0.72f, 1.0f, SprigRoughAORGB.r);\n"
+		"        RoughIn = clamp(SprigRoughAORGB.g, 0.30f, 0.84f);\n"
 		"        float LeafVsStem = SprigRoughAORGB.b;\n"
 		"        EffectiveRole = lerp(0.0f, %.2ff, smoothstep(0.35f, 0.65f, LeafVsStem));\n"
 		"        SSSThick = SprigSSSA;\n"

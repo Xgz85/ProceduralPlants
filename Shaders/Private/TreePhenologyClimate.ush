@@ -201,9 +201,10 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 		bIsEvergreen);
 	float StaggeredAutumn = saturate((AutumnFactor - VertexPhenologyOrder * 0.34f) * 1.48f);
 
-	// Subtle per-tree & per-leaf organic hue/value diversity (tightened so sunlit quads never blow out white!)
-	float TreeTint = lerp(0.90f, 1.10f, PID.TreeColorSeed);
-	float LeafMicroVar = lerp(0.88f, 1.12f, VertexPhenologyOrder);
+	// Subtle per-tree, per-leaf & world-space canopy organic hue/value diversity (richer sunlit dapple without blowing out!)
+	float MacroCanopyDapple = lerp(0.88f, 1.06f, PFT_ValueNoise3D(WorldPos * 0.0085f + float3(3.1f, 5.7f, 1.9f)));
+	float TreeTint = lerp(0.90f, 1.10f, PID.TreeColorSeed) * MacroCanopyDapple;
+	float LeafMicroVar = lerp(0.86f, 1.14f, VertexPhenologyOrder);
 	float3 LeafSeasonCol = lerp(SpringLeafColor, SummerLeafColor, smoothstep(0.16f, 0.84f, SpringMaturity));
 	// Dappled natural autumn hue spread across individual trees & canopy clusters (avoids flat single-color confetti!)
 	float AutumnHueVar = saturate(PID.TreeColorSeed * 0.65f + VertexPhenologyOrder * 0.35f);
@@ -233,7 +234,7 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	// Crimson ornamental Maple mode: stays rich photographic burgundy-crimson, glows warmer scarlet in autumn!
 	float3 PhotoRedMode = lerp(NaturalPhoto, NaturalPhoto * float3(1.36f, 0.96f, 0.72f) + float3(0.04f, 0.005f, 0.0f), StaggeredAutumn * 0.75f);
 	// Sakura blossom photo mode: shows true blossoms in Spring, transitions to fresh cherry green in Summer & amber in Autumn!
-	float3 CherrySummerGreen = SummerLeafColor * PhotoDetail * TreeTint * 1.15f;
+	float3 CherrySummerGreen = SummerLeafColor * PhotoDetail * TreeTint * 0.86f;
 	float3 PhotoSakuraMode = lerp(NaturalPhoto, CherrySummerGreen, smoothstep(0.15f, 0.85f, SpringMaturity));
 	PhotoSakuraMode = lerp(PhotoSakuraMode, AutumnPhotoTarget, StaggeredAutumn);
 
@@ -280,10 +281,14 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	float WetMossRough = lerp(BaseRoughness, 0.94f, MossStrength);
 	Out.Roughness = lerp(WetMossRough, 0.42f, LocalSnow);
 
-	// 7. Balanced Two-Sided backlit Subsurface Scattering (prevents washed-out white pastel cards!)
-	float3 WarmBacklitTint = float3(1.12f, 1.16f, 0.74f);
-	float3 RawSSS = (LeafAlbedo * WarmBacklitTint * (0.36f + 0.46f * SSSThickness) * IsFoliage
-		+ BaseAlbedo * 0.52f * IsBlossom) * (1.0f - LocalSnow * 0.85f);
+	// 7. Physically balanced backlit Two-Sided Subsurface Scattering (luminous chlorophyll & translucent Sakura petals!)
+	float3 BacklitLeafTint = lerp(float3(1.26f, 1.32f, 0.58f), float3(1.06f, 1.20f, 0.72f), bIsEvergreen);
+	float LeafSSSGain = lerp(0.62f + 0.80f * SSSThickness, 0.44f + 0.56f * SSSThickness, bIsEvergreen);
+	float3 BlossomSSSTint = float3(1.22f, 0.90f, 0.95f) * (0.68f + 0.52f * SSSThickness);
+	float IsSakuraSpring = (IsPreTintedCard > 3.5f) ? (1.0f - smoothstep(0.15f, 0.85f, SpringMaturity)) : 0.0f;
+	float3 ActiveLeafSSS = lerp(LeafAlbedo * BacklitLeafTint * LeafSSSGain, LeafAlbedo * BlossomSSSTint, IsSakuraSpring);
+	float3 RawSSS = (ActiveLeafSSS * IsFoliage
+		+ BaseAlbedo * 0.68f * IsBlossom) * (1.0f - LocalSnow * 0.85f);
 	Out.SubsurfaceColor = RawSSS * SSSFade;
 
 	return Out;

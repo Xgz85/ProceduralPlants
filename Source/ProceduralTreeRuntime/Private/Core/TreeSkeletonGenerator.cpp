@@ -310,10 +310,12 @@ namespace PFT
 				: std::max(3, std::min(MaxRootsAllowed, Params.Root.SurfaceRootCount));
 
 			const float BaseR = Skel.Nodes[0].RadiusCm;
-			const float TotalReach = std::max(BaseR * 2.2f, BaseR * Params.Root.SurfaceRootReachMultiplier);
+			const float TotalReach = std::max(BaseR * 2.3f, BaseR * Params.Root.SurfaceRootReachMultiplier);
 			const float SlopeAzRad = DegToRad(Params.Root.TerrainSlopeAzimuthDeg);
 			const float SlopeTan = std::tan(DegToRad(Clamp(Params.Root.TerrainSlopeDegrees, 0.0f, 55.0f)));
-			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+			// Align every 3D surface root dead-center on a trunk buttress crest (never stabbing out of flat trunk walls!)
+			const int32_t ButtressCount = std::max(3, Params.Root.ButtressCount);
+			const float BaseAz = Skel.ButtressBaseAzRad;
 
 			auto AddRootNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, float Radius, int32_t BId, float Phase) -> int32_t
 			{
@@ -340,7 +342,12 @@ namespace PFT
 
 			for (int32_t r = 0; r < RootCount; ++r)
 			{
-				const float Az = BaseAz + (static_cast<float>(r) / static_cast<float>(RootCount)) * TwoPi + Random.NextRange(-0.24f, 0.24f);
+				const float ButtressIdx = (RootCount <= ButtressCount)
+					? static_cast<float>((r * ButtressCount) / RootCount)
+					: static_cast<float>(r % ButtressCount);
+				const float Az = (RootCount <= ButtressCount)
+					? (BaseAz + (ButtressIdx / static_cast<float>(ButtressCount)) * TwoPi + Random.NextRange(-0.04f, 0.04f))
+					: (BaseAz + (static_cast<float>(r) / static_cast<float>(RootCount)) * TwoPi + Random.NextRange(-0.08f, 0.08f));
 				// For ColossalDragonPine, keep a dramatic open southern arch (-pi/2 ± 24°) for a root cavern entrance!
 				const bool bIsColossalPine = (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
 				const float SouthDelta = std::atan2(std::sin(Az + HalfPi), std::cos(Az + HalfPi));
@@ -352,64 +359,72 @@ namespace PFT
 				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
 				const Vec3 PerpDir(-std::sin(Az), std::cos(Az), 0.0f);
 
-				const float Reach = TotalReach * Random.NextRange(0.80f, 1.30f);
-				const float StartZ = BaseR * (bFlanksCavernArch ? Random.NextRange(1.25f, 1.65f) : Random.NextRange(0.60f, 1.15f));
-				const float StartRadius = BaseR * Random.NextRange(0.36f, 0.54f);
+				const float Reach = TotalReach * Random.NextRange(0.84f, 1.28f);
+				const float FlareH = std::max(BaseR * 0.85f, Params.Trunk.TreeHeightCm * Params.Root.FlareHeightRatio);
+				// Start lower & deep inside trunk center so surface root flows tangentially DOWN from buttress ridge (zero flat shelf!)
+				const float StartZ = bFlanksCavernArch
+					? BaseR * Random.NextRange(1.18f, 1.52f)
+					: std::min(FlareH * 0.58f, BaseR * Random.NextRange(0.54f, 0.86f));
+				const float StartRadius = BaseR * Random.NextRange(0.32f, 0.46f);
 				const int32_t BId = NextBranchId++;
 				const float Phase = Random.NextFloat();
-				const int32_t Segs = Params.bFastPreview ? 5 : (bIsColossalPine ? 11 : 8);
+				const int32_t Segs = Params.bFastPreview ? 6 : (bIsColossalPine ? 14 : 12);
 
-				// Start embedded inside lower trunk for seamless buttress weld
-				Vec3 PrevPos = OutDir * (BaseR * 0.45f) + Vec3(0.0f, 0.0f, StartZ);
-				int32_t PrevNode = AddRootNode(-1, PrevPos, (OutDir + Vec3(0.0f, 0.0f, -0.55f)).Normalized(), StartRadius, BId, Phase);
+				// Start buried deep inside the matching trunk buttress core sloping steeply downward
+				Vec3 PrevPos = OutDir * (BaseR * 0.14f) + Vec3(0.0f, 0.0f, StartZ);
+				int32_t PrevNode = AddRootNode(-1, PrevPos, (OutDir * 0.68f + Vec3(0.0f, 0.0f, -0.74f)).Normalized(), StartRadius * 1.05f, BId, Phase);
 
-				const float WiggleFreq = Random.NextRange(1.6f, 3.0f);
+				const float WiggleFreq = Random.NextRange(1.4f, 2.7f);
 				const float WiggleSign = (Random.NextFloat() > 0.5f) ? 1.0f : -1.0f;
 
 				for (int32_t s = 1; s <= Segs; ++s)
 				{
 					const float T = static_cast<float>(s) / static_cast<float>(Segs);
-					const float RadialDist = BaseR * 0.55f + Reach * T;
-					const float Sinuous = std::sin(T * Pi * WiggleFreq) * WiggleSign * BaseR * 0.45f * T;
+					const float RadialDist = BaseR * 0.28f + Reach * T;
+					// Gentle sinuous snake curve — zero rigid straight ramp wedges!
+					const float Sinuous = std::sin(T * Pi * WiggleFreq) * WiggleSign * BaseR * 0.58f * SmoothStep(0.10f, 0.85f, T);
 
-					// Natural buttress arch: emerges high, arches above soil, then dives firmly below Z=0!
+					// Sweeping concave buttress flow out of trunk flare, low soil-hugging knuckle, then smooth plunge below Z=0
 					const float GroundAtXY = -std::cos(Az - SlopeAzRad) * RadialDist * SlopeTan;
 					float Z = GroundAtXY;
-					if (T < 0.35f)
+					if (T < 0.36f)
 					{
-						Z += Lerp(StartZ, BaseR * 0.28f, SmoothStep(0.0f, 0.35f, T));
+						const float U = SmoothStep(0.0f, 0.36f, T);
+						Z += Lerp(StartZ, BaseR * 0.20f, std::pow(U, 0.62f));
 					}
-					else if (T < 0.72f)
+					else if (T < 0.76f)
 					{
-						// Gripping exposed root knuckle above soil surface
-						Z += Lerp(BaseR * 0.28f, -BaseR * 0.15f, SmoothStep(0.35f, 0.72f, T))
-							+ std::sin(T * Pi * 3.0f) * BaseR * 0.08f;
+						// Gripping gnarled exposed root knuckle gently hugging soil
+						const float Knuckle = std::sin((T - 0.36f) / 0.40f * Pi * 1.8f) * BaseR * 0.08f;
+						Z += Lerp(BaseR * 0.20f, -BaseR * 0.14f, SmoothStep(0.36f, 0.76f, T)) + Knuckle;
 					}
 					else
 					{
-						// Plunge firmly underground so roots anchor into terrain
-						Z += Lerp(-BaseR * 0.15f, -std::max(35.0f, Params.Root.TerrainRootExtensionCm * 0.85f), SmoothStep(0.72f, 1.0f, T));
+						Z += Lerp(-BaseR * 0.14f, -std::max(40.0f, Params.Root.TerrainRootExtensionCm * 0.90f), SmoothStep(0.76f, 1.0f, T));
 					}
 
 					const Vec3 Pos = OutDir * RadialDist + PerpDir * Sinuous + Vec3(0.0f, 0.0f, Z);
 					const Vec3 Dir = (Pos - PrevPos).Normalized(OutDir);
-					const float CurR = std::max(2.0f, StartRadius * std::pow(1.0f - T * 0.86f, 1.15f));
+					const float CurR = std::max(1.4f, StartRadius * std::pow(1.0f - T * 0.88f, 1.28f));
 					PrevNode = AddRootNode(PrevNode, Pos, Dir, CurR, BId, Phase);
 					PrevPos = Pos;
 
-					// Fork one secondary lateral rootlet halfway out on large trees
-					if (!Params.bFastPreview && s == Segs / 2 && BaseR > 28.0f && Random.NextFloat() < 0.65f)
+					// Fork one sinuous lateral rootlet halfway out on medium & large trees
+					if (!Params.bFastPreview && s == Segs / 2 && BaseR > 24.0f && Random.NextFloat() < 0.72f)
 					{
 						const int32_t SubBId = NextBranchId++;
 						const float SubSign = (Random.NextFloat() > 0.5f) ? 1.0f : -1.0f;
-						const Vec3 SubDir = (OutDir * 0.72f + PerpDir * (0.68f * SubSign)).Normalized();
+						const Vec3 SubDirBase = (OutDir * 0.68f + PerpDir * (0.72f * SubSign)).Normalized();
+						const Vec3 SubPerp(-SubDirBase.Y, SubDirBase.X, 0.0f);
 						int32_t SubParent = PrevNode;
 						Vec3 SubPos = Pos;
-						for (int32_t k = 1; k <= 3; ++k)
+						for (int32_t k = 1; k <= 5; ++k)
 						{
-							const float KT = static_cast<float>(k) / 3.0f;
-							const Vec3 NextSub = SubPos + SubDir * (Reach * 0.14f) + Vec3(0.0f, 0.0f, -BaseR * 0.35f * KT);
-							SubParent = AddRootNode(SubParent, NextSub, (NextSub - SubPos).Normalized(), std::max(1.5f, CurR * Lerp(0.62f, 0.20f, KT)), SubBId, Phase);
+							const float KT = static_cast<float>(k) / 5.0f;
+							const float SubCurve = std::sin(KT * Pi * 1.4f) * SubSign * BaseR * 0.18f;
+							const Vec3 NextSub = SubPos + SubDirBase * (Reach * 0.095f) + SubPerp * SubCurve
+								+ Vec3(0.0f, 0.0f, -Lerp(BaseR * 0.04f, BaseR * 0.36f, SmoothStep(0.2f, 1.0f, KT)));
+							SubParent = AddRootNode(SubParent, NextSub, (NextSub - SubPos).Normalized(), std::max(1.1f, CurR * Lerp(0.60f, 0.16f, KT)), SubBId, Phase);
 							SubPos = NextSub;
 						}
 					}
@@ -455,26 +470,35 @@ namespace PFT
 			{
 				const int32_t HostId = HostNodes[static_cast<size_t>(Random.NextU32() % static_cast<uint32_t>(HostNodes.size()))];
 				const Vec3 TopPos = Skel.Nodes[static_cast<size_t>(HostId)].Position;
-				const bool bReachesGround = (Random.NextFloat() < 0.65f);
-				const float EndZ = bReachesGround ? -45.0f : TopPos.Z * Random.NextRange(0.20f, 0.55f);
+				const bool bReachesGround = (Random.NextFloat() < 0.68f);
+				const float EndZ = bReachesGround ? -48.0f : TopPos.Z * Random.NextRange(0.22f, 0.55f);
 				const float Length = std::max(80.0f, TopPos.Z - EndZ);
-				const float BaseRootR = bReachesGround ? Random.NextRange(2.8f, 6.2f) : Random.NextRange(1.2f, 2.4f);
+				const float BaseRootR = bReachesGround ? Random.NextRange(3.2f, 7.2f) : Random.NextRange(1.0f, 2.2f);
 
 				const int32_t BId = NextBranchId++;
 				const float Phase = Random.NextFloat();
-				const int32_t Steps = 7;
+				const int32_t Steps = Params.bFastPreview ? 6 : 10;
 
 				int32_t Prev = HostId;
 				Vec3 CurPos = TopPos;
-				const Vec2 SwayDir(Random.NextRange(-1.0f, 1.0f), Random.NextRange(-1.0f, 1.0f));
+				const float SwayAng = Random.NextRange(0.0f, TwoPi);
+				const Vec2 SwayDir(std::cos(SwayAng), std::sin(SwayAng));
+				const Vec2 PerpSway(-SwayDir.Y, SwayDir.X);
+				const float WaveFreq1 = Random.NextRange(1.4f, 2.6f);
+				const float WaveAmp1 = Random.NextRange(14.0f, 34.0f);
+				const float WaveAmp2 = Random.NextRange(8.0f, 20.0f);
+				const float LeanOut = Random.NextRange(16.0f, 44.0f);
 
+				int32_t BraidHost = -1;
 				for (int32_t s = 1; s <= Steps; ++s)
 				{
 					const float T = static_cast<float>(s) / static_cast<float>(Steps);
-					const float Wave = std::sin(T * Pi * 2.0f) * 10.0f;
+					const float Bow = std::sin(T * Pi) * WaveAmp1;
+					const float Sinuous1 = std::sin(T * Pi * WaveFreq1) * WaveAmp2;
+					const float Sinuous2 = std::cos(T * Pi * (WaveFreq1 * 1.45f)) * (WaveAmp2 * 0.55f);
 					const Vec3 NextPos(
-						TopPos.X + SwayDir.X * (Wave + T * 14.0f),
-						TopPos.Y + SwayDir.Y * (Wave + T * 14.0f),
+						TopPos.X + SwayDir.X * (Bow + T * LeanOut + Sinuous1) + PerpSway.X * Sinuous2,
+						TopPos.Y + SwayDir.Y * (Bow + T * LeanOut + Sinuous1) + PerpSway.Y * Sinuous2,
 						TopPos.Z - Length * T);
 
 					FTreeNode N;
@@ -482,9 +506,10 @@ namespace PFT
 					N.ParentId = Prev;
 					N.Position = NextPos;
 					N.Direction = (NextPos - CurPos).Normalized(Vec3(0.0f, 0.0f, -1.0f));
-					// Prop roots flare gently at top attachment and ground anchor
-					const float AnchorFlare = (bReachesGround && T > 0.85f) ? 1.45f : 1.0f;
-					N.RadiusCm = BaseRootR * Lerp(1.15f, 0.85f, T) * AnchorFlare;
+					// Ground-reaching prop roots thicken organically into a flared soil-anchor foot instead of straight poles!
+					const float AnchorFlare = bReachesGround ? (1.0f + 0.95f * std::pow(SmoothStep(0.76f, 1.0f, T), 1.4f)) : 1.0f;
+					const float TopCollar = 1.0f + 0.35f * (1.0f - SmoothStep(0.0f, 0.16f, T));
+					N.RadiusCm = BaseRootR * Lerp(1.05f, bReachesGround ? 0.95f : 0.48f, T) * TopCollar * AnchorFlare;
 					N.BranchLevel = 2;
 					N.BranchId = BId;
 					N.Role = ETreeChainRole::AerialPropRoot;
@@ -493,8 +518,46 @@ namespace PFT
 					N.bIsTerminalTip = (s == Steps);
 					Skel.Nodes[static_cast<size_t>(Prev)].Children.push_back(N.Id);
 					Skel.Nodes.push_back(N);
+					if (s == 3) BraidHost = N.Id;
 					Prev = N.Id;
 					CurPos = NextPos;
+				}
+
+				// Occasional braiding companion rootlet spiraling subtly alongside grounded prop root
+				if (!Params.bFastPreview && bReachesGround && BraidHost >= 0 && Random.NextFloat() < 0.38f)
+				{
+					const int32_t BraidBId = NextBranchId++;
+					int32_t BPrev = BraidHost;
+					Vec3 BStartPos = Skel.Nodes[static_cast<size_t>(BraidHost)].Position;
+					Vec3 BCur = BStartPos;
+					const float BraidSign = (Random.NextFloat() < 0.5f) ? 1.0f : -1.0f;
+					const float BraidLen = std::max(60.0f, BStartPos.Z + 42.0f);
+					for (int32_t k = 1; k <= 6; ++k)
+					{
+						const float KT = static_cast<float>(k) / 6.0f;
+						const float Orbit = KT * Pi * 1.8f * BraidSign;
+						const float Sep = Lerp(4.0f, 22.0f, SmoothStep(0.1f, 1.0f, KT));
+						const Vec3 BNext(
+							BStartPos.X + (SwayDir.X * std::cos(Orbit) + PerpSway.X * std::sin(Orbit)) * Sep,
+							BStartPos.Y + (SwayDir.Y * std::cos(Orbit) + PerpSway.Y * std::sin(Orbit)) * Sep,
+							BStartPos.Z - BraidLen * KT);
+						FTreeNode BN;
+						BN.Id = static_cast<int32_t>(Skel.Nodes.size());
+						BN.ParentId = BPrev;
+						BN.Position = BNext;
+						BN.Direction = (BNext - BCur).Normalized(Vec3(0.0f, 0.0f, -1.0f));
+						BN.RadiusCm = BaseRootR * 0.42f * (1.0f + 0.65f * SmoothStep(0.75f, 1.0f, KT));
+						BN.BranchLevel = 2;
+						BN.BranchId = BraidBId;
+						BN.Role = ETreeChainRole::AerialPropRoot;
+						BN.LightExposure = 0.42f;
+						BN.WindPhase01 = Phase;
+						BN.bIsTerminalTip = (k == 6);
+						Skel.Nodes[static_cast<size_t>(BPrev)].Children.push_back(BN.Id);
+						Skel.Nodes.push_back(BN);
+						BPrev = BN.Id;
+						BCur = BNext;
+					}
 				}
 			}
 		}
@@ -1282,21 +1345,23 @@ namespace PFT
 
 				int32_t CurP = ForkId;
 				Vec3 CurPos = ForkPos;
-				const int32_t Segs = 5;
+				const int32_t Segs = 7;
+				const float WiggleFreq = Random.NextRange(1.8f, 3.0f);
+				const float CrookSign = (Random.NextFloat() > 0.5f) ? 1.0f : -1.0f;
 				for (int32_t s = 1; s <= Segs; ++s)
 				{
 					const float T = static_cast<float>(s) / static_cast<float>(Segs);
 					const float CurR = Reach * T * 0.78f;
-					// Smooth ascending V-curve flattening strongly near the top!
-					const float Z = Lerp(ForkPos.Z, TierZ, std::pow(T, 0.68f));
-					const float Wiggle = std::sin(T * Pi * 1.8f + static_cast<float>(i)) * 42.0f * T;
+					// Organic gnarled Serengeti umbrella crook (no ruler-straight spokes!)
+					const float Z = Lerp(ForkPos.Z, TierZ, std::pow(T, 0.66f)) + std::sin(T * Pi * 2.2f + static_cast<float>(i)) * 34.0f * (1.0f - T * 0.4f);
+					const float Wiggle = std::sin(T * Pi * WiggleFreq + static_cast<float>(i) * 1.3f) * CrookSign * 68.0f * SmoothStep(0.08f, 0.85f, T);
 					const Vec3 Target = Vec3(ForkPos.X, ForkPos.Y, 0.0f) + OutDir * CurR + SideDir * Wiggle + Vec3(0.0f, 0.0f, Z);
 					const Vec3 Dir = (Target - CurPos).Normalized(OutDir);
 					CurP = AddNode(CurP, Target, Dir, 1, BId, Phase);
 					CurPos = Target;
 
 					// Secondary flat radiating umbrella arms ONLY near top 45% (keeps classic bare V-forked legs visible!)
-					if (s >= 3)
+					if (s >= 4)
 					{
 						const int32_t SubCount = (s == Segs) ? 3 : 2;
 						for (int32_t sub = 0; sub < SubCount; ++sub)
@@ -1638,6 +1703,7 @@ namespace PFT
 	{
 		FTreeSkeleton Skel;
 		Skel.Seed = Seed;
+		Skel.ButtressBaseAzRad = static_cast<float>(Seed % 23u) * 0.27318f;
 
 		Rng Random(Seed);
 		// Deterministically sample per-seed leaf density multiplier (triangular distribution centered naturally around mean!)
@@ -2039,30 +2105,49 @@ namespace PFT
 						const float Az = BaseAz + static_cast<float>(fk) * GoldenAngleRad + Random.NextRange(-0.28f, 0.28f);
 						const Vec3 Side = (T * std::cos(Az) + B * std::sin(Az)).Normalized();
 						const float VerticalMod = bWeepingTwigs
-							? Random.NextRange(-0.46f, -0.18f) // delicate drooping Birch & Willow fine twigs!
+							? Random.NextRange(-0.52f, -0.14f) // delicate gracefully drooping Birch & Willow whips!
 							: (Params.Levels[3].TipUpwardBias * 0.34f - Params.Levels[3].GravitropismDroop * 0.18f);
-						const float SplitMod = TwigSplitRad * Random.NextRange(0.75f, 1.22f);
-						Vec3 TwigDir = (Host.Direction * std::cos(SplitMod) + Side * std::sin(SplitMod) + Vec3(0.0f, 0.0f, VerticalMod)).Normalized();
-						const float TwigLen = BaseTwigLen * Random.NextRange(0.72f, 1.22f) * (Host.BranchLevel == 3 ? 0.72f : 1.0f);
+						// Slightly gentler fork angles so twigs flow organically forward instead of stiff 90° Tinkertoy pegs
+						const float SplitMod = TwigSplitRad * Random.NextRange(0.58f, 0.96f);
+						Vec3 TwigDir = (Host.Direction * std::cos(SplitMod) + Side * std::sin(SplitMod) + Vec3(0.0f, 0.0f, VerticalMod * 0.65f)).Normalized();
+						const float SegLenBase = BaseTwigLen * Random.NextRange(0.52f, 0.86f) * (Host.BranchLevel == 3 ? 0.72f : 1.0f);
 
 						const int32_t TwigBranchId = NextBranchId++;
 						// Inherit parent branch wind phase so twig root stays 100% bolted in wind!
 						const float TwigPhase = Host.WindPhase01;
-						const Vec3 P1 = Host.Position + TwigDir * TwigLen;
-						const int32_t N1 = AddNode(Host.Id, P1, TwigDir, 3, TwigBranchId, TwigPhase);
+						const int32_t TwigSegs = Params.bFastPreview ? 1 : (Random.NextFloat() < std::min(0.92f, 0.48f + TwigDensity * 0.32f) ? 3 : 2);
+						int32_t CurTwigParent = Host.Id;
+						Vec3 CurTwigPos = Host.Position;
+						const Vec3 CurveDrift = Random.NextUnitSphere() * 0.12f;
 
-						if (!Params.bFastPreview && Random.NextFloat() < std::min(0.90f, 0.42f + TwigDensity * 0.32f))
+						for (int32_t ts = 0; ts < TwigSegs; ++ts)
 						{
-							TwigDir = (TwigDir + Vec3(0.0f, 0.0f, VerticalMod * 0.85f) + Random.NextUnitSphere() * 0.16f).Normalized();
-							const Vec3 P2 = P1 + TwigDir * (TwigLen * 0.78f);
-							const int32_t N2 = AddNode(N1, P2, TwigDir, 3, TwigBranchId, TwigPhase);
+							const float SegT = static_cast<float>(ts) / static_cast<float>(std::max(1, TwigSegs - 1));
+							const float CurLen = SegLenBase * Lerp(1.0f, 0.62f, SegT);
+							if (ts > 0)
+							{
+								const float ArcBias = bWeepingTwigs
+									? Lerp(-0.22f, -0.58f, SegT)
+									: (VerticalMod * Lerp(0.65f, 1.15f, SegT));
+								TwigDir = (TwigDir + Vec3(0.0f, 0.0f, ArcBias * 0.45f) + CurveDrift + Random.NextUnitSphere() * 0.14f).Normalized();
+							}
+							const Vec3 NextP = CurTwigPos + TwigDir * CurLen;
+							CurTwigParent = AddNode(CurTwigParent, NextP, TwigDir, 3, TwigBranchId, TwigPhase);
+							CurTwigPos = NextP;
 
 							// Fine tertiary sub-fork on high-twig species (Birch, Willow, Maple, Sakura, Oak)
-							if (TwigDensity >= 1.10f && Random.NextFloat() < (TwigDensity - 0.85f) * 0.65f)
+							if (!Params.bFastPreview && ts == 1 && TwigDensity >= 1.05f && Random.NextFloat() < (TwigDensity - 0.78f) * 0.68f)
 							{
 								const Vec3 ForkSide = Vec3::Cross(TwigDir, Side).Normalized(Side);
-								const Vec3 SubDir = (TwigDir * 0.72f + ForkSide * (Random.NextFloat() < 0.5f ? 0.56f : -0.56f) + Vec3(0.0f, 0.0f, VerticalMod * 0.7f)).Normalized();
-								AddNode(N2, P2 + SubDir * (TwigLen * 0.60f), SubDir, 3, NextBranchId++, TwigPhase);
+								const float SubForkSign = (Random.NextFloat() < 0.5f ? 0.46f : -0.46f);
+								Vec3 SubDir = (TwigDir * 0.80f + ForkSide * SubForkSign + Vec3(0.0f, 0.0f, VerticalMod * 0.60f)).Normalized();
+								const Vec3 SP1 = CurTwigPos + SubDir * (SegLenBase * 0.62f);
+								const int32_t SN1 = AddNode(CurTwigParent, SP1, SubDir, 3, NextBranchId++, TwigPhase);
+								if (Random.NextFloat() < 0.65f)
+								{
+									SubDir = (SubDir + Vec3(0.0f, 0.0f, VerticalMod * 0.55f) + Random.NextUnitSphere() * 0.12f).Normalized();
+									AddNode(SN1, SP1 + SubDir * (SegLenBase * 0.48f), SubDir, 3, NextBranchId - 1, TwigPhase);
+								}
 							}
 						}
 					}

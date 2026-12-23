@@ -1016,7 +1016,7 @@ namespace PFT
 			case EBarkTextureStyle::AcaciaCracked:      return Vec3(0.060f, 0.043f, 0.030f);
 			case EBarkTextureStyle::PalmRinged:         return Vec3(0.179f, 0.139f, 0.096f);
 			case EBarkTextureStyle::BaobabSmoothBottle: return Vec3(0.246f, 0.204f, 0.165f);
-			case EBarkTextureStyle::RedwoodCinnamon:    return Vec3(0.184f, 0.039f, 0.017f);
+			case EBarkTextureStyle::RedwoodCinnamon:    return Vec3(0.098f, 0.045f, 0.029f);
 			default:                                    return Vec3(0.135f, 0.104f, 0.079f);
 		}
 	}

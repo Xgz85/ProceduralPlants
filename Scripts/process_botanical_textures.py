@@ -396,12 +396,13 @@ def process_sprig(src_path: Path, style_name: str, out_dir: Path, cfg: dict, res
     # Smooth leaf_mask slightly inside foreground
     leaf_mask = np.clip(gaussian_clamped(leaf_mask, radius=1, passes=1), 0.0, 1.0)
 
-    # Compute crisp botanical relief normal from local high-pass luminance + subtle cluster pillow
+    # Compute clean botanical vein relief normal strictly inside opaque foreground (zero alpha-edge plastic bevel rim!)
     luma_srgb = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    local_detail = np.clip((luma_srgb - gaussian_clamped(luma_srgb, radius=8, passes=2)) * 2.5 + 0.5, 0.0, 1.0)
-    alpha_blur = gaussian_clamped(alpha, radius=14, passes=2)
-    height = np.clip(local_detail * 0.65 + alpha_blur * 0.35, 0.0, 1.0)
-    normal_rgb = sobel_normal_from_height(height, strength=float(cfg.get("normal_strength", 2.8)), periodic=False)
+    local_detail = np.clip((luma_srgb - gaussian_clamped(luma_srgb, radius=7, passes=2)) * 1.85 + 0.5, 0.0, 1.0)
+    # Soften detail right at alpha borders so Sobel never produces a neon outline halo
+    interior_w = smoothstep(0.65, 0.96, alpha)
+    height = 0.5 + (local_detail - 0.5) * interior_w
+    normal_rgb = sobel_normal_from_height(height, strength=float(cfg.get("normal_strength", 2.1)), periodic=False)
 
     # Calibrated SSS thickness: thin petals/leaves high, thicker needles moderate, woody twigs near-zero
     sss_lo, sss_hi = cfg.get("sss_range", (0.50, 0.88))

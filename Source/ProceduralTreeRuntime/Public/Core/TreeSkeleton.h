@@ -81,6 +81,8 @@ namespace PFT
 		float PipeConservationMaxRelativeError = 0.0f;
 		/** Deterministic per-seed leaf density multiplier applied identically across LOD0..LOD4 & Impostor */
 		float LeafDensityMultiplier = 1.0f;
+		/** Shared buttress ridge azimuth phase (radians) aligning 3D surface roots directly with trunk buttress crests */
+		float ButtressBaseAzRad = 0.0f;
 
 		int32_t SurfaceRootChainCount = 0;
 		int32_t AerialRootChainCount = 0;

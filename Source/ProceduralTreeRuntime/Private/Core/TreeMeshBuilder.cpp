@@ -92,10 +92,10 @@ namespace PFT
 				}
 			}
 
-			// Branch Collar Weld rings for child branches & surface roots (not aerial roots or ground stems)
+			// Branch Collar Weld rings for child branches & surface roots (keep surface roots sleek so no boxy ledge erupts!)
 			const bool bHasCollar = (!bIsTrunk && !bIsAerialRoot && Chain.ParentNodeId >= 0 && Chain.NodeIds.size() >= 2);
 			const float CollarFlareMax = bIsSurfaceRoot
-				? 1.38f
+				? 1.16f
 				: Clamp(Params.Levels[static_cast<size_t>(std::min(3, Chain.BranchLevel))].BranchCollarFlare, 1.0f, 2.0f);
 
 			float AccumArc = 0.0f;
@@ -152,40 +152,61 @@ namespace PFT
 					const FTreeNode& ChildNode = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds[k + 1])];
 					const float ChildBaseR = ChildNode.RadiusCm;
 					const float EmbedOffset = bIsSurfaceRoot
-						? std::min(N.RadiusCm * 0.55f, ChildBaseR * 1.10f)
-						: std::min(N.RadiusCm * 0.42f, ChildBaseR * 0.85f);
+						? std::min(N.RadiusCm * 0.65f, ChildBaseR * 1.25f)
+						: std::min(N.RadiusCm * 0.50f, ChildBaseR * 0.95f);
 
 					FRingSample CollarRoot;
 					CollarRoot.Center = N.Position - Tan * EmbedOffset;
 					CollarRoot.Tangent = Tan;
-					CollarRoot.RadiusCm = std::min(N.RadiusCm * 0.94f, ChildBaseR * CollarFlareMax);
+					CollarRoot.RadiusCm = bIsSurfaceRoot
+						? std::min(N.RadiusCm * 1.02f, ChildBaseR * CollarFlareMax)
+						: std::min(N.RadiusCm * 0.96f, ChildBaseR * CollarFlareMax);
 					CollarRoot.ArcLengthCm = -EmbedOffset;
 					CollarRoot.BranchT = 0.0f;
 					CollarRoot.TreeHeight01 = Saturate(CollarRoot.Center.Z / TreeHeight);
 					CollarRoot.CanopyRadial01 = Saturate((CollarRoot.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
-					CollarRoot.LightExposure = N.LightExposure * 0.62f;
+					CollarRoot.LightExposure = N.LightExposure * 0.64f;
 					CollarRoot.BranchWindWeight = N.BranchWindWeight;
 					CollarRoot.CollarFlare = CollarFlareMax;
-					CollarRoot.CollarNormalBlend = 0.50f;
+					CollarRoot.CollarNormalBlend = bIsSurfaceRoot ? 0.64f : 0.60f;
 					CollarRoot.ParentNormalHint = Vec3::Cross(N.Direction, Vec3::Cross(Tan, N.Direction)).Normalized(Tan);
 					Rings.push_back(CollarRoot);
 
-					const float ShoulderDist = std::min((ChildNode.Position - N.Position).Length() * 0.34f, ChildBaseR * 1.4f);
-					if (ShoulderDist > 1.0f)
+					const float SegLen0 = (ChildNode.Position - N.Position).Length();
+					const float Shoulder1Dist = std::min(SegLen0 * 0.24f, ChildBaseR * 1.05f);
+					if (Shoulder1Dist > 0.8f)
 					{
-						FRingSample Shoulder;
-						Shoulder.Center = N.Position + Tan * ShoulderDist;
-						Shoulder.Tangent = Tan;
-						Shoulder.RadiusCm = ChildBaseR * Lerp(1.0f, CollarFlareMax, 0.38f);
-						Shoulder.ArcLengthCm = ShoulderDist;
-						Shoulder.BranchT = Saturate(ShoulderDist / std::max(1.0f, Chain.TotalLengthCm));
-						Shoulder.TreeHeight01 = Saturate(Shoulder.Center.Z / TreeHeight);
-						Shoulder.CanopyRadial01 = Saturate((Shoulder.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
-						Shoulder.LightExposure = Lerp(N.LightExposure * 0.72f, ChildNode.LightExposure, 0.5f);
-						Shoulder.BranchWindWeight = Lerp(N.BranchWindWeight, ChildNode.BranchWindWeight, 0.34f);
-						Shoulder.CollarNormalBlend = 0.22f;
-						Shoulder.ParentNormalHint = CollarRoot.ParentNormalHint;
-						Rings.push_back(Shoulder);
+						FRingSample Shoulder1;
+						Shoulder1.Center = N.Position + Tan * Shoulder1Dist;
+						Shoulder1.Tangent = Tan;
+						Shoulder1.RadiusCm = ChildBaseR * Lerp(1.0f, CollarFlareMax, 0.54f);
+						Shoulder1.ArcLengthCm = Shoulder1Dist;
+						Shoulder1.BranchT = Saturate(Shoulder1Dist / std::max(1.0f, Chain.TotalLengthCm));
+						Shoulder1.TreeHeight01 = Saturate(Shoulder1.Center.Z / TreeHeight);
+						Shoulder1.CanopyRadial01 = Saturate((Shoulder1.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
+						Shoulder1.LightExposure = Lerp(N.LightExposure * 0.72f, ChildNode.LightExposure, 0.35f);
+						Shoulder1.BranchWindWeight = Lerp(N.BranchWindWeight, ChildNode.BranchWindWeight, 0.22f);
+						Shoulder1.CollarNormalBlend = 0.32f;
+						Shoulder1.ParentNormalHint = CollarRoot.ParentNormalHint;
+						Rings.push_back(Shoulder1);
+					}
+
+					const float Shoulder2Dist = std::min(SegLen0 * 0.58f, ChildBaseR * 2.25f);
+					if (Shoulder2Dist > Shoulder1Dist + 1.0f)
+					{
+						FRingSample Shoulder2;
+						Shoulder2.Center = N.Position + Tan * Shoulder2Dist;
+						Shoulder2.Tangent = Tan;
+						Shoulder2.RadiusCm = ChildBaseR * Lerp(1.0f, CollarFlareMax, 0.16f);
+						Shoulder2.ArcLengthCm = Shoulder2Dist;
+						Shoulder2.BranchT = Saturate(Shoulder2Dist / std::max(1.0f, Chain.TotalLengthCm));
+						Shoulder2.TreeHeight01 = Saturate(Shoulder2.Center.Z / TreeHeight);
+						Shoulder2.CanopyRadial01 = Saturate((Shoulder2.Center - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm));
+						Shoulder2.LightExposure = Lerp(N.LightExposure * 0.78f, ChildNode.LightExposure, 0.65f);
+						Shoulder2.BranchWindWeight = Lerp(N.BranchWindWeight, ChildNode.BranchWindWeight, 0.55f);
+						Shoulder2.CollarNormalBlend = 0.10f;
+						Shoulder2.ParentNormalHint = CollarRoot.ParentNormalHint;
+						Rings.push_back(Shoulder2);
 					}
 					continue;
 				}
@@ -214,6 +235,55 @@ namespace PFT
 			{
 				return;
 			}
+
+			// 1b. Smooth Catmull-Rom axial midpoint subdivision at LOD0 (eliminates angular polygonal bends on branches & roots!)
+			if (!Params.bFastPreview && AxialStride == 1 && Rings.size() >= 3 && Chain.Role != ETreeChainRole::WeepingCurtain)
+			{
+				std::vector<FRingSample> SmoothRings;
+				SmoothRings.reserve(Rings.size() * 2);
+				const auto CatmullRom = [](const Vec3& P0, const Vec3& P1, const Vec3& P2, const Vec3& P3, float T) -> Vec3
+				{
+					const float T2 = T * T;
+					const float T3 = T2 * T;
+					return (P1 * 2.0f + (P2 - P0) * T
+						+ (P0 * 2.0f - P1 * 5.0f + P2 * 4.0f - P3) * T2
+						+ (-P0 + P1 * 3.0f - P2 * 3.0f + P3) * T3) * 0.5f;
+				};
+				for (size_t i = 0; i < Rings.size(); ++i)
+				{
+					SmoothRings.push_back(Rings[i]);
+					if (i + 1 >= Rings.size()) break;
+					// Keep buried skirt & branch-collar root welds crisp (do not bow embedded vertices!)
+					if (Rings[i].bIsRootSkirt || Rings[i + 1].bIsRootSkirt || (bHasCollar && i < 1)) continue;
+					const Vec3 P0 = (i > 0) ? Rings[i - 1].Center : Rings[i].Center;
+					const Vec3 P1 = Rings[i].Center;
+					const Vec3 P2 = Rings[i + 1].Center;
+					const Vec3 P3 = (i + 2 < Rings.size()) ? Rings[i + 2].Center : Rings[i + 1].Center;
+					FRingSample Mid;
+					Mid.Center = CatmullRom(P0, P1, P2, P3, 0.5f);
+					Mid.Tangent = (P2 - P1).Normalized(Rings[i].Tangent);
+					Mid.RadiusCm = Lerp(Rings[i].RadiusCm, Rings[i + 1].RadiusCm, 0.5f);
+					Mid.ArcLengthCm = Lerp(Rings[i].ArcLengthCm, Rings[i + 1].ArcLengthCm, 0.5f);
+					Mid.BranchT = Lerp(Rings[i].BranchT, Rings[i + 1].BranchT, 0.5f);
+					Mid.TreeHeight01 = Lerp(Rings[i].TreeHeight01, Rings[i + 1].TreeHeight01, 0.5f);
+					Mid.CanopyRadial01 = Lerp(Rings[i].CanopyRadial01, Rings[i + 1].CanopyRadial01, 0.5f);
+					Mid.LightExposure = Lerp(Rings[i].LightExposure, Rings[i + 1].LightExposure, 0.5f);
+					Mid.BranchWindWeight = Lerp(Rings[i].BranchWindWeight, Rings[i + 1].BranchWindWeight, 0.5f);
+					Mid.CollarFlare = Lerp(Rings[i].CollarFlare, Rings[i + 1].CollarFlare, 0.5f);
+					Mid.CollarNormalBlend = Lerp(Rings[i].CollarNormalBlend, Rings[i + 1].CollarNormalBlend, 0.5f);
+					Mid.ParentNormalHint = Rings[i].ParentNormalHint;
+					Mid.bIsRootZone = Rings[i].bIsRootZone || Rings[i + 1].bIsRootZone;
+					Mid.bIsRootSkirt = false;
+					SmoothRings.push_back(Mid);
+				}
+				Rings = std::move(SmoothRings);
+			}
+
+			// Organic terminal twig tapering (runs purely at mesh-build time so Da Vinci fork metrics stay exact!)
+			const bool bIsTerminalTwigChain = (Chain.Role == ETreeChainRole::TrunkOrBranch
+				&& Chain.BranchLevel >= 1
+				&& !Chain.NodeIds.empty()
+				&& Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds.back())].bIsTerminalTip);
 
 			// 2. Twist-free Parallel Transport Frame propagation
 			BuildOrthonormalBasis(Rings[0].Tangent, Rings[0].FrameRight, Rings[0].FrameForward);
@@ -249,7 +319,7 @@ namespace PFT
 			const float SlopeRad = DegToRad(Clamp(Params.Root.TerrainSlopeDegrees, 0.0f, 55.0f));
 			const float SlopeTan = std::tan(SlopeRad);
 			const float ButtressCountF = static_cast<float>(std::max(3, Params.Root.ButtressCount));
-			const float ButtressExp = Lerp(1.0f, 3.2f, Saturate(Params.Root.ButtressRidgeSharpness));
+			const float ButtressExp = Lerp(1.0f, 2.15f, Saturate(Params.Root.ButtressRidgeSharpness));
 			const float LevelNorm = static_cast<float>(Chain.BranchLevel) / 3.0f;
 
 			// Compute ONE continuous UTile per branch chain from its representative base radius
@@ -324,26 +394,33 @@ namespace PFT
 
 					const Vec3 RadialDir = (Ring.FrameRight * std::cos(Angle) + Ring.FrameForward * std::sin(Angle)).Normalized();
 					float LocalRadius = Ring.RadiusCm;
+					if (bIsTerminalTwigChain)
+					{
+						// Gentle organic rounding taper (0.36x floor — zero sharp medieval rose-thorn spikes!)
+						const float TipTaper = Lerp(1.0f, 0.36f, SmoothStep(0.35f, 1.0f, Ring.BranchT));
+						LocalRadius = std::max(0.24f, LocalRadius * TipTaper);
+					}
 
-					// Subtle vertical buttress-fin cross-section on 3D surface roots (taller vertically than wide!)
+					// Organic buttress-fin cross-section on 3D surface roots (gentler height ratio prevents boxy flat shelves!)
 					if (bIsSurfaceRoot)
 					{
 						const float UpAlign = std::fabs(RadialDir.Z);
-						LocalRadius *= Lerp(0.88f, 1.24f, UpAlign * (1.0f - Ring.BranchT * 0.65f));
+						LocalRadius *= Lerp(0.90f, 1.24f, UpAlign * (1.0f - Ring.BranchT * 0.72f));
 					}
 
-					// Root Flare & Multi-Lobe Buttresses on Level 0 lower trunk
+					// Root Flare & Multi-Lobe Buttresses on Level 0 lower trunk (locked dead-center to Skeleton.ButtressBaseAzRad!)
 					float SlopeDropZ = 0.0f;
 					if (Ring.bIsRootZone)
 					{
 						const float HeightAboveGround = std::max(0.0f, Ring.Center.Z);
 						const float FlareT = 1.0f - SmoothStep(0.0f, std::max(1.0f, FlareHeightCm), HeightAboveGround);
-						const float ButtressWave = 0.5f + 0.5f * std::cos(TwistedAngle * ButtressCountF + static_cast<float>(NoiseSeed % 17u));
+						const float WorldAz = std::atan2(RadialDir.Y, RadialDir.X) + TwistAngle;
+						const float ButtressWave = 0.5f + 0.5f * std::cos((WorldAz - Skeleton.ButtressBaseAzRad) * ButtressCountF);
 						const float Ridge = std::pow(ButtressWave, ButtressExp);
 						const float RootNoise = Fbm3D(Vec3(std::cos(Angle) * 2.1f, std::sin(Angle) * 2.1f, HeightAboveGround * 0.015f), 2, NoiseSeed + 51u);
 
-						const float FlareMul = 1.0f + (Params.Root.FlareRadiusMultiplier - 1.0f) * std::pow(FlareT, 1.65f)
-							* (0.45f + 0.85f * Ridge + RootNoise * Params.Root.RootNoiseAmplitude);
+						const float FlareMul = 1.0f + (Params.Root.FlareRadiusMultiplier - 1.0f) * std::pow(FlareT, 1.55f)
+							* (0.48f + 0.88f * Ridge + RootNoise * Params.Root.RootNoiseAmplitude);
 						LocalRadius *= std::max(1.0f, FlareMul);
 
 						if (SlopeTan > 1e-4f)
@@ -500,15 +577,16 @@ namespace PFT
 				BarkSection.Vertices[Row + static_cast<uint32_t>(Segs)].Normal = BarkSection.Vertices[Row].Normal;
 			}
 
-			// 6. Cap terminal tip cleanly
+			// 6. Cap terminal tip cleanly (tapered fine shoot tip for twigs instead of flat stump!)
 			if (Chain.NodeIds.size() >= 2)
 			{
 				const FRingSample& TipRing = Rings.back();
-				if (TipRing.RadiusCm > 0.05f)
+				if (TipRing.RadiusCm > 0.04f)
 				{
 					const uint32_t TipCenterIdx = static_cast<uint32_t>(BarkSection.Vertices.size());
 					FTreeVertex TipV = BarkSection.Vertices[BaseVertexIdx + static_cast<uint32_t>(RingCount - 1) * static_cast<uint32_t>(VertsPerRing)];
-					TipV.Position = TipRing.Center + TipRing.Tangent * (TipRing.RadiusCm * 0.45f);
+					const float TipExtend = bIsTerminalTwigChain ? (TipRing.RadiusCm * 0.72f) : (TipRing.RadiusCm * 0.50f);
+					TipV.Position = TipRing.Center + TipRing.Tangent * TipExtend;
 					TipV.Normal = TipRing.Tangent;
 					TipV.UV0 = Vec2(0.5f, TipRing.ArcLengthCm * UVVScale + 0.02f);
 					BarkSection.Vertices.push_back(TipV);
@@ -865,64 +943,71 @@ namespace PFT
 
 			if (Params.Foliage.GeometryMode == ELeafGeometryMode::BotanicalSprigCluster)
 			{
-				// Photorealistic 3D Cross-Cambered Botanical Sprig Cluster (2 intersecting arched tapered 6-vert fans = 8 tris!)
-				// UV0.Y = 0.98 at base (YFrac=0) -> 0.02 at outer shoot tip (YFrac=1), matching FBotanicalTextureSynthesizer!
-				auto EmitSprigFan = [&](const Vec3& FanFwd, const Vec3& FanSide, const Vec3& FanUp, float Len, float Wid) -> float
+				// Photorealistic 3D Cupped & Arched Botanical Sprig Spray (2 staggered 9-vert 3x3 curved fronds = 16 tris!)
+				// Eliminates flat X-spine card slicing at macro close-up while preserving 100% of sprig UV contours.
+				auto EmitSprigFan = [&](const Vec3& FanOrigin, const Vec3& FanFwd, const Vec3& FanSide, const Vec3& FanUp, float Len, float Wid, float RollAsym) -> float
 				{
 					const uint32_t BaseIdx = static_cast<uint32_t>(FoliageSec.Vertices.size());
-					const float FCurl = Clamp(Params.Foliage.LeafCurlAmount, 0.0f, 1.0f) * Len * 0.28f;
-					const float FCup = Clamp(Params.Foliage.LeafMidribFold, 0.0f, 1.0f) * Wid * 0.22f;
+					const float FCurl = Clamp(Params.Foliage.LeafCurlAmount, 0.0f, 1.0f) * Len * 0.30f;
+					const float FCup = Clamp(Params.Foliage.LeafMidribFold, 0.0f, 1.0f) * Wid * 0.24f;
+					const float YFracs[3] = {0.00f, 0.50f, 1.00f};
+					const float VCoords[3] = {0.98f, 0.50f, 0.02f};
+					const float HalfWEnv[3] = {0.88f, 1.02f, 0.90f};
+					const float XFracs[3] = {-1.0f, 0.0f, 1.0f};
+					const float UCoords[3] = {0.02f, 0.50f, 0.98f};
 
-					// Tightly tapered 6-vertex diamond-pentagon fan hugging sprig contour (zero boxy corners!)
-					// V0: stem attachment base (0.5, 0.98)
-					// V1/V2: lower wide shoulder (0.04/0.96, 0.64)
-					// V3/V4: upper wide shoulder (0.08/0.92, 0.26)
-					// V5: outer shoot apex (0.5, 0.02)
-					const FTreeVertex Verts[6] = {
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.50f, 0.98f,  0.00f, 0.00f,  0.0f),
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.04f, 0.64f, -0.94f, 0.34f,  FCup * 0.72f - FCurl * 0.12f),
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.96f, 0.64f,  0.94f, 0.34f,  FCup * 0.72f - FCurl * 0.12f),
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.08f, 0.26f, -0.86f, 0.74f,  FCup * 0.50f - FCurl * 0.48f),
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.92f, 0.26f,  0.86f, 0.74f,  FCup * 0.50f - FCurl * 0.48f),
-						EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, 0.50f, 0.02f,  0.00f, 1.00f, -FCurl)
-					};
-					FoliageSec.Vertices.insert(FoliageSec.Vertices.end(), Verts, Verts + 6);
-
-					const uint32_t Tris[12] = {
-						0, 1, 2,
-						1, 3, 2,
-						2, 3, 4,
-						3, 5, 4
-					};
-					float FanArea = 0.0f;
-					for (int i = 0; i < 12; i += 3)
+					for (int32_t ry = 0; ry < 3; ++ry)
 					{
-						const uint32_t A = BaseIdx + Tris[i];
-						const uint32_t B = BaseIdx + Tris[i + 1];
-						const uint32_t C = BaseIdx + Tris[i + 2];
-						FoliageSec.Indices.push_back(A);
-						FoliageSec.Indices.push_back(B);
-						FoliageSec.Indices.push_back(C);
-						FanArea += ComputeTriangleArea(FoliageSec.Vertices[A].Position, FoliageSec.Vertices[B].Position, FoliageSec.Vertices[C].Position);
+						const float yf = YFracs[ry];
+						const float archZ = std::sin(yf * Pi * 0.72f) * (FCurl * 0.35f) - std::pow(yf, 1.65f) * FCurl;
+						for (int32_t rx = 0; rx < 3; ++rx)
+						{
+							const float xf = XFracs[rx] * HalfWEnv[ry];
+							// Soft V-cup camber + slight organic asymmetric twist so sprays never look stamped flat
+							const float cupZ = (std::fabs(XFracs[rx]) * FCup) * (0.45f + 0.55f * (1.0f - yf * 0.35f))
+								+ XFracs[rx] * yf * RollAsym * Wid * 0.09f;
+							FTreeVertex V = EmitLeafVert(FanFwd, FanSide, FanUp, Len, Wid, UCoords[rx], VCoords[ry], xf, yf, archZ + cupZ);
+							V.Position += (FanOrigin - Origin);
+							FoliageSec.Vertices.push_back(V);
+						}
+					}
+
+					float FanArea = 0.0f;
+					for (uint32_t ry = 0; ry < 2; ++ry)
+					{
+						for (uint32_t rx = 0; rx < 2; ++rx)
+						{
+							const uint32_t I00 = BaseIdx + ry * 3u + rx;
+							const uint32_t I10 = I00 + 1u;
+							const uint32_t I01 = I00 + 3u;
+							const uint32_t I11 = I01 + 1u;
+							FoliageSec.Indices.push_back(I00); FoliageSec.Indices.push_back(I01); FoliageSec.Indices.push_back(I10);
+							FoliageSec.Indices.push_back(I10); FoliageSec.Indices.push_back(I01); FoliageSec.Indices.push_back(I11);
+							FanArea += ComputeTriangleArea(FoliageSec.Vertices[I00].Position, FoliageSec.Vertices[I01].Position, FoliageSec.Vertices[I10].Position);
+							FanArea += ComputeTriangleArea(FoliageSec.Vertices[I10].Position, FoliageSec.Vertices[I01].Position, FoliageSec.Vertices[I11].Position);
+						}
 					}
 					return FanArea;
 				};
 
-				// Primary arched foliage spray
-				AreaCm2 += EmitSprigFan(Fwd, Side, Up, LengthCm, WidthCm);
+				const float Asym = (PhenologyOrderHash - 0.5f) * 2.0f;
+				// Primary gracefully arched curved foliage spray
+				AreaCm2 += EmitSprigFan(Origin, Fwd, Side, Up, LengthCm, WidthCm, Asym);
 
-				// Secondary intersecting cross-fan ONLY on sunlit/outer/terminal sprigs so inner crowns breathe naturally!
+				// Secondary staggered daughter spray (forks naturally ahead & slightly off-axis — NO rigid X-plane center slice!)
 				if (bEmitSecondaryCrossFan)
 				{
 					const bool bIsPinePad = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine
 						|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
 					const float CrossRollRad = bIsPinePad
-						? DegToRad(28.0f) // Flatter layered needle clouds for Huangshan & Colossal Sacred Pines
-						: DegToRad(46.0f + 16.0f * (PhenologyOrderHash - 0.5f));
-					const Vec3 Side2 = RotateAroundAxis(Side, Fwd, CrossRollRad).Normalized();
-					const Vec3 Up2 = Vec3::Cross(Fwd, Side2).Normalized();
-					const Vec3 Fwd2 = (Fwd + Up * (0.16f + 0.10f * (PhenologyOrderHash - 0.5f)) + Side * (0.10f * (PhenologyOrderHash - 0.5f))).Normalized();
-					AreaCm2 += EmitSprigFan(Fwd2, Side2, Up2, LengthCm * 0.84f, WidthCm * 0.82f);
+						? DegToRad(20.0f + 8.0f * Asym)
+						: DegToRad(26.0f + 12.0f * Asym);
+					const float YawFork = DegToRad(bIsPinePad ? 10.0f : 18.0f) * (Asym >= 0.0f ? 1.0f : -1.0f);
+					const Vec3 Fwd2 = RotateAroundAxis((Fwd + Up * (0.14f + 0.08f * Asym)).Normalized(), Up, YawFork).Normalized();
+					const Vec3 Side2 = RotateAroundAxis(Vec3::Cross(Up, Fwd2).Normalized(Side), Fwd2, CrossRollRad).Normalized();
+					const Vec3 Up2 = Vec3::Cross(Fwd2, Side2).Normalized();
+					const Vec3 ForkOrigin = Origin + Fwd * (LengthCm * 0.14f) + Side * (WidthCm * 0.06f * Asym) + Up * (LengthCm * 0.05f);
+					AreaCm2 += EmitSprigFan(ForkOrigin, Fwd2, Side2, Up2, LengthCm * 0.84f, WidthCm * 0.84f, -Asym);
 				}
 			}
 			else if (Params.Foliage.GeometryMode == ELeafGeometryMode::OpaqueSolidLeaf)
@@ -1150,6 +1235,25 @@ namespace PFT
 				if (!bEligible)
 				{
 					continue;
+				}
+				// Prevent broadleaf foliage sprigs from sprouting awkwardly directly out of thick bare trunks & primary limbs!
+				if (!bIsConifer)
+				{
+					const float MaxLeafAttachR = std::max(3.2f, Params.Trunk.BaseRadiusCm * 0.13f);
+					const float HorizDistFromTrunk = std::sqrt(Node.Position.X * Node.Position.X + Node.Position.Y * Node.Position.Y);
+					const float CrownBaseZ = TreeHeight * Clamp(Params.Trunk.CrownBaseRatio, 0.10f, 0.72f);
+					if (Node.RadiusCm > MaxLeafAttachR)
+					{
+						continue;
+					}
+					if (Node.BranchLevel == 1 && (Node.BranchNormalizedT < 0.72f || !Node.bIsTerminalTip))
+					{
+						continue;
+					}
+					if (HorizDistFromTrunk < Params.Trunk.BaseRadiusCm * 1.90f && Node.Position.Z < CrownBaseZ * 1.28f)
+					{
+						continue;
+					}
 				}
 				if (Node.LightExposure < MinLight && !Node.bIsTerminalTip)
 				{
@@ -1462,11 +1566,11 @@ namespace PFT
 			int32_t BaseSegs = 6;
 			if (Chain.Role == ETreeChainRole::SurfaceRoot)
 			{
-				BaseSegs = Params.bFastPreview ? 5 : 8;
+				BaseSegs = Params.bFastPreview ? 6 : 12;
 			}
 			else if (Chain.Role == ETreeChainRole::AerialPropRoot)
 			{
-				BaseSegs = Params.bFastPreview ? 4 : 6;
+				BaseSegs = Params.bFastPreview ? 5 : 8;
 			}
 			else
 			{

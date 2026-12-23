@@ -315,23 +315,23 @@ class BotanicalCanvas:
             sdf = np.minimum(sdf_r, sdf_a)
             cov = np.clip(sdf * (length_px * 0.42) + 0.5, 0.0, 1.0)
             cov = np.where((u < 0.0) | (~in_wedge & (sdf_a < -0.04)), 0.0, cov)
-            # Fine radiating dichotomous fan pleats/veins
-            vein_freq = np.abs(np.sin(ang * 24.0))
-            vein = (1.0 - smoothstep(0.06, 0.26, vein_freq)) * smoothstep(0.10, 0.26, r) * 0.52
+            # Subtle natural radiating dichotomous fan veins (never harsh paper pleats!)
+            vein_freq = np.abs(np.sin(ang * 26.0))
+            vein = (1.0 - smoothstep(0.04, 0.22, vein_freq)) * smoothstep(0.10, 0.28, r) * 0.16
             edge_t = np.clip(r / np.maximum(0.05, max_r), 0.0, 1.0)
             grad_t = edge_t
-            fold_shade = 0.92 + 0.14 * np.sin(ang * 16.0) * edge_t + 0.06 * (vc < 0.0)
+            fold_shade = 0.95 + 0.035 * np.sin(ang * 14.0) * edge_t + 0.04 * (vc < 0.0)
         elif kind == "redwood_needle":
             su = np.clip(u, 0.001, 0.999)
-            hw = np.where(su < 0.80, 1.0 - 0.12 * su, np.maximum(0.0, (1.0 - su) / 0.20))
+            hw = np.power(np.maximum(0.0, np.sin(np.power(su, 0.65) * math.pi)), 0.55) * (1.02 - 0.18 * su)
             sdf = hw - av
             cov = np.clip(sdf * (width_px * 0.55) + 0.5, 0.0, 1.0)
             cov = np.where((u < 0.0) | (u > 1.0), 0.0, cov)
-            mid_v = 1.0 - smoothstep(0.0, 0.18, av)
-            vein = mid_v * 0.55
+            mid_v = 1.0 - smoothstep(0.0, 0.16, av)
+            vein = mid_v * 0.36
             edge_t = np.clip(av / np.maximum(0.05, hw), 0.0, 1.0)
             grad_t = su * 0.72 + edge_t * 0.28
-            fold_shade = 0.90 + 0.18 * (1.0 - edge_t)
+            fold_shade = 0.88 + 0.22 * (1.0 - edge_t) + 0.08 * (vc < 0.0)
         elif kind == "palm_leaflet":
             # Long graceful tapering pinnate coconut palm leaflet with crisp yellow-green central midrib
             su = np.clip(u, 0.001, 0.999)
@@ -447,41 +447,43 @@ class BotanicalCanvas:
         if cov.max() <= 0.01:
             return
 
-        # Translucent radial silk veining + soft petal edge shading + deep rose center throat!
-        veins = 0.5 + 0.5 * np.sin(centered * math.pi * 10.0)
-        throat = 1.0 - smoothstep(0.06, 0.62, r)
-        inner_crimson = 1.0 - smoothstep(0.0, 0.24, r)
-        petal_overlap_shadow = np.clip(1.0 - smoothstep(0.75, 1.0, centered) * 0.10, 0.88, 1.0)
+        # Soft organic silk petal translucency (gentle multi-frequency grain, zero striped clipart lines!)
+        silk_a = 0.5 + 0.5 * np.sin(centered * math.pi * 6.0 + r * 2.2)
+        silk_b = 0.5 + 0.5 * np.sin((ang * 13.0) + r * 7.5 + float(seed) * 1.7)
+        petal_tex = 0.96 + 0.025 * silk_a + 0.015 * silk_b
+        throat = 1.0 - smoothstep(0.05, 0.68, r)
+        inner_crimson = 1.0 - smoothstep(0.0, 0.26, r)
+        petal_cup = 0.93 + 0.09 * smoothstep(0.18, 0.86, r)
+        petal_overlap_shadow = np.clip(1.0 - smoothstep(0.70, 1.0, centered) * 0.18, 0.80, 1.0)
 
-        ivory = np.asarray([0.97, 0.90, 0.92], dtype=np.float32)
-        blush = np.asarray([0.95, 0.68, 0.77], dtype=np.float32)
-        rose = np.asarray([0.82, 0.34, 0.48], dtype=np.float32)
-        outer = ivory * (1.0 - blush_amt * 0.55) + blush * (blush_amt * 0.55)
-        col = outer[None, None, :] * (1.0 - throat[:, :, None] * 0.65) + blush[None, None, :] * (throat[:, :, None] * 0.65)
-        col = col * (1.0 - inner_crimson[:, :, None] * 0.72) + rose[None, None, :] * (inner_crimson[:, :, None] * 0.72)
-        # Delicate silk petal ribs & outer petal shading
-        col *= (0.94 + 0.06 * veins - 0.05 * r)[:, :, None] * petal_overlap_shadow[:, :, None]
-        col = np.clip(col * rng.uniform(0.95, 1.03), 0.0, 1.0)
+        ivory = np.asarray([0.98, 0.94, 0.95], dtype=np.float32)
+        blush = np.asarray([0.94, 0.72, 0.79], dtype=np.float32)
+        rose = np.asarray([0.74, 0.28, 0.42], dtype=np.float32)
+        outer = ivory * (1.0 - blush_amt * 0.48) + blush * (blush_amt * 0.48)
+        col = outer[None, None, :] * (1.0 - throat[:, :, None] * 0.72) + blush[None, None, :] * (throat[:, :, None] * 0.72)
+        col = col * (1.0 - inner_crimson[:, :, None] * 0.78) + rose[None, None, :] * (inner_crimson[:, :, None] * 0.78)
+        col *= petal_tex[:, :, None] * petal_cup[:, :, None] * petal_overlap_shadow[:, :, None]
+        col = np.clip(col * rng.uniform(0.94, 1.03), 0.0, 1.0)
         self.blend_patch(x0, x1, y0, y1, col, cov)
 
-        # Crisp delicate radiating stamen filaments + tiny golden pollen anthers
-        n_stamens = int(rng.integers(14, 20))
+        # Delicate feathery curved stamen filaments + muted ochre-amber pollen anthers
+        n_stamens = int(rng.integers(14, 22))
         for k in range(n_stamens):
-            sa = (k / float(n_stamens)) * 2.0 * math.pi + rng.uniform(-0.12, 0.12)
-            sr = radius * rng.uniform(0.24, 0.44)
+            sa = (k / float(n_stamens)) * 2.0 * math.pi + rng.uniform(-0.14, 0.14)
+            sr = radius * rng.uniform(0.22, 0.42)
+            mx = cx + math.cos(sa + 0.08) * (sr * 0.55)
+            my = cy + math.sin(sa + 0.08) * (sr * 0.55) * squash_y
             tx = cx + math.cos(sa) * sr
             ty = cy + math.sin(sa) * sr * squash_y
-            # Thin filament line
-            self.draw_woody_twig([(cx, cy), (tx, ty)], max(0.8, radius * 0.012), max(0.6, radius * 0.008),
-                                 np.full((4, 4, 3), [0.95, 0.78, 0.76], dtype=np.float32), tint=(1, 1, 1), seed=k)
-            # Tiny warm golden anther dot
-            ar = max(1.6, radius * 0.032)
+            self.draw_woody_twig([(cx, cy), (mx, my), (tx, ty)], max(0.7, radius * 0.009), max(0.45, radius * 0.006),
+                                 np.full((4, 4, 3), [0.92, 0.68, 0.72], dtype=np.float32), tint=(1, 1, 1), seed=k)
+            ar = max(1.1, radius * 0.022)
             ax0, ax1, ay0, ay1 = self._bbox(tx, ty, ar + 1.5)
             if ax0 < ax1 and ay0 < ay1:
                 ayy, axx = np.mgrid[ay0:ay1, ax0:ax1].astype(np.float32)
                 ad = np.sqrt((axx - tx) ** 2 + (ayy - ty) ** 2)
                 ac = np.clip(ar + 0.5 - ad, 0.0, 1.0)
-                acol = np.full((ay1 - ay0, ax1 - ax0, 3), [0.94, 0.68, 0.16], dtype=np.float32)
+                acol = np.full((ay1 - ay0, ax1 - ax0, 3), [0.80, 0.56, 0.24], dtype=np.float32)
                 self.blend_patch(ax0, ax1, ay0, ay1, acol, ac)
 
     def draw_sakura_bud(self, cx: float, cy: float, angle: float, length: float):
@@ -719,15 +721,15 @@ def make_sakura(out_path: Path, bark_dir: Path, grain: np.ndarray):
     for i, (bx, by, ba) in enumerate([(0.20, 0.39, -2.2), (0.81, 0.32, -0.9), (0.36, 0.22, -1.9), (0.64, 0.19, -1.2), (0.51, 0.10, -1.57)]):
         c.draw_sakura_bud(S * bx, S * by, ba, S * 0.055)
 
-    # 19 asymmetric graceful Yoshino Sakura blossoms leaving exposed mahogany lenticel branchlets!
+    # 19 asymmetric 3D-angled Yoshino Sakura blossoms (varied tilt 0.50..0.96 so blossoms feel volumetric!)
     blossoms = [
-        (0.49, 0.78, 0.102, 0.90), (0.33, 0.62, 0.112, 0.94), (0.66, 0.58, 0.108, 0.88),
-        (0.20, 0.50, 0.102, 0.86), (0.45, 0.61, 0.114, 0.96), (0.78, 0.44, 0.098, 0.84),
-        (0.26, 0.40, 0.110, 0.92), (0.38, 0.46, 0.112, 0.95), (0.58, 0.47, 0.106, 0.90),
-        (0.71, 0.36, 0.104, 0.86), (0.46, 0.38, 0.116, 0.96), (0.16, 0.35, 0.090, 0.82),
-        (0.35, 0.29, 0.108, 0.94), (0.61, 0.28, 0.110, 0.92), (0.50, 0.24, 0.112, 0.96),
-        (0.76, 0.24, 0.094, 0.85), (0.29, 0.20, 0.096, 0.88), (0.55, 0.14, 0.104, 0.92),
-        (0.42, 0.14, 0.092, 0.88),
+        (0.49, 0.78, 0.102, 0.56), (0.33, 0.62, 0.112, 0.88), (0.66, 0.58, 0.108, 0.64),
+        (0.20, 0.50, 0.102, 0.72), (0.45, 0.61, 0.114, 0.94), (0.78, 0.44, 0.098, 0.58),
+        (0.26, 0.40, 0.110, 0.86), (0.38, 0.46, 0.112, 0.92), (0.58, 0.47, 0.106, 0.78),
+        (0.71, 0.36, 0.104, 0.66), (0.46, 0.38, 0.116, 0.96), (0.16, 0.35, 0.090, 0.54),
+        (0.35, 0.29, 0.108, 0.84), (0.61, 0.28, 0.110, 0.80), (0.50, 0.24, 0.112, 0.92),
+        (0.76, 0.24, 0.094, 0.62), (0.29, 0.20, 0.096, 0.70), (0.55, 0.14, 0.104, 0.82),
+        (0.42, 0.14, 0.092, 0.58),
     ]
     for i, (fx, fy, fr, sq) in enumerate(blossoms):
         c.draw_sakura_blossom(
