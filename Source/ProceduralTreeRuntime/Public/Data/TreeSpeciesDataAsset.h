@@ -459,7 +459,7 @@ struct PROCEDURALTREERUNTIME_API FTreeLODPipelineSettings
 	float LOD1MaxAreaCompensationScale = 1.38f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic LOD")
-	TArray<float> LODScreenSizes = {1.0f, 0.28f, 0.14f, 0.06f, 0.02f};
+	TArray<float> LODScreenSizes = {1.0f, 0.28f, 0.13f, 0.065f, 0.018f};
 
 	/** 8 = 8x8 octahedral views (64), 12 = 12x12 octahedral views (144) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor", meta = (ClampMin = "4", ClampMax = "16"))
@@ -470,6 +470,14 @@ struct PROCEDURALTREERUNTIME_API FTreeLODPipelineSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor")
 	bool bHemisphereOctahedron = true;
+
+	/** Use 6-triangle 3-plane 60° radial star for mid-far LOD3 (reduces oblique distortion across 360°) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor")
+	bool bLOD3ThreePlaneStar = true;
+
+	/** Disable VSM shadow casting on ultra-far LOD4 horizon Impostors to eliminate far shadow-page cost & self-shadow seams */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor")
+	bool bLOD4CastShadow = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD2 Twig Cards", meta = (ClampMin = "128", ClampMax = "1024"))
 	int32 TwigCardAtlasResolution = 512;

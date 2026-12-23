@@ -1014,6 +1014,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	UMaterialExpressionObjectPositionWS* ObjPos = AddExpr<UMaterialExpressionObjectPositionWS>(Mat, -1250, 100);
 	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1250, 140);
 	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1250, 220);
+	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1250, 270);
 
 	UMaterialExpressionScalarParameter* P_GridSize = AddScalarParam(Mat, TEXT("ImpostorGridSize"), 8.0f, -950, -520);
 	UMaterialExpressionScalarParameter* P_Hemi     = AddScalarParam(Mat, TEXT("IsHemisphereOctahedron"), 1.0f, -950, -450);
@@ -1045,6 +1046,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	UMaterialExpressionScalarParameter* P_SnowRet    = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -720, -60);
 	UMaterialExpressionScalarParameter* P_ImpPhoto   = AddScalarParam(Mat, TEXT("IsPreTintedCard"), 1.0f, -720, 10);
 	UMaterialExpressionScalarParameter* P_ImpSpec    = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.22f, -720, 80);
+	UMaterialExpressionScalarParameter* P_LOD4Shadow = AddScalarParam(Mat, TEXT("LOD4CastShadow"), 0.0f, -720, 150);
 
 	UMaterialExpressionCustom* ImpCustom = AddExpr<UMaterialExpressionCustom>(Mat, -320, -80);
 	ImpCustom->Description = TEXT("PFT_OctahedralImpostor_SeasonalSync");
@@ -1064,6 +1066,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddOut(TEXT("OutRoughness"), CMOT_Float1);
 	AddOut(TEXT("OutOpacityMask"), CMOT_Float1);
 	AddOut(TEXT("OutSSS"), CMOT_Float3);
+	AddOut(TEXT("OutShadowOpacityMask"), CMOT_Float1);
 
 	AddCustomInput(ImpCustom, TEXT("BaseTex"), TexBase);
 	AddCustomInput(ImpCustom, TEXT("NormTex"), TexNorm);
@@ -1073,6 +1076,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddCustomInput(ImpCustom, TEXT("ObjPos"), ObjPos);
 	AddCustomInput(ImpCustom, TEXT("CamPos"), CamPos);
 	AddCustomInput(ImpCustom, TEXT("VertNorm"), VertNorm);
+	AddCustomInput(ImpCustom, TEXT("VertCol"), VertCol);
 	AddCustomInput(ImpCustom, TEXT("GridSize"), P_GridSize);
 	AddCustomInput(ImpCustom, TEXT("IsHemi"), P_Hemi);
 	AddCustomInput(ImpCustom, TEXT("PID0"), PID0);
@@ -1095,6 +1099,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddCustomInput(ImpCustom, TEXT("DropTemp"), P_DropTemp);
 	AddCustomInput(ImpCustom, TEXT("SnowRet"), P_SnowRet);
 	AddCustomInput(ImpCustom, TEXT("PhotoMode"), P_ImpPhoto);
+	AddCustomInput(ImpCustom, TEXT("LOD4CastShadow"), P_LOD4Shadow);
 	AddCustomInput(ImpCustom, TEXT("SpringCol"), P_SpringCol);
 	AddCustomInput(ImpCustom, TEXT("SummerCol"), P_SummerCol);
 	AddCustomInput(ImpCustom, TEXT("AutumnCol"), P_AutumnCol);
@@ -1110,7 +1115,41 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 		"if (dot(VertNorm, CamDirWS) < 0.0f) { OrientedUV.x = 1.0f - OrientedUV.x; }\n"
 		"float2 HorzN = normalize(VertNorm.xy + float2(1e-5f, 0.0f));\n"
 		"float2 HorzV = normalize(CamDirWS.xy + float2(1e-5f, 0.0f));\n"
-		"float CardFacingWeight = smoothstep(0.69f, 0.725f, abs(dot(HorzN, HorzV)));\n"
+		"// Exact winner-take-all plane selection with canonical asymmetric tie-breaker so strictly ONE plane ever draws\n"
+		"float CardFacingWeight = 0.0f;\n"
+		"float ShadowPlaneWeight = 0.0f;\n"
+		"float2 HorzL = normalize(Parameters.CameraVector.xy + float2(1e-5f, 0.0f));\n"
+		"if (VertCol.r > 0.5f)\n"
+		"{\n"
+		"    float2 N0 = HorzN;\n"
+		"    float2 N1 = float2(HorzN.x * 0.5f - HorzN.y * 0.8660254f, HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
+		"    float2 N2 = float2(HorzN.x * 0.5f + HorzN.y * 0.8660254f, -HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
+		"    float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
+		"    float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
+		"    float2 C2 = (N2.y < -1e-4f || (abs(N2.y) <= 1e-4f && N2.x < 0.0f)) ? -N2 : N2;\n"
+		"    float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
+		"    float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
+		"    float T2 = 1e-4f * (C2.x * 1.13f + C2.y * 0.41f);\n"
+		"    float V0 = abs(dot(N0, HorzV)) + T0;\n"
+		"    float V1 = abs(dot(N1, HorzV)) + T1;\n"
+		"    float V2 = abs(dot(N2, HorzV)) + T2;\n"
+		"    CardFacingWeight = (V0 > V1 && V0 > V2) ? 1.0f : 0.0f;\n"
+		"    float L0 = abs(dot(N0, HorzL)) + T0;\n"
+		"    float L1 = abs(dot(N1, HorzL)) + T1;\n"
+		"    float L2 = abs(dot(N2, HorzL)) + T2;\n"
+		"    ShadowPlaneWeight = (L0 > L1 && L0 > L2) ? 1.0f : 0.0f;\n"
+		"}\n"
+		"else\n"
+		"{\n"
+		"    float2 N0 = HorzN;\n"
+		"    float2 N1 = float2(-HorzN.y, HorzN.x);\n"
+		"    float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
+		"    float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
+		"    float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
+		"    float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
+		"    CardFacingWeight = ((abs(dot(N0, HorzV)) + T0) > (abs(dot(N1, HorzV)) + T1)) ? 1.0f : 0.0f;\n"
+		"    ShadowPlaneWeight = ((abs(dot(N0, HorzL)) + T0) > (abs(dot(N1, HorzL)) + T1)) ? 1.0f : 0.0f;\n"
+		"}\n"
 		"FPFTOctahedralSample S = PFT_SampleOctahedralImpostor(\n"
 		"    BaseTex, BaseTexSampler, NormTex, NormTexSampler, MaskTex, MaskTexSampler,\n"
 		"    CamDirOS, OrientedUV, GridSize, IsHemi);\n"
@@ -1129,6 +1168,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 		"OutNormalWS = WorldN;\n"
 		"OutRoughness = R.Roughness;\n"
 		"OutOpacityMask = R.OpacityMask * CardFacingWeight;\n"
+		"float AllowShadow = (VertCol.b > 0.5f) ? LOD4CastShadow : 1.0f;\n"
+		"OutShadowOpacityMask = R.OpacityMask * ShadowPlaneWeight * AllowShadow;\n"
 		"OutSSS = R.SubsurfaceColor;\n"
 		"return R.Albedo;\n");
 	ImpCustom->RebuildOutputs();
@@ -1138,7 +1179,30 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	Ed->Specular.Connect(0, P_ImpSpec);
 	Ed->Normal.Connect(1, ImpCustom);
 	Ed->Roughness.Connect(2, ImpCustom);
-	Ed->OpacityMask.Connect(3, ImpCustom);
+	if (UClass* ShadowReplaceCls = StaticLoadClass(UMaterialExpression::StaticClass(), nullptr, TEXT("/Script/Engine.MaterialExpressionShadowReplace")))
+	{
+		UMaterialExpression* ShadowSwitch = NewObject<UMaterialExpression>(Mat, ShadowReplaceCls);
+		ShadowSwitch->MaterialExpressionEditorX = 40;
+		ShadowSwitch->MaterialExpressionEditorY = 120;
+		Mat->GetExpressionCollection().AddExpression(ShadowSwitch);
+
+		FStructProperty* DefaultProp = FindFProperty<FStructProperty>(ShadowReplaceCls, TEXT("Default"));
+		FStructProperty* ShadowProp  = FindFProperty<FStructProperty>(ShadowReplaceCls, TEXT("Shadow"));
+		if (DefaultProp && ShadowProp)
+		{
+			DefaultProp->ContainerPtrToValuePtr<FExpressionInput>(ShadowSwitch)->Connect(3, ImpCustom);
+			ShadowProp->ContainerPtrToValuePtr<FExpressionInput>(ShadowSwitch)->Connect(5, ImpCustom);
+			Ed->OpacityMask.Connect(0, ShadowSwitch);
+		}
+		else
+		{
+			Ed->OpacityMask.Connect(3, ImpCustom);
+		}
+	}
+	else
+	{
+		Ed->OpacityMask.Connect(3, ImpCustom);
+	}
 	Ed->SubsurfaceColor.Connect(4, ImpCustom);
 
 	// Zero-WPO static crossed octahedral Impostors: 100% VSM shadow-cache static + exact per-instance HISM ground alignment!

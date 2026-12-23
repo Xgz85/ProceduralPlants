@@ -314,7 +314,8 @@ bool FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(
 			if (MatIdx != INDEX_NONE)
 			{
 				FMeshSectionInfo SecInfo(MatIdx);
-				SecInfo.bCastShadow = true;
+				// Ultra-far LOD4 horizon Impostors disable shadow casting by default to protect VSM pages & eliminate card self-shadows
+				SecInfo.bCastShadow = (LodIdx == 4) ? Params.LOD.bLOD4CastShadow : true;
 				SecInfo.bEnableCollision = (LodIdx == 0 && Slot == PFT::ETreeMaterialSlot::Bark);
 				TargetStaticMesh->GetSectionInfoMap().Set(LodIdx, SectionIdx, SecInfo);
 				TargetStaticMesh->GetOriginalSectionInfoMap().Set(LodIdx, SectionIdx, SecInfo);
@@ -329,6 +330,22 @@ bool FTreeStaticMeshBuilder::PopulateStaticMeshFromLODs(
 	BuildParams.bFastBuild = false;
 	BuildParams.bCommitMeshDescription = true;
 	TargetStaticMesh->BuildFromMeshDescriptions(MeshDescPtrs, BuildParams);
+
+	// Re-apply LOD4 shadow policy AFTER BuildFromMeshDescriptions (UE 5.9 Build()/ResolveSectionInfo may overwrite SectionInfoMap defaults)
+	if (NumLODsToBuild > 4 && TargetStaticMesh->GetRenderData() && TargetStaticMesh->GetRenderData()->LODResources.IsValidIndex(4))
+	{
+		FStaticMeshLODResources& LOD4Res = TargetStaticMesh->GetRenderData()->LODResources[4];
+		for (int32 SecIdx = 0; SecIdx < LOD4Res.Sections.Num(); ++SecIdx)
+		{
+			FMeshSectionInfo Info = TargetStaticMesh->GetSectionInfoMap().Get(4, SecIdx);
+			Info.bCastShadow = Params.LOD.bLOD4CastShadow;
+			TargetStaticMesh->GetSectionInfoMap().Set(4, SecIdx, Info);
+			TargetStaticMesh->GetOriginalSectionInfoMap().Set(4, SecIdx, Info);
+			LOD4Res.Sections[SecIdx].bCastShadow = Params.LOD.bLOD4CastShadow;
+		}
+		UE_LOG(LogProceduralTree, Log, TEXT("Enforced LOD4 bCastShadow=%d on %d section(s) of '%s'."),
+			Params.LOD.bLOD4CastShadow ? 1 : 0, LOD4Res.Sections.Num(), *TargetStaticMesh->GetName());
+	}
 
 	BuildSimpleTrunkCollision(TargetStaticMesh, Skeleton, Params);
 

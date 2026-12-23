@@ -145,6 +145,8 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	LODPipeline.ImpostorGridSize = Core.LOD.ImpostorGridSize;
 	LODPipeline.ImpostorAtlasResolution = Core.LOD.ImpostorAtlasResolution;
 	LODPipeline.bHemisphereOctahedron = Core.LOD.bHemisphereOctahedron;
+	LODPipeline.bLOD3ThreePlaneStar = Core.LOD.bLOD3ThreePlaneStar;
+	LODPipeline.bLOD4CastShadow = Core.LOD.bLOD4CastShadow;
 	LODPipeline.TwigCardAtlasResolution = Core.LOD.TwigCardAtlasResolution;
 
 	Wind.TrunkSwayAmplitude = Core.Wind.TrunkSwayAmplitude;
@@ -269,6 +271,8 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.LOD.ImpostorGridSize = LODPipeline.ImpostorGridSize;
 	Out.LOD.ImpostorAtlasResolution = LODPipeline.ImpostorAtlasResolution;
 	Out.LOD.bHemisphereOctahedron = LODPipeline.bHemisphereOctahedron;
+	Out.LOD.bLOD3ThreePlaneStar = LODPipeline.bLOD3ThreePlaneStar;
+	Out.LOD.bLOD4CastShadow = LODPipeline.bLOD4CastShadow;
 	Out.LOD.TwigCardAtlasResolution = LODPipeline.TwigCardAtlasResolution;
 
 	Out.Wind.TrunkSwayAmplitude = Wind.TrunkSwayAmplitude;

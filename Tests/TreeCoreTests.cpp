@@ -414,11 +414,18 @@ static void TestOctahedralImpostorAndTwigBaker()
 	assert(TwigAtlas.IsValid());
 
 	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 3, true);
+		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 3, true, 3);
 	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 4, false);
-	assert(LOD3.GetTotalTriangleCount() == 4);
-	assert(LOD4.GetTotalTriangleCount() == 2);
+		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 4, true, 2);
+	const PFT::FTreeMeshData LOD4Single = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
+		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 4, false, 1);
+	assert(LOD3.GetTotalTriangleCount() == 6);
+	assert(LOD4.GetTotalTriangleCount() == 4);
+	assert(LOD4Single.GetTotalTriangleCount() == 2);
+	assert(LOD3.Sections[0].Vertices[0].Color.X > 0.5f);
+	assert(LOD4.Sections[0].Vertices[0].Color.X < 0.5f);
+	assert(LOD3.Sections[0].Vertices[0].Color.Z < 0.5f);
+	assert(LOD4.Sections[0].Vertices[0].Color.Z > 0.5f);
 	assert((LOD3.BoundingSphereCenter - ImpAtlas.BoundingSphereCenter).Length() < 1e-3f);
 	assert(std::fabs(LOD4.BoundingSphereRadius - ImpAtlas.BoundingSphereRadius) < 1e-3f);
 

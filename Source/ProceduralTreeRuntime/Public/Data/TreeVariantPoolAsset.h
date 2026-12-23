@@ -67,13 +67,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shared Materials")
 	TSoftObjectPtr<UMaterialParameterCollection> ClimateMPC;
 
-	/** Default cull start distance (cm) for HISM/ISM instances */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "500000"))
-	int32 InstanceStartCullDistanceCm = 115000;
+	/** Default cull start distance (cm) for HISM/ISM instances (3.2 km for far-horizon LOD4 forests) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "800000"))
+	int32 InstanceStartCullDistanceCm = 320000;
 
-	/** Default cull end distance (cm) for HISM/ISM instances */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "600000"))
-	int32 InstanceEndCullDistanceCm = 165000;
+	/** Default cull end distance (cm) for HISM/ISM instances (4.5 km horizon fade-out) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "1000", ClampMax = "1000000"))
+	int32 InstanceEndCullDistanceCm = 450000;
 
 	/** Hard WPO cutoff distance (cm) protecting Virtual Shadow Maps cache pages */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance", meta = (ClampMin = "500", ClampMax = "25000"))

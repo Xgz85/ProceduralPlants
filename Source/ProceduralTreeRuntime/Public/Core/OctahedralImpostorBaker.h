@@ -76,13 +76,17 @@ namespace PFT
 			bool bPhotoFoliageColor = false);
 
 		/**
-		 * Build strictly bounds-aligned LOD3 (4-tri crossed) or LOD4 (2-tri billboard) Impostor mesh.
-		 * Vertex UV1 carries (BoundingSphereRadius, BoundingSphereCenter.Z) for shader alignment.
+		 * Build strictly bounds-aligned Impostor mesh:
+		 *  - PlaneCount = 1: 2-tri single billboard card
+		 *  - PlaneCount = 2: 4-tri orthogonal cross (0°, 90°) — ultra-far LOD4 horizon
+		 *  - PlaneCount = 3: 6-tri radial star (0°, 60°, 120°) — mid-far LOD3 (max oblique angle 30°!)
+		 * Vertex UV1 carries (BoundingSphereRadius, BoundingSphereCenter.Z), Color.R encodes 3-plane star flag (1.0f = 3-plane, 0.0f = 2-plane).
 		 */
 		static FTreeMeshData BuildImpostorLODMesh(
 			const Vec3& BoundingSphereCenter,
 			float BoundingSphereRadius,
 			int32_t LODIndex,
-			bool bCrossedFourTriangles);
+			bool bCrossedFourTriangles,
+			int32_t PlaneCount = 0);
 	};
 } // namespace PFT

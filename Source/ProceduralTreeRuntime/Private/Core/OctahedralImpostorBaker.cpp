@@ -629,10 +629,16 @@ namespace PFT
 		const Vec3& BoundingSphereCenter,
 		float BoundingSphereRadius,
 		int32_t LODIndex,
-		bool bCrossedFourTriangles)
+		bool bCrossedFourTriangles,
+		int32_t PlaneCount)
 	{
 		FTreeMeshData Mesh;
 		Mesh.LODIndex = LODIndex;
+
+		const int32_t ResolvedPlanes = (PlaneCount >= 1)
+			? std::max(1, std::min(3, PlaneCount))
+			: (bCrossedFourTriangles ? 2 : 1);
+		const float LayoutFlagR = (ResolvedPlanes == 3) ? 1.0f : 0.0f;
 
 		FTreeMeshSection& ImpSec = Mesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::Impostor));
 		const float R = std::max(10.0f, BoundingSphereRadius);
@@ -663,7 +669,9 @@ namespace PFT
 				V.UV1 = Vec2(R, BoundingSphereCenter.Z);
 				V.UV2 = Vec2(BoundingSphereCenter.X, BoundingSphereCenter.Y);
 				V.UV3 = Vec2(UVs[i].X * 2.0f - 1.0f, 1.0f - UVs[i].Y * 2.0f);
-				V.Color = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
+				// Color.R = 1.0 for 3-plane 60-degree radial star (LOD3), 0.0 for 1/2-plane cross (LOD4)
+				// Color.B = 1.0 for ultra-far horizon LOD4+ (allows M_TreeImpostor_Master to guarantee zero shadow under UE 5.9 VSM & CSM)
+				V.Color = Vec4(LayoutFlagR, (ResolvedPlanes == 1) ? 1.0f : 0.0f, (LODIndex >= 4) ? 1.0f : 0.0f, 1.0f);
 				ImpSec.Vertices.push_back(V);
 			}
 			ImpSec.Indices.push_back(Base + 0);
@@ -674,12 +682,26 @@ namespace PFT
 			ImpSec.Indices.push_back(Base + 3);
 		};
 
-		// Primary billboard card (shader camera-faces it via WPO when rendering Impostor,
-		// and crosses 2 planes at LOD3 for accurate non-camera shadow projection!)
-		AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0f, -1.0f, 0.0f));
-		if (bCrossedFourTriangles)
+		// Zero-WPO static radial cards preserve full tree width across 360° random instance yaw and keep VSM cache static!
+		if (ResolvedPlanes == 3)
 		{
-			AddCard(Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(1.0f, 0.0f, 0.0f));
+			// 3-plane 60° radial star (0°, 60°, 120°): max oblique view angle is only 30° (cos 30° = 0.866)!
+			const Vec3 Up(0.0f, 0.0f, 1.0f);
+			for (int32_t p = 0; p < 3; ++p)
+			{
+				const float Ang = static_cast<float>(p) * (Pi / 3.0f);
+				const Vec3 Right(std::cos(Ang), std::sin(Ang), 0.0f);
+				const Vec3 Normal(std::sin(Ang), -std::cos(Ang), 0.0f);
+				AddCard(Right, Up, Normal);
+			}
+		}
+		else
+		{
+			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0f, -1.0f, 0.0f));
+			if (ResolvedPlanes >= 2)
+			{
+				AddCard(Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(1.0f, 0.0f, 0.0f));
+			}
 		}
 
 		Mesh.ComputeBoundsAndSphere();

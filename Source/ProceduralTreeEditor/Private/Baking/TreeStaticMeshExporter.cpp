@@ -202,11 +202,12 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron,
 		&CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
 
+	// Mid-far LOD3 (~180m-750m): 6-triangle 3-plane 60° radial star (max oblique angle 30°, zero WPO, crisp 360° width)
 	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, /*bCrossedFourTriangles=*/true);
-	// Use 4-triangle orthogonal crossed planes for zero-WPO LOD4 so all 360-degree random tree yaws stay full-width with zero VSM shadow invalidation!
+		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, true, Params.LOD.bLOD3ThreePlaneStar ? 3 : 2);
+	// Ultra-far LOD4 (~750m-4.5km): 4-triangle 2-plane orthogonal cross (zero WPO, zero VSM shadow invalidation by default)
 	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, /*bCrossedFourTriangles=*/true);
+		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, true, 2);
 
 	// 3. Save baked atlas textures
 	const FString TexFolder = OutputPackageFolder / TEXT("Textures");
@@ -349,6 +350,7 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorGridSize")), static_cast<float>(ImpostorAtlas.GridSize));
 		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsHemisphereOctahedron")), ImpostorAtlas.bHemisphere ? 1.0f : 0.0f);
 		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
+		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LOD4CastShadow")), Params.LOD.bLOD4CastShadow ? 1.0f : 0.0f);
 		ApplySpeciesPhenologyParamsToMIC(ImpMIC, Params);
 		ImpMIC->PostEditChange();
 		SavePackageToDisk(ImpMIC);

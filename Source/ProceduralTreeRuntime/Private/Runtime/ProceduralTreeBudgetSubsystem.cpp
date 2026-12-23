@@ -121,10 +121,10 @@ void UProceduralTreeBudgetSubsystem::ApplyScalabilityTier(ETreePerformanceTier T
 	switch (Tier)
 	{
 	case ETreePerformanceTier::Low:
-		WpoDist = 1800; SssDist = 2500.0f; NormDist = 1500.0f; CullScale = 0.60f;
+		WpoDist = 1800; SssDist = 2500.0f; NormDist = 1500.0f; CullScale = 0.35f;
 		break;
 	case ETreePerformanceTier::Medium:
-		WpoDist = 2800; SssDist = 4200.0f; NormDist = 2400.0f; CullScale = 0.80f;
+		WpoDist = 2800; SssDist = 4200.0f; NormDist = 2400.0f; CullScale = 0.60f;
 		break;
 	case ETreePerformanceTier::High:
 		WpoDist = 4000; SssDist = 6000.0f; NormDist = 3500.0f; CullScale = 1.00f;
@@ -133,7 +133,7 @@ void UProceduralTreeBudgetSubsystem::ApplyScalabilityTier(ETreePerformanceTier T
 		WpoDist = 6500; SssDist = 9000.0f; NormDist = 5500.0f; CullScale = 1.35f;
 		break;
 	case ETreePerformanceTier::Cinematic:
-		WpoDist = 12000; SssDist = 16000.0f; NormDist = 9000.0f; CullScale = 2.00f;
+		WpoDist = 12000; SssDist = 16000.0f; NormDist = 9000.0f; CullScale = 1.80f;
 		break;
 	}
 

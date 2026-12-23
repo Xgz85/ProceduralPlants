@@ -281,10 +281,14 @@ namespace PFT
 		ENanitePreservationChoice NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
 		float LOD1InteriorPruneRatio = 0.45f;
 		float LOD1MaxAreaCompensationScale = 1.35f;
-		std::array<float, 5> LODScreenSizes{1.0f, 0.28f, 0.14f, 0.06f, 0.02f};
+		std::array<float, 5> LODScreenSizes{1.0f, 0.28f, 0.13f, 0.065f, 0.018f};
 		int32_t ImpostorGridSize = 8;
 		int32_t ImpostorAtlasResolution = 1024;
 		bool bHemisphereOctahedron = true;
+		/** Use 6-triangle 3-plane 60° radial star for mid-far LOD3 (reduces max oblique angle from 45° to 30°) */
+		bool bLOD3ThreePlaneStar = true;
+		/** Disable dynamic shadow casting on ultra-far LOD4 horizon Impostors (>800m–4.5km) to save VSM pages & prevent card self-shadows */
+		bool bLOD4CastShadow = false;
 		int32_t TwigCardAtlasResolution = 512;
 	};
 
