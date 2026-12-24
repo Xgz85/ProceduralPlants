@@ -702,22 +702,26 @@ namespace PFT
 			const FTreeBranchChain& Chain,
 			const FTreeCoreParams& Params,
 			float WidthScale,
-			int32_t AxialStride)
+			int32_t AxialStride,
+			bool bHighDetailNanite = false)
 		{
 			if (Chain.NodeIds.size() < 2)
 			{
 				return 0.0f;
 			}
 			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
-			const float TransferW = Clamp(Params.Foliage.CanopyNormalTransferWeight, 0.0f, 1.0f);
+			const float TransferW = bHighDetailNanite
+				? std::min(0.16f, Clamp(Params.Foliage.CanopyNormalTransferWeight, 0.0f, 1.0f))
+				: Clamp(Params.Foliage.CanopyNormalTransferWeight, 0.0f, 1.0f);
 			const float FlutterAmp = Clamp(Params.Wind.LeafFlutterAmplitude, 0.0f, 2.5f);
 			const float FrondWidth = std::max(85.0f, Params.Foliage.LeafWidthCm * WidthScale);
 			const uint32_t BaseIdx = static_cast<uint32_t>(FoliageSec.Vertices.size());
+			const int32_t EffStride = bHighDetailNanite ? 1 : AxialStride;
 
 			std::vector<int32_t> SampledNodes;
 			for (size_t k = 0; k < Chain.NodeIds.size(); ++k)
 			{
-				if (k == 0 || k + 1 == Chain.NodeIds.size() || AxialStride <= 1 || (static_cast<int32_t>(k) % AxialStride == 0))
+				if (k == 0 || k + 1 == Chain.NodeIds.size() || EffStride <= 1 || (static_cast<int32_t>(k) % EffStride == 0))
 				{
 					SampledNodes.push_back(Chain.NodeIds[k]);
 				}
@@ -725,6 +729,7 @@ namespace PFT
 			const size_t Count = SampledNodes.size();
 			if (Count < 2) return 0.0f;
 
+			const uint32_t ColCount = bHighDetailNanite ? 5u : 3u;
 			for (size_t k = 0; k < Count; ++k)
 			{
 				const FTreeNode& N = Skeleton.Nodes[static_cast<size_t>(SampledNodes[k])];
@@ -738,7 +743,7 @@ namespace PFT
 				// Taper base & tip slightly to hug palm frond blade outline
 				const float WidthEnv = Lerp(0.45f, 1.0f, SmoothStep(0.0f, 0.24f, Frac)) * Lerp(1.0f, 0.30f, SmoothStep(0.76f, 1.0f, Frac));
 				const float HalfW = FrondWidth * 0.5f * WidthEnv;
-				const float VTroughDrop = HalfW * 0.26f * std::sin(Frac * Pi * 0.90f + 0.12f);
+				const float ArchDrop = HalfW * (bHighDetailNanite ? 0.34f : 0.26f) * std::sin(Frac * Pi * 0.90f + 0.12f);
 
 				const float Height01 = Saturate(N.Position.Z / TreeHeight);
 				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
@@ -746,39 +751,67 @@ namespace PFT
 				const float FlutterW = Saturate(Lerp(0.10f, 1.0f, Frac) * FlutterAmp);
 				const float SafeV = Lerp(0.98f, 0.02f, Frac);
 
-				// 3 vertices per cross-section: Left edge, Raised/Trough Central Rachis, Right edge
-				const float SideOffsets[3] = {-HalfW, 0.0f, HalfW};
-				const float UpOffsets[3] = {-VTroughDrop, 0.0f, -VTroughDrop};
-				const float UCoords[3] = {0.03f, 0.50f, 0.97f};
-				const Vec3 NormHints[3] = {
-					(Up - Side * 0.42f).Normalized(),
-					Up,
-					(Up + Side * 0.42f).Normalized()
-				};
-
-				for (int32_t j = 0; j < 3; ++j)
+				if (bHighDetailNanite)
 				{
-					const Vec3 Pos = N.Position + Side * SideOffsets[j] + Up * UpOffsets[j];
-					const Vec3 CanopyN = (Pos - Skeleton.CanopyCenter).Normalized(Vec3(0.0f, 0.0f, 1.0f));
-					FTreeVertex V;
-					V.Position = Pos;
-					V.Normal = Vec3::Lerp(NormHints[j], CanopyN, TransferW * 0.45f).Normalized(Up);
-					V.Tangent = Side;
-					V.UV0 = Vec2(UCoords[j], SafeV);
-					V.UV1 = Vec2(Saturate((Pos - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm)), Height01);
-					V.UV2 = Vec2(1.0f, Chain.WindPhase01);
-					V.UV3 = Vec2(Frac, Saturate(N.LightExposure));
-					V.Color = Vec4(TrunkWindW, BranchWindW, FlutterW, Chain.WindPhase01);
-					FoliageSec.Vertices.push_back(V);
+					// Smooth 5-column parabolic feather arch for Nanite Voxel palm fronds
+					const float XFracs[5]  = {-1.0f, -0.50f, 0.0f, 0.50f, 1.0f};
+					const float UCoords[5] = {0.03f, 0.265f, 0.50f, 0.735f, 0.97f};
+					for (int32_t j = 0; j < 5; ++j)
+					{
+						const float xf = XFracs[j];
+						const float drop = -ArchDrop * std::pow(std::fabs(xf), 1.55f);
+						const float slope = (xf == 0.0f) ? 0.0f : ((xf > 0.0f ? 1.0f : -1.0f) * 0.58f * std::pow(std::fabs(xf), 0.55f));
+						const Vec3 GeoN = (Up + Side * slope).Normalized(Up);
+						const Vec3 Pos = N.Position + Side * (xf * HalfW) + Up * drop;
+						const Vec3 CanopyN = (Pos - Skeleton.CanopyCenter).Normalized(Vec3(0.0f, 0.0f, 1.0f));
+						FTreeVertex V;
+						V.Position = Pos;
+						V.Normal = Vec3::Lerp(GeoN, CanopyN, TransferW).Normalized(GeoN);
+						V.Tangent = Side;
+						V.UV0 = Vec2(UCoords[j], SafeV);
+						V.UV1 = Vec2(Saturate((Pos - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm)), Height01);
+						V.UV2 = Vec2(1.0f, Chain.WindPhase01);
+						V.UV3 = Vec2(Frac, Saturate(N.LightExposure));
+						V.Color = Vec4(TrunkWindW, BranchWindW, FlutterW, Chain.WindPhase01);
+						FoliageSec.Vertices.push_back(V);
+					}
+				}
+				else
+				{
+					// 3 vertices per cross-section: Left edge, Central Rachis, Right edge
+					const float SideOffsets[3] = {-HalfW, 0.0f, HalfW};
+					const float UpOffsets[3] = {-ArchDrop, 0.0f, -ArchDrop};
+					const float UCoords[3] = {0.03f, 0.50f, 0.97f};
+					const Vec3 NormHints[3] = {
+						(Up - Side * 0.42f).Normalized(),
+						Up,
+						(Up + Side * 0.42f).Normalized()
+					};
+
+					for (int32_t j = 0; j < 3; ++j)
+					{
+						const Vec3 Pos = N.Position + Side * SideOffsets[j] + Up * UpOffsets[j];
+						const Vec3 CanopyN = (Pos - Skeleton.CanopyCenter).Normalized(Vec3(0.0f, 0.0f, 1.0f));
+						FTreeVertex V;
+						V.Position = Pos;
+						V.Normal = Vec3::Lerp(NormHints[j], CanopyN, TransferW * 0.45f).Normalized(Up);
+						V.Tangent = Side;
+						V.UV0 = Vec2(UCoords[j], SafeV);
+						V.UV1 = Vec2(Saturate((Pos - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm)), Height01);
+						V.UV2 = Vec2(1.0f, Chain.WindPhase01);
+						V.UV3 = Vec2(Frac, Saturate(N.LightExposure));
+						V.Color = Vec4(TrunkWindW, BranchWindW, FlutterW, Chain.WindPhase01);
+						FoliageSec.Vertices.push_back(V);
+					}
 				}
 			}
 
 			float TotalArea = 0.0f;
 			for (size_t k = 0; k + 1 < Count; ++k)
 			{
-				const uint32_t R0 = BaseIdx + static_cast<uint32_t>(k) * 3u;
-				const uint32_t R1 = BaseIdx + static_cast<uint32_t>(k + 1) * 3u;
-				for (uint32_t side = 0; side < 2; ++side)
+				const uint32_t R0 = BaseIdx + static_cast<uint32_t>(k) * ColCount;
+				const uint32_t R1 = BaseIdx + static_cast<uint32_t>(k + 1) * ColCount;
+				for (uint32_t side = 0; side + 1u < ColCount; ++side)
 				{
 					const uint32_t A = R0 + side;
 					const uint32_t B = R1 + side;
@@ -1131,9 +1164,31 @@ namespace PFT
 			}
 		}
 
+		/** True for dual-variant side-by-side single-leaf atlases (Left U=[0..0.5] mature, Right U=[0.5..1] young) */
+		bool IsDualVariantSingleLeafAtlas(EFoliageSprigStyle Style)
+		{
+			return Style == EFoliageSprigStyle::OakLobedSprig
+				|| Style == EFoliageSprigStyle::MaplePalmateSprig
+				|| Style == EFoliageSprigStyle::BirchSerratedSprig
+				|| Style == EFoliageSprigStyle::WillowHangingFrond;
+		}
+
+		/** True for wide palmate, fan, digitate-compound, or irregular conifer spray silhouettes that need a wide 3D contour */
+		bool IsWideSingleLeafContour(EFoliageSprigStyle Style)
+		{
+			return Style == EFoliageSprigStyle::MaplePalmateSprig
+				|| Style == EFoliageSprigStyle::GinkgoFanSprig
+				|| Style == EFoliageSprigStyle::BaobabCompoundSprig
+				|| Style == EFoliageSprigStyle::PineNeedleFan
+				|| Style == EFoliageSprigStyle::SpruceNeedleSpray
+				|| Style == EFoliageSprigStyle::CypressScaleSpray
+				|| Style == EFoliageSprigStyle::AcaciaBipinnateSpray
+				|| Style == EFoliageSprigStyle::RedwoodFlatSpray;
+		}
+
 		/**
-		 * Emit a single real 3D contoured leaf blade (4x3 = 12 verts, 12 tris) tightly wrapping a real studio macro leaf scan.
-		 * Compact 12-tri budget allows 40k-55k individual 3D leaves per hero tree for billowing natural crown fullness under Nanite.
+		 * Emit a single real 3D contoured leaf blade or needle spray (4x3 = 12 verts, 12 tris) tightly wrapping a single-leaf/spray scan.
+		 * Compact 12-tri budget supports 35k-60k individual 3D leaves per hero tree for billowing crown fullness under UE 5.9 Nanite Voxels.
 		 */
 		float AppendSingle3DContouredLeaf(
 			FTreeMeshSection& FoliageSec,
@@ -1155,13 +1210,14 @@ namespace PFT
 			float BranchLevelNorm,
 			float WindPhase01,
 			float PhenologyOrderHash,
-			float NodeLightExposure)
+			float NodeLightExposure,
+			bool bWideContour = false)
 		{
 			const Vec3 Fwd = ForwardDir.Normalized(Vec3(1.0f, 0.0f, 0.0f));
 			const Vec3 Side = Vec3::Cross(UpDir, Fwd).Normalized(Vec3(0.0f, 1.0f, 0.0f));
 			const Vec3 Up = Vec3::Cross(Fwd, Side).Normalized();
 
-			// Keep per-leaf geometric normals largely independent (0.06..0.22 canopy blend max) so real 3D sunlight & specular pop!
+			// Keep per-leaf geometric normals largely independent (0.06..0.20 canopy blend max) so real 3D sunlight & specular pop!
 			const float TransferW = std::min(0.20f, Clamp(Params.Foliage.CanopyNormalTransferWeight, 0.0f, 1.0f));
 			const float FlutterAmp = Clamp(Params.Wind.LeafFlutterAmplitude, 0.0f, 2.5f);
 			const float LightAO = Saturate(NodeLightExposure);
@@ -1171,7 +1227,9 @@ namespace PFT
 			const uint32_t BaseIdx = static_cast<uint32_t>(FoliageSec.Vertices.size());
 			const float YFracs[4]   = {0.00f, 0.30f, 0.68f, 1.00f};
 			const float VCoords[4]  = {0.98f, 0.69f, 0.31f, 0.02f};
-			const float HalfWEnv[4] = {0.16f, 0.88f, 1.02f, 0.48f};
+			const float NarrowEnv[4]= {0.16f, 0.88f, 1.02f, 0.48f};
+			const float WideEnv[4]  = {0.82f, 1.02f, 1.04f, 0.96f};
+			const float* HalfWEnv   = bWideContour ? WideEnv : NarrowEnv;
 			const float XCols[3]    = {-1.0f, 0.0f, 1.0f};
 			const float UCols[3]    = {UMin, 0.5f * (UMin + UMax), UMax};
 
@@ -1184,12 +1242,12 @@ namespace PFT
 				{
 					const float xCol = XCols[rx];
 					const float xf = xCol * HalfWEnv[ry];
-					const float cupZ = std::fabs(xCol) * (WidthCm * 0.13f * FoldScale) * (0.28f + 0.72f * std::sin(yf * Pi * 0.92f))
-						+ xCol * std::sin(yf * Pi * 2.1f + WavePhase) * (WidthCm * 0.052f);
+					const float cupZ = std::fabs(xCol) * (WidthCm * (bWideContour ? 0.10f : 0.13f) * FoldScale) * (0.28f + 0.72f * std::sin(yf * Pi * 0.92f))
+						+ xCol * std::sin(yf * Pi * 2.1f + WavePhase) * (WidthCm * (bWideContour ? 0.042f : 0.052f));
 					const Vec3 LocalPos = Origin + Fwd * (yf * LengthCm) + Side * (xf * WidthCm * 0.5f) + Up * (archZ + cupZ);
 
 					const float dArchDy = std::cos(yf * Pi * 0.80f) * (0.24f * ArchSign) - 1.75f * std::pow(std::max(0.02f, yf), 0.75f) * (0.20f * CurlScale);
-					const Vec3 GeoN = (Up - Side * (xCol * 0.30f * FoldScale) - Fwd * dArchDy).Normalized(Up);
+					const Vec3 GeoN = (Up - Side * (xCol * (bWideContour ? 0.24f : 0.30f) * FoldScale) - Fwd * dArchDy).Normalized(Up);
 					Vec3 CanopyDir = LocalPos - CanopyCenter;
 					CanopyDir.Z = std::max(CanopyDir.Z, -CanopyRadiusCm * 0.20f);
 					const Vec3 CanopyN = CanopyDir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
@@ -1229,6 +1287,98 @@ namespace PFT
 				}
 			}
 			return AreaCm2;
+		}
+
+		/** Emit real cascading 3D curved narrow lanceolate willow leaves along a hanging WeepingCurtain chain. */
+		float AppendWeepingCurtainNanite3DLeaves(
+			FTreeMeshSection& FoliageSec,
+			const FTreeSkeleton& Skeleton,
+			const FTreeBranchChain& Chain,
+			const FTreeCoreParams& Params,
+			float WidthScale,
+			uint64_t Seed,
+			int32_t& OutLeafCount)
+		{
+			if (Chain.NodeIds.size() < 2)
+			{
+				return 0.0f;
+			}
+			Rng Random(Seed ^ static_cast<uint64_t>(Chain.BranchId) * 2654435761ULL ^ 0x51A7F3ULL);
+			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
+			const float FlutterAmp = Clamp(Params.Wind.LeafFlutterAmplitude, 0.0f, 2.5f);
+			const float LeafBaseLen = Clamp(Params.Foliage.LeafLengthCm * WidthScale, 15.0f, 26.0f);
+			// T_Single_WillowLeaf occupies ~42% of its 512px half-slot width, so quad width ~0.60*len yields a delicate lanceolate willow leaf!
+			const float LeafBaseWid = std::max(8.5f, LeafBaseLen * 0.60f);
+
+			float TotalArea = 0.0f;
+			float AccDist = 0.0f;
+			float NextStep = Random.NextRange(5.0f, 11.0f);
+			const float BaseAz = Random.NextRange(0.0f, TwoPi);
+			int32_t Emitted = 0;
+			constexpr int32_t MaxLeavesPerChain = 40;
+
+			for (size_t k = 0; k + 1 < Chain.NodeIds.size() && Emitted < MaxLeavesPerChain; ++k)
+			{
+				const FTreeNode& N0 = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds[k])];
+				const FTreeNode& N1 = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds[k + 1])];
+				const float SegLen = (N1.Position - N0.Position).Length();
+				const float PrevDist = AccDist;
+				AccDist += SegLen;
+				while (NextStep <= AccDist && Emitted < MaxLeavesPerChain)
+				{
+					const float T = (SegLen > 1e-4f) ? Saturate((NextStep - PrevDist) / SegLen) : 0.0f;
+					const Vec3 Pos = Vec3::Lerp(N0.Position, N1.Position, T);
+					const float Frac = static_cast<float>(k) / static_cast<float>(Chain.NodeIds.size() - 1);
+					const float Height01 = Saturate(Pos.Z / TreeHeight);
+					const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
+					const float BranchWindW = Saturate(Lerp(N0.BranchWindWeight, N1.BranchWindWeight, T) * Params.Wind.BranchBendAmplitude);
+					const float Exposure = Lerp(N0.LightExposure, N1.LightExposure, T);
+
+					// Alternate drooping opposite pairs spiraling along the slender pendulous withe
+					const int32_t PairSize = (Emitted + 1 < MaxLeavesPerChain) ? 2 : 1;
+					const float PairAz = BaseAz + static_cast<float>(Emitted) * GoldenAngleRad;
+					for (int32_t p = 0; p < PairSize; ++p)
+					{
+						const float Az = PairAz + static_cast<float>(p) * Pi + Random.NextRange(-0.28f, 0.28f);
+						const Vec3 Radial(std::cos(Az), std::sin(Az), 0.0f);
+						const Vec3 LeafFwd = (Radial * Random.NextRange(0.32f, 0.56f) + Vec3(0.0f, 0.0f, Random.NextRange(-0.92f, -0.72f))).Normalized();
+						const Vec3 LeafUp = (Radial * 0.85f + Vec3(0.0f, 0.0f, 0.35f)).Normalized();
+						const float RollRad = DegToRad(Random.NextRange(-36.0f, 36.0f));
+						const Vec3 RolledUp = RotateAroundAxis(LeafUp, LeafFwd, RollRad).Normalized(LeafUp);
+						const float Jitter = Random.NextRange(0.78f, 1.24f) * Lerp(1.08f, 0.72f, SmoothStep(0.65f, 1.0f, Frac));
+						const bool bYoung = (Random.NextFloat() < Lerp(0.28f, 0.76f, Frac));
+						const float UMin = bYoung ? 0.515f : 0.015f;
+						const float UMax = bYoung ? 0.985f : 0.485f;
+						const float WillowHash = Saturate(Lerp(Chain.WindPhase01, Random.NextFloat(), 0.72f));
+						TotalArea += AppendSingle3DContouredLeaf(
+							FoliageSec,
+							Pos + Radial * 0.35f,
+							LeafFwd,
+							RolledUp,
+							LeafBaseLen * Jitter,
+							LeafBaseWid * Jitter,
+							UMin,
+							UMax,
+							Random.NextRange(0.0f, TwoPi),
+							(Random.NextFloat() < 0.65f) ? 1.0f : -1.0f,
+							Params,
+							Skeleton.CanopyCenter,
+							Skeleton.CanopyRadiusCm,
+							TreeHeight,
+							TrunkWindW,
+							BranchWindW,
+							1.0f,
+							Chain.WindPhase01,
+							WillowHash,
+							Saturate(Exposure * FlutterAmp > 0.0f ? Exposure : 0.75f),
+							/*bWideContour=*/false);
+						++Emitted;
+						++OutLeafCount;
+					}
+					NextStep += Random.NextRange(13.0f, 20.0f);
+				}
+			}
+			return TotalArea;
 		}
 
 		/**
@@ -1398,13 +1548,13 @@ namespace PFT
 			int32_t GlobalLeafCounter = 0;
 			float TotalLeafArea = 0.0f;
 
-			// 1. Emit cascading 3D Weeping Willow curtains & arched Coconut Palm fronds
+			// 1. Emit cascading 3D Weeping Willow curtains (individual 3D leaves under Nanite3D!) & arched Coconut Palm fronds
 			int32_t CurtainIdx = 0;
 			for (const FTreeBranchChain& Chain : Skeleton.Chains)
 			{
 				if (Chain.Role == ETreeChainRole::PalmFrond)
 				{
-					TotalLeafArea += AppendPalmFrondRibbon(FoliageSec, Skeleton, Chain, Params, LeafAreaScaleMultiplier, bSkipLOD1Pruned ? 2 : 1);
+					TotalLeafArea += AppendPalmFrondRibbon(FoliageSec, Skeleton, Chain, Params, LeafAreaScaleMultiplier, bSkipLOD1Pruned ? 2 : 1, bIsNanite3D);
 					++OutMesh.LeafInstanceCount;
 					continue;
 				}
@@ -1417,15 +1567,29 @@ namespace PFT
 				{
 					continue;
 				}
-				TotalLeafArea += AppendWeepingCurtainRibbons(
-					FoliageSec,
-					Skeleton,
-					Chain,
-					Params,
-					/*bCrossedTwoPlanes=*/!bSkipLOD1Pruned,
-					LeafAreaScaleMultiplier,
-					Seed);
-				++OutMesh.LeafInstanceCount;
+				if (bIsNanite3D)
+				{
+					TotalLeafArea += AppendWeepingCurtainNanite3DLeaves(
+						FoliageSec,
+						Skeleton,
+						Chain,
+						Params,
+						LeafAreaScaleMultiplier,
+						Seed,
+						OutMesh.LeafInstanceCount);
+				}
+				else
+				{
+					TotalLeafArea += AppendWeepingCurtainRibbons(
+						FoliageSec,
+						Skeleton,
+						Chain,
+						Params,
+						/*bCrossedTwoPlanes=*/!bSkipLOD1Pruned,
+						LeafAreaScaleMultiplier,
+						Seed);
+					++OutMesh.LeafInstanceCount;
+				}
 			}
 
 			// 2. Emit phyllotaxis botanical sprigs along eligible TrunkOrBranch shoots
@@ -1497,14 +1661,18 @@ namespace PFT
 				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
 				const float BranchWindW = Saturate(Node.BranchWindWeight * Params.Wind.BranchBendAmplitude);
 
+				const bool bIsFlatUmbrella = (Params.Architecture == ETreeArchitectureModel::FlatTopUmbrella);
+				const bool bIsConiferLike = bIsConifer || bIsCloudPine || bIsFlatUmbrella;
 				const float TipBonusF = bIsNanite3D
-					? (bIsSakura3D ? 3.5f : 12.0f)
+					? (bIsSakura3D ? 3.5f
+						: (bIsConiferLike ? 2.0f
+							: ((Params.Architecture == ETreeArchitectureModel::PendulousWeeping) ? 4.0f : 11.0f)))
 					: ((Params.Foliage.FoliageDensity * LeafMul >= 0.90f) ? (bIsSprigMode ? 1.1f : 2.0f) : 0.0f);
 				float NodeLeavesF = ExactBaseLeaves + (Node.bIsTerminalTip ? TipBonusF : 0.0f);
 				if (Params.Architecture == ETreeArchitectureModel::PendulousWeeping)
 				{
 					// Lush upper willow canopy draping smoothly into cascading curtains below
-					NodeLeavesF = std::max(2.0f * LeafMul, NodeLeavesF * 0.68f);
+					NodeLeavesF = std::max((bIsNanite3D ? 6.0f : 2.0f) * LeafMul, NodeLeavesF * 0.68f);
 				}
 				int32_t NumLeavesHere = static_cast<int32_t>(std::floor(NodeLeavesF));
 				if (Random.NextFloat() < (NodeLeavesF - static_cast<float>(NumLeavesHere)))
@@ -1523,31 +1691,31 @@ namespace PFT
 				const float BaseAzimuth = Random.NextRange(0.0f, TwoPi);
 				const Vec3 ParentPos = (Node.ParentId >= 0) ? Skeleton.Nodes[static_cast<size_t>(Node.ParentId)].Position : (Node.Position - ShootDir * 15.0f);
 
-				// Pre-generate 3-4 woody sub-twiglet hubs per node for Nanite3D so billowing outer leaf/blossom clusters
-				// stay 100% physically tethered to dark wooden twigs with zero floating silhouettes in upward backlit shots!
+				// Pre-generate 3-4 short blunt woody sub-twiglet hubs per node for deciduous broadleaves under Nanite3D.
+				// Disabled on evergreen conifers & Acacia flat-tops so needle sprays sit directly on lateral shoots with zero spikes!
 				constexpr int32_t MaxSubHubs = 4;
 				Vec3 SubHubs[MaxSubHubs];
 				int32_t NumSubHubs = 0;
-				if (bIsNanite3D)
+				if (bIsNanite3D && !bIsConiferLike)
 				{
 					NumSubHubs = Node.bIsTerminalTip ? 4 : 3;
 					for (int32_t h = 0; h < NumSubHubs; ++h)
 					{
 						const float HAng = BaseAzimuth + static_cast<float>(h) * (TwoPi / static_cast<float>(NumSubHubs)) + Random.NextRange(-0.35f, 0.35f);
 						const Vec3 HRad = (ShootT * std::cos(HAng) + ShootB * std::sin(HAng)).Normalized();
-						const float HLen = Random.NextRange(10.0f, bIsSakura3D ? 20.0f : 26.0f);
+						const float HLen = Random.NextRange(8.5f, bIsSakura3D ? 18.0f : 21.0f);
 						const float HAlong = Random.NextRange(0.35f, 1.0f);
 						const Vec3 HBase = Vec3::Lerp(ParentPos, Node.Position, HAlong);
 						const Vec3 HDir = (HRad * 0.78f + ShootDir * (Node.bIsTerminalTip ? 0.65f : 0.30f) + Vec3(0.0f, 0.0f, Random.NextRange(-0.08f, 0.38f))).Normalized(HRad);
 						const Vec3 HTip = HBase + HDir * HLen;
 						SubHubs[h] = HTip;
 
-						// Short blunt fine woody spur twig (R1=0.28cm, zero toothpick needles in winter!)
+						// Short blunt fine woody spur twig (R1=0.32cm, zero toothpick needles in winter!)
 						Vec3 ST, SB;
 						BuildOrthonormalBasis(HDir, ST, SB);
 						const uint32_t SBase = static_cast<uint32_t>(BarkSec.Vertices.size());
-						const float R0 = std::min(0.66f, std::max(0.34f, Node.RadiusCm * 0.42f));
-						const float R1 = 0.28f;
+						const float R0 = std::min(0.66f, std::max(0.38f, Node.RadiusCm * 0.42f));
+						const float R1 = 0.32f;
 						for (int32_t ring = 0; ring < 2; ++ring)
 						{
 							const Vec3 RP = (ring == 0) ? HBase : HTip;
@@ -1624,10 +1792,10 @@ namespace PFT
 					// Species-tailored foliage orientation for unmistakable real-world silhouettes!
 					if (bIsCloudPine)
 					{
-						// Huangshan Pine cloud pads: fan needle clusters out horizontally/slightly upward along flat layered tops!
+						// Huangshan Pine cloud pads: sculptural domed bonsai cushions radiating upward & outward!
 						Vec3 Horiz = Vec3(LeafFwd.X, LeafFwd.Y, 0.0f);
 						if (Horiz.LengthSq() < 0.04f) Horiz = Vec3(std::cos(Azimuth), std::sin(Azimuth), 0.0f);
-						LeafFwd = (Horiz.Normalized() * 0.88f + Vec3(0.0f, 0.0f, Random.NextRange(0.08f, 0.42f))).Normalized();
+						LeafFwd = (Horiz.Normalized() * 0.80f + Vec3(0.0f, 0.0f, Random.NextRange(bIsNanite3D ? 0.14f : 0.08f, bIsNanite3D ? 0.68f : 0.42f))).Normalized();
 					}
 					else if (Params.Architecture == ETreeArchitectureModel::FastigiateColumnar)
 					{
@@ -1668,22 +1836,30 @@ namespace PFT
 
 					Vec3 LeafUp = (Vec3(0.0f, 0.0f, 1.0f) + (AttachPos - Skeleton.CanopyCenter).Normalized() * 0.32f).Normalized();
 
-					// Spruce sprays taper cleanly toward the top spire; Willow dome sprigs stay delicate above hanging curtains
+					// Spruce sprays taper cleanly toward the top spire; Nanite3D Willow dome matches cascading curtain leaves
 					const float SpireScale = bIsConifer
 						? Lerp(1.12f, 0.56f, SmoothStep(0.35f, 0.98f, Height01))
-						: ((Params.Architecture == ETreeArchitectureModel::PendulousWeeping) ? 0.52f : 1.0f);
+						: ((Params.Architecture == ETreeArchitectureModel::PendulousWeeping) ? (bIsNanite3D ? 0.86f : 0.52f) : 1.0f);
 					const float SizeJitter = Random.NextRange(0.80f, 1.24f) * LeafAreaScaleMultiplier * SpireScale;
 					const float LeafLen = Params.Foliage.LeafLengthCm * SizeJitter;
 					const float LeafWid = Params.Foliage.LeafWidthCm * SizeJitter;
 					const float PhenologyHash = Saturate(Lerp(Node.WindPhase01, Random.NextFloat(), 0.55f));
 
-					// Anchor botanical sprigs right onto their woody shoot; Nanite3D anchors rosettes tightly around real 3D wooden sub-twig hubs!
+					// Anchor deciduous Nanite3D rosettes onto real woody sub-twig hubs; conifers & Acacia sprays sit tight on lateral shoots
 					Vec3 LeafOrigin;
 					if (bIsNanite3D && NumSubHubs > 0)
 					{
 						const Vec3 Hub = SubHubs[i % NumSubHubs];
-						const float HubSpread = Random.NextRange(1.5f, bIsSakura3D ? 11.5f : 15.0f);
-						LeafOrigin = Hub + RadialVec * HubSpread + Vec3(0.0f, 0.0f, Random.NextRange(-6.0f, 8.5f));
+						const float HubSpread = Random.NextRange(1.5f, bIsSakura3D ? 11.5f : 14.0f);
+						LeafOrigin = Hub + RadialVec * HubSpread + Vec3(0.0f, 0.0f, Random.NextRange(-5.5f, 8.0f));
+					}
+					else if (bIsNanite3D)
+					{
+						const float PadSpread = bIsCloudPine ? Random.NextRange(2.0f, 16.0f) : Random.NextRange(0.0f, 8.0f);
+						const float PadZLo = bIsCloudPine ? -3.0f : -3.5f;
+						const float PadZHi = bIsCloudPine ? 14.0f : 5.5f;
+						LeafOrigin = AttachPos + RadialVec * (Node.RadiusCm * 0.55f + PadSpread)
+							+ Vec3(0.0f, 0.0f, Random.NextRange(PadZLo, PadZHi));
 					}
 					else
 					{
@@ -1769,15 +1945,26 @@ namespace PFT
 					}
 					else if (bIsNanite3D)
 					{
-						// Real 3D individual contoured English Oak leaf (dual-variant atlas: Left=Mature dark, Right=Young sunlit)
-						const float YoungProb = Lerp(0.18f, 0.72f, Saturate(Node.LightExposure * 0.75f + (Node.bIsTerminalTip ? 0.35f : 0.0f)));
-						const bool bYoung = (Random.NextFloat() < YoungProb);
-						const float UMin = bYoung ? 0.515f : 0.015f;
-						const float UMax = bYoung ? 0.985f : 0.485f;
-						const float RollRad = DegToRad(Random.NextRange(-46.0f, 46.0f));
+						// Real 3D individual contoured leaf or conifer/Acacia spray (dual-variant side-by-side vs full-width centered UV)
+						const bool bDualUV = IsDualVariantSingleLeafAtlas(Params.Foliage.SprigStyle);
+						const bool bWideUV = IsWideSingleLeafContour(Params.Foliage.SprigStyle);
+						float UMin = 0.02f;
+						float UMax = 0.98f;
+						if (bDualUV)
+						{
+							const float YoungProb = Lerp(0.18f, 0.72f, Saturate(Node.LightExposure * 0.75f + (Node.bIsTerminalTip ? 0.35f : 0.0f)));
+							const bool bYoung = (Random.NextFloat() < YoungProb);
+							UMin = bYoung ? 0.515f : 0.015f;
+							UMax = bYoung ? 0.985f : 0.485f;
+						}
+						const float MaxRollDeg = (bIsConiferLike && Params.Architecture != ETreeArchitectureModel::FastigiateColumnar)
+							? (bIsCloudPine ? 26.0f : 16.0f)
+							: 44.0f;
+						const float RollRad = DegToRad(Random.NextRange(-MaxRollDeg, MaxRollDeg));
 						const Vec3 RolledUp = RotateAroundAxis(LeafUp, LeafFwd, RollRad).Normalized(LeafUp);
-						const Vec3 JitterFwd = (LeafFwd + RadialVec * Random.NextRange(-0.22f, 0.32f) + Vec3(0.0f, 0.0f, Random.NextRange(-0.28f, 0.30f))).Normalized(LeafFwd);
-						const float OakHash = Saturate(Lerp(Node.WindPhase01, Random.NextFloat(), 0.78f));
+						const float DirJitter = bIsConiferLike ? 0.14f : 0.28f;
+						const Vec3 JitterFwd = (LeafFwd + RadialVec * Random.NextRange(-DirJitter * 0.75f, DirJitter) + Vec3(0.0f, 0.0f, Random.NextRange(-DirJitter * 0.8f, DirJitter * 0.85f))).Normalized(LeafFwd);
+						const float LeafHash = Saturate(Lerp(Node.WindPhase01, Random.NextFloat(), 0.78f));
 						TotalLeafArea += AppendSingle3DContouredLeaf(
 							FoliageSec,
 							LeafOrigin,
@@ -1797,8 +1984,9 @@ namespace PFT
 							BranchWindW,
 							LevelNorm,
 							Node.WindPhase01,
-							OakHash,
-							Node.LightExposure);
+							LeafHash,
+							Node.LightExposure,
+							bWideUV);
 						++OutMesh.LeafInstanceCount;
 					}
 					else

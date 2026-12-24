@@ -63,6 +63,9 @@ public:
 	/** Return shader IsPreTintedCard / PhotoColorMode code for a sprig style (2=Green Photo, 3=Crimson Maple Photo, 4=Sakura Blossom Photo) */
 	static float GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style);
 
+	/** Return the T_Single_<Tag>_* texture tag for Nanite3DMicroCluster mode (or nullptr to fall back to T_Sprig_*) */
+	static const TCHAR* GetSingleLeafTextureTag(PFT::EFoliageSprigStyle Style);
+
 	/** Species-accurate young L2/L3 twig bark transition (e.g., chalk-white Birch -> glossy dark mahogany twigs!) */
 	static void GetYoungTwigBarkParams(
 		PFT::EBarkTextureStyle Style,

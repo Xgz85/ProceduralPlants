@@ -647,6 +647,62 @@ static void TestNanite3DMicroClusterOakAndSakura()
 	          << " young_leaves=" << SakMesh.LeafInstanceCount
 	          << " tris=" << SakMesh.GetTotalTriangleCount()
 	          << " area_m2=" << (SakMesh.TotalLeafSurfaceAreaCm2 * 1e-4f) << "\n";
+
+	// 3. Verify all remaining 12 foliage-bearing species build cleanly under Nanite3DMicroCluster
+	struct FSpeciesCheck { PFT::ETreeSpeciesPreset Preset; const char* Name; int32_t Lpn; float Len; float Wid; };
+	const FSpeciesCheck Rest[] = {
+		{PFT::ETreeSpeciesPreset::JapaneseMaple,        "Maple",    14, 16.0f, 16.0f},
+		{PFT::ETreeSpeciesPreset::SilverBirch,          "Birch",    16, 13.0f, 10.5f},
+		{PFT::ETreeSpeciesPreset::GinkgoBiloba,         "Ginkgo",   14, 15.0f, 16.0f},
+		{PFT::ETreeSpeciesPreset::AncientBanyan,        "Banyan",   10, 20.0f, 14.0f},
+		{PFT::ETreeSpeciesPreset::AncientBaobab,        "Baobab",   12, 26.0f, 26.0f},
+		{PFT::ETreeSpeciesPreset::WeepingWillow,        "Willow",    6, 18.0f, 10.5f},
+		{PFT::ETreeSpeciesPreset::AlpineSpruce,         "Spruce",    4, 52.0f, 44.0f},
+		{PFT::ETreeSpeciesPreset::AncientPine,          "Pine",      4, 56.0f, 58.0f},
+		{PFT::ETreeSpeciesPreset::MediterraneanCypress, "Cypress",   5, 58.0f, 50.0f},
+		{PFT::ETreeSpeciesPreset::SavannaAcacia,        "Acacia",    4, 68.0f, 62.0f},
+		{PFT::ETreeSpeciesPreset::CoastRedwood,         "Redwood",   3, 56.0f, 46.0f},
+		{PFT::ETreeSpeciesPreset::TropicalCoconutPalm,  "Palm",      1, 410.0f, 148.0f},
+	};
+	for (const FSpeciesCheck& Sp : Rest)
+	{
+		PFT::FTreeCoreParams P = PFT::MakePresetParams(Sp.Preset);
+		P.LOD.PipelineMode = PFT::ETreeRenderPipelineMode::NaniteFoliage;
+		P.LOD.NaniteShapePreservation = PFT::ENanitePreservationChoice::Voxelize;
+		P.Foliage.GeometryMode = PFT::ELeafGeometryMode::Nanite3DMicroCluster;
+		P.Foliage.LeavesPerNode = Sp.Lpn;
+		P.Foliage.LeafLengthCm = Sp.Len;
+		P.Foliage.LeafWidthCm = Sp.Wid;
+		P.Foliage.CanopyNormalTransferWeight = 0.14f;
+		P.Foliage.CrownAiriness = 0.10f;
+		P.Foliage.MinLightExposureForLeaves = 0.10f;
+		P.Foliage.FoliageDensity = 1.0f;
+		P.Foliage.FoliageDensityOverrideMultiplier = 1.0f;
+
+		const PFT::FTreeSkeleton Skel = PFT::FTreeSkeletonGenerator::Generate(P, 4201ULL);
+		const PFT::FTreeMeshData Mesh = PFT::FTreeMeshBuilder::BuildLOD0(Skel, P, 4201ULL);
+		const int32_t MinLeaves = (Sp.Preset == PFT::ETreeSpeciesPreset::TropicalCoconutPalm) ? 12 : 400;
+		const int32_t MinTris = (Sp.Preset == PFT::ETreeSpeciesPreset::TropicalCoconutPalm) ? 1500 : 5000;
+		std::cout << "    [" << Sp.Name << "] leaves=" << Mesh.LeafInstanceCount
+		          << " tris=" << Mesh.GetTotalTriangleCount()
+		          << " area_m2=" << (Mesh.TotalLeafSurfaceAreaCm2 * 1e-4f) << std::endl;
+		assert(Mesh.LeafInstanceCount >= MinLeaves);
+		assert(Mesh.GetTotalTriangleCount() > MinTris);
+		for (const PFT::FTreeMeshSection& Sec : Mesh.Sections)
+		{
+			assert(Sec.Indices.size() % 3 == 0);
+			for (const PFT::FTreeVertex& V : Sec.Vertices)
+			{
+				assert(V.Position.IsFinite());
+				assert(V.Normal.IsFinite());
+				assert(std::fabs(V.Normal.Length() - 1.0f) < 1e-2f);
+			}
+			for (uint32_t Idx : Sec.Indices)
+			{
+				assert(Idx < Sec.Vertices.size());
+			}
+		}
+	}
 }
 
 int main()

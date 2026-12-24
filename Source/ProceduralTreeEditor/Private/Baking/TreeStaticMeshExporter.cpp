@@ -241,7 +241,8 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	else
 	{
 		bUsingPhotoFoliage = true;
-		PhotoMode = 2.0f;
+		// Preserve native photo color grading (3.0 = crimson Maple, 2.0 = green leaves/conifers/cherry leaf)
+		PhotoMode = bIsSakura3D ? 2.0f : FTreeAssetFactory::GetSprigPhotoColorMode(Params.Foliage.SprigStyle);
 	}
 
 	// 4. Resolve or auto-initialize Master Materials & 1024x1024 PBR Bark/Sprig/Single-Leaf Textures
@@ -280,14 +281,13 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	FTreeFoliageTextureAssetSet BlossomTexSet;
 	if (bIsNanite3D)
 	{
+		if (const TCHAR* SingleTag = FTreeAssetFactory::GetSingleLeafTextureTag(Params.Foliage.SprigStyle))
+		{
+			FoliageTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(SingleTag);
+		}
 		if (bIsSakura3D)
 		{
-			FoliageTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("CherryLeaf"));
 			BlossomTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("SakuraBlossom"));
-		}
-		else
-		{
-			FoliageTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("OakLeaf"));
 		}
 	}
 	if (!FoliageTexSet.BaseColorAlpha || !FoliageTexSet.NormalSSS || !FoliageTexSet.RoughAO)

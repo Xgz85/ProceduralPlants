@@ -442,6 +442,24 @@ float FTreeAssetFactory::GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style)
 	}
 }
 
+const TCHAR* FTreeAssetFactory::GetSingleLeafTextureTag(PFT::EFoliageSprigStyle Style)
+{
+	switch (Style)
+	{
+		case PFT::EFoliageSprigStyle::OakLobedSprig:       return TEXT("OakLeaf");
+		case PFT::EFoliageSprigStyle::MaplePalmateSprig:   return TEXT("MapleLeaf");
+		case PFT::EFoliageSprigStyle::PineNeedleFan:       return TEXT("PineFascicle");
+		case PFT::EFoliageSprigStyle::SpruceNeedleSpray:   return TEXT("SpruceSpray");
+		case PFT::EFoliageSprigStyle::WillowHangingFrond:  return TEXT("WillowLeaf");
+		case PFT::EFoliageSprigStyle::BirchSerratedSprig:  return TEXT("BirchLeaf");
+		case PFT::EFoliageSprigStyle::BanyanLaurelSprig:   return TEXT("BanyanLeaf");
+		case PFT::EFoliageSprigStyle::SakuraBlossomSprig:  return TEXT("CherryLeaf");
+		case PFT::EFoliageSprigStyle::GinkgoFanSprig:      return TEXT("GinkgoLeaf");
+		case PFT::EFoliageSprigStyle::BaobabCompoundSprig: return TEXT("BaobabLeaf");
+		default:                                           return nullptr; // Fallback to crisp T_Sprig_* (Cypress, Acacia, Palm, Redwood)
+	}
+}
+
 void FTreeAssetFactory::GetYoungTwigBarkParams(
 	PFT::EBarkTextureStyle Style,
 	FLinearColor& OutColor,
@@ -1434,10 +1452,17 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
 		SprigLibrary.Add(Style, GetOrSynthesizeFoliageTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
 	}
-	// Preload studio macro single-leaf / single-blossom sets for UE 5.9 Nanite3DMicroCluster heroes
-	GetOrLoadSingleLeafTextureSet(TEXT("OakLeaf"), RootPackageFolder, /*bForceRegenerate=*/true);
-	GetOrLoadSingleLeafTextureSet(TEXT("SakuraBlossom"), RootPackageFolder, /*bForceRegenerate=*/true);
-	GetOrLoadSingleLeafTextureSet(TEXT("CherryLeaf"), RootPackageFolder, /*bForceRegenerate=*/true);
+	// Preload all studio macro single-leaf / single-blossom / single-spray sets for UE 5.9 Nanite3DMicroCluster heroes
+	const TCHAR* SingleTags[] = {
+		TEXT("OakLeaf"), TEXT("SakuraBlossom"), TEXT("CherryLeaf"),
+		TEXT("MapleLeaf"), TEXT("GinkgoLeaf"), TEXT("BanyanLeaf"),
+		TEXT("BaobabLeaf"), TEXT("SpruceSpray"), TEXT("BirchLeaf"),
+		TEXT("WillowLeaf"), TEXT("PineFascicle")
+	};
+	for (const TCHAR* Tag : SingleTags)
+	{
+		GetOrLoadSingleLeafTextureSet(Tag, RootPackageFolder, /*bForceRegenerate=*/true);
+	}
 
 	// 2. Build MPC & Master Materials (wired with default Oak PBR textures so Master Materials compile cleanly!)
 	Bundle.ClimateMPC = CreateOrUpdateClimateMPC(CoreFolder);
