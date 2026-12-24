@@ -204,7 +204,8 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	// Subtle per-tree, per-leaf & world-space canopy organic hue/value diversity (richer sunlit dapple without blowing out!)
 	float MacroCanopyDapple = lerp(0.88f, 1.06f, PFT_ValueNoise3D(WorldPos * 0.0085f + float3(3.1f, 5.7f, 1.9f)));
 	float TreeTint = lerp(0.90f, 1.10f, PID.TreeColorSeed) * MacroCanopyDapple;
-	float LeafMicroVar = lerp(0.86f, 1.14f, VertexPhenologyOrder);
+	float LeafMicroVar = lerp(0.82f, 1.16f, VertexPhenologyOrder);
+	float3 LeafHueShift = lerp(float3(0.89f, 1.05f, 0.84f), float3(1.11f, 0.99f, 0.82f), VertexPhenologyOrder);
 	float3 LeafSeasonCol = lerp(SpringLeafColor, SummerLeafColor, smoothstep(0.16f, 0.84f, SpringMaturity));
 	// Dappled natural autumn hue spread across individual trees & canopy clusters (avoids flat single-color confetti!)
 	float AutumnHueVar = saturate(PID.TreeColorSeed * 0.65f + VertexPhenologyOrder * 0.35f);
@@ -214,7 +215,7 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	// Combine sprig detail map with seasonal pigment:
 	//   IsPreTintedCard < 0.5  -> Neutral-bright legacy sprig (BaseAlbedo * LeafSeasonCol)
 	//   IsPreTintedCard ~ 1.0  -> Baked Impostor/LOD2 card (preserves relative detail luma)
-	//   IsPreTintedCard > 1.5  -> Full-color dedicated photographic botanical sprig!
+	//   IsPreTintedCard > 1.5  -> Full-color dedicated photographic botanical sprig / single 3D leaf!
 	//                             Mode 2.0 = Green photo leaf (Summer native)
 	//                             Mode 3.0 = Naturally crimson photo leaf (Japanese Maple native)
 	//                             Mode 4.0 = Spring blossom photo (Sakura native in Spring -> green in Summer -> autumn!)
@@ -225,9 +226,9 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	float3 PreTintedReColored = LeafSeasonCol * RelativeDetail;
 
 	// Photo-preserving seasonal re-grading (keeps 100% of photographic leaf vein/chlorophyll contrast!)
-	float PhotoAvgRef = (IsPreTintedCard > 3.5f) ? 0.36f : max(0.045f, SummerLuma);
+	float PhotoAvgRef = (IsPreTintedCard > 3.5f) ? 0.52f : max(0.045f, SummerLuma);
 	float PhotoDetail = clamp(BakedLuma / PhotoAvgRef, 0.34f, 1.48f);
-	float3 NaturalPhoto = BaseAlbedo * (TreeTint * LeafMicroVar);
+	float3 NaturalPhoto = BaseAlbedo * (TreeTint * LeafMicroVar) * lerp(float3(1.0f, 1.0f, 1.0f), LeafHueShift, 0.55f);
 	float3 SpringPhotoShift = lerp(NaturalPhoto * float3(1.22f, 1.18f, 0.72f), NaturalPhoto, smoothstep(0.18f, 0.84f, SpringMaturity));
 	float3 AutumnPhotoTarget = AutumnWarmShift * PhotoDetail * TreeTint * lerp(0.88f, 1.10f, VertexPhenologyOrder);
 	float3 PhotoGreenMode = lerp(SpringPhotoShift, AutumnPhotoTarget, StaggeredAutumn);
@@ -273,7 +274,9 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 
 	float3 BarkAlbedo = lerp(BaseAlbedo * lerp(0.90f, 1.10f, PID.TreeColorSeed), MossColor * (0.75f + 0.50f * MossColonyNoise), MossStrength * 0.78f) * SurfaceAO;
 
-	float3 CombinedAlbedo = BarkAlbedo * IsBark + LeafAlbedo * IsFoliage + (BaseAlbedo * SurfaceAO) * IsBlossom;
+	float3 BlossomPetalTint = lerp(float3(1.18f, 1.12f, 1.14f), float3(1.16f, 0.92f, 0.99f), saturate(VertexPhenologyOrder * 1.15f));
+	float3 BlossomAlbedo = clamp(BaseAlbedo * BlossomPetalTint * lerp(0.92f, 1.12f, VertexPhenologyOrder) * TreeTint * SurfaceAO, 0.0f, 1.0f);
+	float3 CombinedAlbedo = BarkAlbedo * IsBark + LeafAlbedo * IsFoliage + BlossomAlbedo * IsBlossom;
 
 	// 6. Physically balanced snow surface blend (cool daylight snow without blowing out exposure)
 	float3 SnowColor = float3(0.72f, 0.78f, 0.86f) * lerp(0.88f, 1.04f, SnowNoise);
@@ -284,11 +287,11 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	// 7. Physically balanced backlit Two-Sided Subsurface Scattering (luminous chlorophyll & translucent Sakura petals!)
 	float3 BacklitLeafTint = lerp(float3(1.26f, 1.32f, 0.58f), float3(1.06f, 1.20f, 0.72f), bIsEvergreen);
 	float LeafSSSGain = lerp(0.62f + 0.80f * SSSThickness, 0.44f + 0.56f * SSSThickness, bIsEvergreen);
-	float3 BlossomSSSTint = float3(1.22f, 0.90f, 0.95f) * (0.68f + 0.52f * SSSThickness);
+	float3 BlossomSSSTint = float3(1.32f, 1.02f, 1.08f) * (0.72f + 0.62f * SSSThickness);
 	float IsSakuraSpring = (IsPreTintedCard > 3.5f) ? (1.0f - smoothstep(0.15f, 0.85f, SpringMaturity)) : 0.0f;
 	float3 ActiveLeafSSS = lerp(LeafAlbedo * BacklitLeafTint * LeafSSSGain, LeafAlbedo * BlossomSSSTint, IsSakuraSpring);
 	float3 RawSSS = (ActiveLeafSSS * IsFoliage
-		+ BaseAlbedo * 0.68f * IsBlossom) * (1.0f - LocalSnow * 0.85f);
+		+ BlossomAlbedo * BlossomSSSTint * 0.92f * IsBlossom) * (1.0f - LocalSnow * 0.85f);
 	Out.SubsurfaceColor = RawSSS * SSSFade;
 
 	return Out;

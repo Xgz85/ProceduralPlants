@@ -24,6 +24,7 @@
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -416,6 +417,21 @@ bool FTreeAssetFactory::LoadBundledFoliageTextureSet(PFT::EFoliageSprigStyle Sty
 	return false;
 }
 
+bool FTreeAssetFactory::LoadBundledSingleLeafTextureSet(const FString& NameTag, PFT::FPBRFoliageSprigSet& OutSet)
+{
+	int32 W1 = 0, H1 = 0, W2 = 0, H2 = 0, W3 = 0, H3 = 0;
+	const bool b1 = LoadPluginPNGToRGBA8(FString::Printf(TEXT("Textures/Foliage/T_Single_%s_BC_A.png"), *NameTag), W1, H1, OutSet.BaseColorOpacityRGBA8);
+	const bool b2 = LoadPluginPNGToRGBA8(FString::Printf(TEXT("Textures/Foliage/T_Single_%s_NormalSSS.png"), *NameTag), W2, H2, OutSet.NormalSSSRGBA8);
+	const bool b3 = LoadPluginPNGToRGBA8(FString::Printf(TEXT("Textures/Foliage/T_Single_%s_RoughAO.png"), *NameTag), W3, H3, OutSet.RoughAORGBA8);
+	if (b1 && b2 && b3 && W1 == W2 && W2 == W3 && H1 == H2 && H2 == H3)
+	{
+		OutSet.Width = W1;
+		OutSet.Height = H1;
+		return OutSet.IsValid();
+	}
+	return false;
+}
+
 float FTreeAssetFactory::GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style)
 {
 	switch (Style)
@@ -584,6 +600,49 @@ FTreeFoliageTextureAssetSet FTreeAssetFactory::GetOrSynthesizeFoliageTextureSet(
 	Out.BaseColorAlpha = SaveSynthesizedTexture2D(FoliageTexFolder, BCName,   Synth.Width, Synth.Height, Synth.BaseColorOpacityRGBA8, true,  TC_Default, TA_Clamp);
 	Out.NormalSSS      = SaveSynthesizedTexture2D(FoliageTexFolder, NormName, Synth.Width, Synth.Height, Synth.NormalSSSRGBA8,        false, TC_Default, TA_Clamp);
 	Out.RoughAO        = SaveSynthesizedTexture2D(FoliageTexFolder, RAOName,  Synth.Width, Synth.Height, Synth.RoughAORGBA8,          false, TC_Default, TA_Clamp);
+	return Out;
+}
+
+FTreeFoliageTextureAssetSet FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(
+	const FString& NameTag,
+	const FString& RootPackageFolder,
+	bool bForceRegenerate)
+{
+	const FString FoliageTexFolder = RootPackageFolder / TEXT("Textures") / TEXT("Foliage");
+	const FString BCName   = FString::Printf(TEXT("T_Single_%s_BC_A"), *NameTag);
+	const FString NormName = FString::Printf(TEXT("T_Single_%s_NormalSSS"), *NameTag);
+	const FString RAOName  = FString::Printf(TEXT("T_Single_%s_RoughAO"), *NameTag);
+
+	FTreeFoliageTextureAssetSet Out;
+	if (!bForceRegenerate)
+	{
+		const FString P1 = FoliageTexFolder / BCName   + TEXT(".") + BCName;
+		const FString P2 = FoliageTexFolder / NormName + TEXT(".") + NormName;
+		const FString P3 = FoliageTexFolder / RAOName  + TEXT(".") + RAOName;
+		UTexture2D* E1 = LoadObject<UTexture2D>(nullptr, *P1);
+		UTexture2D* E2 = LoadObject<UTexture2D>(nullptr, *P2);
+		UTexture2D* E3 = LoadObject<UTexture2D>(nullptr, *P3);
+		if (E1 && E2 && E3)
+		{
+			Out.BaseColorAlpha = E1;
+			Out.NormalSSS = E2;
+			Out.RoughAO = E3;
+			return Out;
+		}
+	}
+
+	PFT::FPBRFoliageSprigSet Synth;
+	if (LoadBundledSingleLeafTextureSet(NameTag, Synth))
+	{
+		UE_LOG(LogProceduralTreeEditor, Log, TEXT("Loaded bundled studio macro Single-Leaf/Blossom set '%s' (%dx%d)."), *NameTag, Synth.Width, Synth.Height);
+		Out.BaseColorAlpha = SaveSynthesizedTexture2D(FoliageTexFolder, BCName,   Synth.Width, Synth.Height, Synth.BaseColorOpacityRGBA8, true,  TC_Default, TA_Clamp);
+		Out.NormalSSS      = SaveSynthesizedTexture2D(FoliageTexFolder, NormName, Synth.Width, Synth.Height, Synth.NormalSSSRGBA8,        false, TC_Default, TA_Clamp);
+		Out.RoughAO        = SaveSynthesizedTexture2D(FoliageTexFolder, RAOName,  Synth.Width, Synth.Height, Synth.RoughAORGBA8,          false, TC_Default, TA_Clamp);
+	}
+	else
+	{
+		UE_LOG(LogProceduralTreeEditor, Warning, TEXT("Missing bundled Single-Leaf/Blossom PNG set '%s' under Resources/Textures/Foliage/!"), *NameTag);
+	}
 	return Out;
 }
 
@@ -850,6 +909,9 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 
 	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+#if !UE_VERSION_OLDER_THAN(5, 9, 0)
+	Mat->SetMaterialUsage(MATUSAGE_Voxels);
+#endif
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
 	SaveAssetPackage(Mat);
@@ -1100,6 +1162,9 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 
 	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+#if !UE_VERSION_OLDER_THAN(5, 9, 0)
+	Mat->SetMaterialUsage(MATUSAGE_Voxels);
+#endif
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
 	SaveAssetPackage(Mat);
@@ -1369,6 +1434,10 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 		const PFT::EFoliageSprigStyle Style = static_cast<PFT::EFoliageSprigStyle>(s);
 		SprigLibrary.Add(Style, GetOrSynthesizeFoliageTextureSet(Style, RootPackageFolder, 1024, /*bForceRegenerate=*/true));
 	}
+	// Preload studio macro single-leaf / single-blossom sets for UE 5.9 Nanite3DMicroCluster heroes
+	GetOrLoadSingleLeafTextureSet(TEXT("OakLeaf"), RootPackageFolder, /*bForceRegenerate=*/true);
+	GetOrLoadSingleLeafTextureSet(TEXT("SakuraBlossom"), RootPackageFolder, /*bForceRegenerate=*/true);
+	GetOrLoadSingleLeafTextureSet(TEXT("CherryLeaf"), RootPackageFolder, /*bForceRegenerate=*/true);
 
 	// 2. Build MPC & Master Materials (wired with default Oak PBR textures so Master Materials compile cleanly!)
 	Bundle.ClimateMPC = CreateOrUpdateClimateMPC(CoreFolder);

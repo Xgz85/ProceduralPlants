@@ -138,7 +138,8 @@ enum class ETreeLeafGeometryModeBP : uint8
 {
 	BotanicalSprigCluster UMETA(DisplayName = "Botanical 3D Sprig Cluster (Photorealistic Default)"),
 	OpaqueSolidLeaf UMETA(DisplayName = "Opaque Solid Leaf (Zero Overdraw / Nanite)"),
-	TightCutoutCard UMETA(DisplayName = "Tight Contour Cutout Card (Classic LOD)")
+	TightCutoutCard UMETA(DisplayName = "Tight Contour Cutout Card (Classic LOD)"),
+	Nanite3DMicroCluster UMETA(DisplayName = "Nanite 3D Single Leaf / Blossom Bouquets (UE5.9 Hero)")
 };
 
 UENUM(BlueprintType)
@@ -351,7 +352,7 @@ struct PROCEDURALTREERUNTIME_API FTreeFoliageSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage")
 	EFoliageSprigStyleBP SprigStyle = EFoliageSprigStyleBP::OakLobedSprig;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "16"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "48"))
 	int32 LeavesPerNode = 5;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Foliage", meta = (ClampMin = "1", ClampMax = "3"))

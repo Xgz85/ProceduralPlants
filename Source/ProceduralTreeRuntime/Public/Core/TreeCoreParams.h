@@ -109,7 +109,9 @@ namespace PFT
 		/** Pure opaque 3D micro-blade geometry (zero alpha overdraw for strict Opaque Nanite) */
 		OpaqueSolidLeaf = 1,
 		/** Lightweight 4-triangle tight contour card */
-		TightCutoutCard = 2
+		TightCutoutCard = 2,
+		/** True 3D individual contoured leaves / cupped 5-petal blossom bouquets for UE 5.9 Nanite Voxelize */
+		Nanite3DMicroCluster = 3
 	};
 
 	enum class ETreeRenderPipelineMode : uint8_t

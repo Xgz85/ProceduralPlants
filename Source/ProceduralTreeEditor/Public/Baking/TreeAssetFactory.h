@@ -57,6 +57,9 @@ public:
 	/** Load plugin-bundled photographic/high-detail 1024x1024 Foliage Sprig PNG set (returns false if any PNG is missing) */
 	static bool LoadBundledFoliageTextureSet(PFT::EFoliageSprigStyle Style, PFT::FPBRFoliageSprigSet& OutSet);
 
+	/** Load plugin-bundled photographic single-leaf / single-blossom PNG set (e.g. "OakLeaf", "SakuraBlossom", "CherryLeaf") */
+	static bool LoadBundledSingleLeafTextureSet(const FString& NameTag, PFT::FPBRFoliageSprigSet& OutSet);
+
 	/** Return shader IsPreTintedCard / PhotoColorMode code for a sprig style (2=Green Photo, 3=Crimson Maple Photo, 4=Sakura Blossom Photo) */
 	static float GetSprigPhotoColorMode(PFT::EFoliageSprigStyle Style);
 
@@ -77,6 +80,11 @@ public:
 		PFT::EFoliageSprigStyle Style,
 		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"),
 		int32 Resolution = 1024,
+		bool bForceRegenerate = false);
+
+	static FTreeFoliageTextureAssetSet GetOrLoadSingleLeafTextureSet(
+		const FString& NameTag,
+		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"),
 		bool bForceRegenerate = false);
 
 	static UMaterialParameterCollection* CreateOrUpdateClimateMPC(const FString& PackagePath);

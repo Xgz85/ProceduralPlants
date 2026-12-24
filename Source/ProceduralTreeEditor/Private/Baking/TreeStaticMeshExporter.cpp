@@ -181,51 +181,70 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	Params.bFastPreview = false;
 	const uint64 Seed64 = static_cast<uint64>(static_cast<uint32>(Seed));
 
-	// 1. Generate high-res botanical skeleton & semantic LOD0..LOD2
+	// 1. Generate high-res botanical skeleton & semantic LOD0 (skip heavy LOD1..4 & impostor ray-baking for pure Nanite3D hero mode!)
+	const bool bUseNanitePipeline = (Params.LOD.PipelineMode == PFT::ETreeRenderPipelineMode::NaniteFoliage);
+	const bool bIsNanite3D = (Params.Foliage.GeometryMode == PFT::ELeafGeometryMode::Nanite3DMicroCluster);
+	const bool bIsSakura3D = bIsNanite3D && (Params.Foliage.SprigStyle == PFT::EFoliageSprigStyle::SakuraBlossomSprig);
+
 	const PFT::FTreeSkeleton Skeleton = PFT::FTreeSkeletonGenerator::Generate(Params, Seed64);
 	const PFT::FTreeMeshData LOD0 = PFT::FTreeMeshBuilder::BuildLOD0(Skeleton, Params, Seed64);
-	const PFT::FTreeMeshData LOD1 = PFT::FTreeMeshBuilder::BuildSemanticLOD1(Skeleton, Params, Seed64, LOD0.TotalLeafSurfaceAreaCm2);
-	const PFT::FTreeMeshData LOD2 = PFT::FTreeMeshBuilder::BuildSemanticLOD2(Skeleton, Params, Seed64);
 
-	// 2. Offscreen-bake LOD2 Twig Cluster Atlas & LOD3/LOD4 Octahedral Impostor Atlases
-	//    sampling the real dedicated photographic PBR Bark & Botanical Foliage Sprig textures!
+	PFT::FTreeMeshData LOD1;
+	PFT::FTreeMeshData LOD2;
+	PFT::FTreeMeshData LOD3;
+	PFT::FTreeMeshData LOD4;
 	bool bUsingPhotoFoliage = false;
-	const PFT::FPBRBarkTextureSet& CPUBarkTex = GetCachedCPUBarkSet(Params.Trunk.BarkStyle);
-	const PFT::FPBRFoliageSprigSet& CPUFoliageTex = GetCachedCPUFoliageSet(Params.Foliage.SprigStyle, Params.Foliage, bUsingPhotoFoliage);
-	const float PhotoMode = bUsingPhotoFoliage ? FTreeAssetFactory::GetSprigPhotoColorMode(Params.Foliage.SprigStyle) : 0.0f;
+	float PhotoMode = 0.0f;
+	int32 ImpGridSize = Params.LOD.ImpostorGridSize;
+	bool bImpHemi = Params.LOD.bHemisphereOctahedron;
 
-	const PFT::FTreeMeshData TwigClusterMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Params, Seed64);
-	const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(
-		TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution, &CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
+	if (!bUseNanitePipeline)
+	{
+		LOD1 = PFT::FTreeMeshBuilder::BuildSemanticLOD1(Skeleton, Params, Seed64, LOD0.TotalLeafSurfaceAreaCm2);
+		LOD2 = PFT::FTreeMeshBuilder::BuildSemanticLOD2(Skeleton, Params, Seed64);
 
-	const PFT::FImpostorAtlasData ImpostorAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
-		LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron,
-		&CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
+		// 2. Offscreen-bake LOD2 Twig Cluster Atlas & LOD3/LOD4 Octahedral Impostor Atlases
+		const PFT::FPBRBarkTextureSet& CPUBarkTex = GetCachedCPUBarkSet(Params.Trunk.BarkStyle);
+		const PFT::FPBRFoliageSprigSet& CPUFoliageTex = GetCachedCPUFoliageSet(Params.Foliage.SprigStyle, Params.Foliage, bUsingPhotoFoliage);
+		PhotoMode = bUsingPhotoFoliage ? FTreeAssetFactory::GetSprigPhotoColorMode(Params.Foliage.SprigStyle) : 0.0f;
 
-	// Mid-far LOD3 (~180m-750m): 6-triangle 3-plane 60° radial star (max oblique angle 30°, zero WPO, crisp 360° width)
-	const PFT::FTreeMeshData LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, true, Params.LOD.bLOD3ThreePlaneStar ? 3 : 2);
-	// Ultra-far LOD4 (~750m-4.5km): 4-triangle 2-plane orthogonal cross (zero WPO, zero VSM shadow invalidation by default)
-	const PFT::FTreeMeshData LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
-		ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, true, 2);
+		const PFT::FTreeMeshData TwigClusterMesh = PFT::FTreeMeshBuilder::BuildRepresentativeTwigCluster(Params, Seed64);
+		const PFT::FImpostorAtlasData TwigAtlas = PFT::FOctahedralImpostorBaker::BakeTwigClusterAtlas(
+			TwigClusterMesh, Params, Params.LOD.TwigCardAtlasResolution, &CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
 
-	// 3. Save baked atlas textures
-	const FString TexFolder = OutputPackageFolder / TEXT("Textures");
-	Result.ImpostorBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_BC_A"), *BaseAssetName),
-		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.BaseColorOpacityRGBA8, true);
-	Result.ImpostorNormalDepthTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_N_D"), *BaseAssetName),
-		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.NormalDepthRGBA8, false);
-	Result.ImpostorMaskSSSTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_MaskSSS"), *BaseAssetName),
-		ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.MaskSSSRGBA8, false);
+		const PFT::FImpostorAtlasData ImpostorAtlas = PFT::FOctahedralImpostorBaker::BakeOctahedralImpostor(
+			LOD0, Params, Params.LOD.ImpostorGridSize, Params.LOD.ImpostorAtlasResolution, Params.LOD.bHemisphereOctahedron,
+			&CPUBarkTex, &CPUFoliageTex, bUsingPhotoFoliage);
+		ImpGridSize = ImpostorAtlas.GridSize;
+		bImpHemi = ImpostorAtlas.bHemisphere;
 
-	Result.TwigCardBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_BC_A"), *BaseAssetName),
-		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.BaseColorOpacityRGBA8, true);
-	SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_N_D"), *BaseAssetName),
-		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.NormalDepthRGBA8, false);
-	SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_MaskSSS"), *BaseAssetName),
-		TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.MaskSSSRGBA8, false);
+		LOD3 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
+			ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 3, true, Params.LOD.bLOD3ThreePlaneStar ? 3 : 2);
+		LOD4 = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
+			ImpostorAtlas.BoundingSphereCenter, ImpostorAtlas.BoundingSphereRadius, 4, true, 2);
 
-	// 4. Resolve or auto-initialize Master Materials & 1024x1024 PBR Bark/Sprig Textures
+		// 3. Save baked atlas textures
+		const FString TexFolder = OutputPackageFolder / TEXT("Textures");
+		Result.ImpostorBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_BC_A"), *BaseAssetName),
+			ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.BaseColorOpacityRGBA8, true);
+		Result.ImpostorNormalDepthTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_N_D"), *BaseAssetName),
+			ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.NormalDepthRGBA8, false);
+		Result.ImpostorMaskSSSTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Imp_MaskSSS"), *BaseAssetName),
+			ImpostorAtlas.Width, ImpostorAtlas.Height, ImpostorAtlas.MaskSSSRGBA8, false);
+		Result.TwigCardBaseColorTex = SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_BC_A"), *BaseAssetName),
+			TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.BaseColorOpacityRGBA8, true);
+		SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_N_D"), *BaseAssetName),
+			TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.NormalDepthRGBA8, false);
+		SaveAtlasToTexture2D(TexFolder, FString::Printf(TEXT("T_%s_Twig_MaskSSS"), *BaseAssetName),
+			TwigAtlas.Width, TwigAtlas.Height, TwigAtlas.MaskSSSRGBA8, false);
+	}
+	else
+	{
+		bUsingPhotoFoliage = true;
+		PhotoMode = 2.0f;
+	}
+
+	// 4. Resolve or auto-initialize Master Materials & 1024x1024 PBR Bark/Sprig/Single-Leaf Textures
 	UMaterialInterface* BarkMaster = (SpeciesAsset && !SpeciesAsset->BarkMasterMaterial.IsNull())
 		? SpeciesAsset->BarkMasterMaterial.LoadSynchronous() : nullptr;
 	UMaterialInterface* FoliageMaster = (SpeciesAsset && !SpeciesAsset->FoliageMasterMaterial.IsNull())
@@ -258,11 +277,27 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	}
 
 	FTreeFoliageTextureAssetSet FoliageTexSet;
-	if (SpeciesAsset)
+	FTreeFoliageTextureAssetSet BlossomTexSet;
+	if (bIsNanite3D)
 	{
-		FoliageTexSet.BaseColorAlpha = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous();
-		FoliageTexSet.NormalSSS      = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous();
-		FoliageTexSet.RoughAO        = SpeciesAsset->FoliageRoughAOTex.LoadSynchronous();
+		if (bIsSakura3D)
+		{
+			FoliageTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("CherryLeaf"));
+			BlossomTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("SakuraBlossom"));
+		}
+		else
+		{
+			FoliageTexSet = FTreeAssetFactory::GetOrLoadSingleLeafTextureSet(TEXT("OakLeaf"));
+		}
+	}
+	if (!FoliageTexSet.BaseColorAlpha || !FoliageTexSet.NormalSSS || !FoliageTexSet.RoughAO)
+	{
+		if (SpeciesAsset)
+		{
+			FoliageTexSet.BaseColorAlpha = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous();
+			FoliageTexSet.NormalSSS      = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous();
+			FoliageTexSet.RoughAO        = SpeciesAsset->FoliageRoughAOTex.LoadSynchronous();
+		}
 	}
 	if (!FoliageTexSet.BaseColorAlpha || !FoliageTexSet.NormalSSS || !FoliageTexSet.RoughAO)
 	{
@@ -336,11 +371,19 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		if (UMaterialInstanceConstant* BlossomMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Blossom"), *BaseAssetName)))
 		{
+			const bool bUseSingleBlossomTex = bIsSakura3D && BlossomTexSet.BaseColorAlpha && BlossomTexSet.NormalSSS && BlossomTexSet.RoughAO;
 			BlossomMIC->SetParentEditorOnly(BlossomMaster);
 			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
 				FLinearColor(Params.Foliage.BlossomFruitColor.X, Params.Foliage.BlossomFruitColor.Y, Params.Foliage.BlossomFruitColor.Z, 1.0f));
-			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 0.0f);
-			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 1.0f);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), bUseSingleBlossomTex ? 1.0f : 0.0f);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUseSingleBlossomTex ? 4.0f : 1.0f);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), bUseSingleBlossomTex ? 1.0f : 0.0f);
+			if (bUseSingleBlossomTex)
+			{
+				BlossomMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), BlossomTexSet.BaseColorAlpha);
+				BlossomMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageNormalSSSTex")), BlossomTexSet.NormalSSS);
+				BlossomMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageRoughAOTex")), BlossomTexSet.RoughAO);
+			}
 			ApplySpeciesPhenologyParamsToMIC(BlossomMIC, Params);
 			BlossomMIC->PostEditChange();
 			SavePackageToDisk(BlossomMIC);
@@ -348,20 +391,23 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		}
 	}
 
-	if (UMaterialInstanceConstant* ImpMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Impostor"), *BaseAssetName)))
+	if (!bUseNanitePipeline)
 	{
-		ImpMIC->SetParentEditorOnly(ImpostorMaster);
-		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorBaseColorOpacity")), Result.ImpostorBaseColorTex);
-		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorNormalDepth")), Result.ImpostorNormalDepthTex);
-		ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorMaskSSS")), Result.ImpostorMaskSSSTex);
-		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorGridSize")), static_cast<float>(ImpostorAtlas.GridSize));
-		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsHemisphereOctahedron")), ImpostorAtlas.bHemisphere ? 1.0f : 0.0f);
-		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
-		ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LOD4CastShadow")), Params.LOD.bLOD4CastShadow ? 1.0f : 0.0f);
-		ApplySpeciesPhenologyParamsToMIC(ImpMIC, Params);
-		ImpMIC->PostEditChange();
-		SavePackageToDisk(ImpMIC);
-		MatSet.ImpostorMaterial = ImpMIC;
+		if (UMaterialInstanceConstant* ImpMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Impostor"), *BaseAssetName)))
+		{
+			ImpMIC->SetParentEditorOnly(ImpostorMaster);
+			ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorBaseColorOpacity")), Result.ImpostorBaseColorTex);
+			ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorNormalDepth")), Result.ImpostorNormalDepthTex);
+			ImpMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorMaskSSS")), Result.ImpostorMaskSSSTex);
+			ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("ImpostorGridSize")), static_cast<float>(ImpGridSize));
+			ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsHemisphereOctahedron")), bImpHemi ? 1.0f : 0.0f);
+			ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
+			ImpMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LOD4CastShadow")), Params.LOD.bLOD4CastShadow ? 1.0f : 0.0f);
+			ApplySpeciesPhenologyParamsToMIC(ImpMIC, Params);
+			ImpMIC->PostEditChange();
+			SavePackageToDisk(ImpMIC);
+			MatSet.ImpostorMaterial = ImpMIC;
+		}
 	}
 
 	// 5. Create & populate UStaticMesh (LOD0..LOD4 or UE 5.9 Nanite + Simple Capsule Collision)

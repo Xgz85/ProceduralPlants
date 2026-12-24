@@ -572,6 +572,83 @@ static void TestRandomLeafDensityTwigsAndWindCoherence()
 	          << ", Ginkgo=" << GinkgoL3 << ", Dead=" << DeadL3 << "\n";
 }
 
+static void TestNanite3DMicroClusterOakAndSakura()
+{
+	// 1. Hero Nanite 3D Broadleaf Oak: real 3D contoured single lobed leaves (16 tris each)
+	PFT::FTreeCoreParams Oak3D = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
+	Oak3D.LOD.PipelineMode = PFT::ETreeRenderPipelineMode::NaniteFoliage;
+	Oak3D.LOD.NaniteShapePreservation = PFT::ENanitePreservationChoice::Voxelize;
+	Oak3D.Foliage.GeometryMode = PFT::ELeafGeometryMode::Nanite3DMicroCluster;
+	Oak3D.Foliage.LeavesPerNode = 12;
+	Oak3D.Foliage.LeafLengthCm = 20.5f;
+	Oak3D.Foliage.LeafWidthCm = 14.5f;
+	Oak3D.Foliage.CanopyNormalTransferWeight = 0.14f;
+	Oak3D.Foliage.CrownAiriness = 0.08f;
+	Oak3D.Foliage.MinLightExposureForLeaves = 0.10f;
+	Oak3D.Foliage.FoliageDensity = 1.05f;
+	Oak3D.Foliage.FoliageDensityOverrideMultiplier = 1.0f;
+
+	const PFT::FTreeSkeleton OakSkel = PFT::FTreeSkeletonGenerator::Generate(Oak3D, 4201ULL);
+	const PFT::FTreeMeshData OakMesh = PFT::FTreeMeshBuilder::BuildLOD0(OakSkel, Oak3D, 4201ULL);
+	assert(OakMesh.LeafInstanceCount > 5000);
+	assert(OakMesh.GetTotalTriangleCount() > 100000);
+	for (const PFT::FTreeMeshSection& Sec : OakMesh.Sections)
+	{
+		assert(Sec.Indices.size() % 3 == 0);
+		for (const PFT::FTreeVertex& V : Sec.Vertices)
+		{
+			assert(V.Position.IsFinite());
+			assert(V.Normal.IsFinite());
+			assert(std::fabs(V.Normal.Length() - 1.0f) < 1e-2f);
+		}
+		for (uint32_t Idx : Sec.Indices)
+		{
+			assert(Idx < Sec.Vertices.size());
+		}
+	}
+
+	// 2. Hero Nanite 3D Sakura Cherry: real 3D cupped 5-petal umbel bouquets + slender pedicels + young cherry leaves
+	PFT::FTreeCoreParams Sakura3D = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::SakuraCherry);
+	Sakura3D.LOD.PipelineMode = PFT::ETreeRenderPipelineMode::NaniteFoliage;
+	Sakura3D.LOD.NaniteShapePreservation = PFT::ENanitePreservationChoice::Voxelize;
+	Sakura3D.Foliage.GeometryMode = PFT::ELeafGeometryMode::Nanite3DMicroCluster;
+	Sakura3D.Foliage.LeavesPerNode = 4;
+	Sakura3D.Foliage.BlossomSizeCm = 7.4f;
+	Sakura3D.Foliage.CanopyNormalTransferWeight = 0.08f;
+	Sakura3D.Foliage.CrownAiriness = 0.08f;
+	Sakura3D.Foliage.MinLightExposureForLeaves = 0.10f;
+	Sakura3D.Foliage.FoliageDensity = 1.0f;
+	Sakura3D.Foliage.FoliageDensityOverrideMultiplier = 1.0f;
+
+	const PFT::FTreeSkeleton SakSkel = PFT::FTreeSkeletonGenerator::Generate(Sakura3D, 4411ULL);
+	const PFT::FTreeMeshData SakMesh = PFT::FTreeMeshBuilder::BuildLOD0(SakSkel, Sakura3D, 4411ULL);
+	assert(SakMesh.BlossomInstanceCount > 6000);
+	assert(SakMesh.LeafInstanceCount > 500);
+	assert(SakMesh.GetTotalTriangleCount() > 150000);
+	for (const PFT::FTreeMeshSection& Sec : SakMesh.Sections)
+	{
+		assert(Sec.Indices.size() % 3 == 0);
+		for (const PFT::FTreeVertex& V : Sec.Vertices)
+		{
+			assert(V.Position.IsFinite());
+			assert(V.Normal.IsFinite());
+			assert(std::fabs(V.Normal.Length() - 1.0f) < 1e-2f);
+		}
+		for (uint32_t Idx : Sec.Indices)
+		{
+			assert(Idx < Sec.Vertices.size());
+		}
+	}
+
+	std::cout << "  Nanite3DMicroCluster: Oak leaves=" << OakMesh.LeafInstanceCount
+	          << " tris=" << OakMesh.GetTotalTriangleCount()
+	          << " area_m2=" << (OakMesh.TotalLeafSurfaceAreaCm2 * 1e-4f)
+	          << " | Sakura flowers=" << SakMesh.BlossomInstanceCount
+	          << " young_leaves=" << SakMesh.LeafInstanceCount
+	          << " tris=" << SakMesh.GetTotalTriangleCount()
+	          << " area_m2=" << (SakMesh.TotalLeafSurfaceAreaCm2 * 1e-4f) << "\n";
+}
+
 int main()
 {
 	TestMathAndRng();
@@ -583,6 +660,7 @@ int main()
 	TestOctahedralImpostorAndTwigBaker();
 	TestLargeScaleForestScatter50k();
 	TestRandomLeafDensityTwigsAndWindCoherence();
-	std::cout << "[PASS] v5.0 Lush Foliage + Random Density + Species Twigs + Coherent Wind ALL TreeCoreTests passed!\n";
+	TestNanite3DMicroClusterOakAndSakura();
+	std::cout << "[PASS] v6.0 Nanite3DMicroCluster + ALL TreeCoreTests passed!\n";
 	return 0;
 }
