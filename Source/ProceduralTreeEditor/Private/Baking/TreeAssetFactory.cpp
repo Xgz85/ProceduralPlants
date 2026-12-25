@@ -454,9 +454,12 @@ const TCHAR* FTreeAssetFactory::GetSingleLeafTextureTag(PFT::EFoliageSprigStyle 
 		case PFT::EFoliageSprigStyle::BirchSerratedSprig:  return TEXT("BirchLeaf");
 		case PFT::EFoliageSprigStyle::BanyanLaurelSprig:   return TEXT("BanyanLeaf");
 		case PFT::EFoliageSprigStyle::SakuraBlossomSprig:  return TEXT("CherryLeaf");
-		case PFT::EFoliageSprigStyle::GinkgoFanSprig:      return TEXT("GinkgoLeaf");
-		case PFT::EFoliageSprigStyle::BaobabCompoundSprig: return TEXT("BaobabLeaf");
-		default:                                           return nullptr; // Fallback to crisp T_Sprig_* (Cypress, Acacia, Palm, Redwood)
+		case PFT::EFoliageSprigStyle::GinkgoFanSprig:        return TEXT("GinkgoLeaf");
+		case PFT::EFoliageSprigStyle::CypressScaleSpray:     return TEXT("CypressSpray");
+		case PFT::EFoliageSprigStyle::AcaciaBipinnateSpray: return TEXT("AcaciaSpray");
+		case PFT::EFoliageSprigStyle::BaobabCompoundSprig:  return TEXT("BaobabLeaf");
+		case PFT::EFoliageSprigStyle::RedwoodFlatSpray:      return TEXT("RedwoodSpray");
+		default:                                             return nullptr; // Fallback to crisp T_Sprig_PalmFrond
 	}
 }
 
@@ -1457,7 +1460,8 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 		TEXT("OakLeaf"), TEXT("SakuraBlossom"), TEXT("CherryLeaf"),
 		TEXT("MapleLeaf"), TEXT("GinkgoLeaf"), TEXT("BanyanLeaf"),
 		TEXT("BaobabLeaf"), TEXT("SpruceSpray"), TEXT("BirchLeaf"),
-		TEXT("WillowLeaf"), TEXT("PineFascicle")
+		TEXT("WillowLeaf"), TEXT("PineFascicle"), TEXT("CypressSpray"),
+		TEXT("AcaciaSpray"), TEXT("RedwoodSpray")
 	};
 	for (const TCHAR* Tag : SingleTags)
 	{
