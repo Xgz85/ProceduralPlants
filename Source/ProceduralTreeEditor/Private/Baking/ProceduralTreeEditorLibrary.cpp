@@ -2,6 +2,7 @@
 
 #include "Baking/TreeAssetFactory.h"
 #include "Baking/TreeStaticMeshExporter.h"
+#include "Benchmark/GroundEcologyBuilder.h"
 #include "Benchmark/TreeBenchmarkSceneBuilder.h"
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
@@ -316,4 +317,9 @@ bool UProceduralTreeEditorLibrary::ExportTexture2DToPng(UTexture2D* Texture, con
 	const bool bSaved = WriteFColorArrayAsPng(Pixels, W, H, OutputPngPath, /*bForceOpaqueAlpha=*/false);
 	UE_LOG(LogProceduralTreeEditor, Log, TEXT("Exported Texture2D '%s' (%dx%d) -> %s (ok=%d)"), *Texture->GetName(), W, H, *OutputPngPath, bSaved ? 1 : 0);
 	return bSaved;
+}
+
+bool UProceduralTreeEditorLibrary::BuildAndPopulateGroundEcology(UObject* WorldContextObject, const FString& RootPackageFolder)
+{
+	return FGroundEcologyBuilder::BuildAndPopulateGroundEcology(ResolveEditorWorld(WorldContextObject), RootPackageFolder);
 }

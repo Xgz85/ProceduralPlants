@@ -1,0 +1,213 @@
+// GroundEcology.ush
+// Seasonal, anti-tiled meadow/mulch ground blending, synchronized grass gust waves,
+// moss-rock top shading, and backlit ground-foliage phenology for ProceduralFoliageTree.
+// Virtual shader include path: /Plugin/ProceduralFoliageTree/Private/GroundEcology.ush
+
+#pragma once
+
+#include "/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"
+
+struct FPFTGroundSurfaceResult
+{
+	float3 Albedo;
+	float  Roughness;
+	float3 NormalTS;
+};
+
+/** 2D rotation helper for multi-scale anti-tiling ground texture blending */
+float2 PFT_RotateUV(float2 UV, float AngleRad)
+{
+	float s = sin(AngleRad);
+	float c = cos(AngleRad);
+	return float2(UV.x * c - UV.y * s, UV.x * s + UV.y * c);
+}
+
+/**
+ * Traveling gust-wave WPO for grass tufts, sedges, ferns, and wildflower stems.
+ * VertexColor.r encodes exact root-to-tip bend weight (0 at soil line Z=0, 1 at tips)
+ * so blades stay 100% rooted in the turf with zero floating or shearing!
+ */
+float3 PFT_EvaluateGroundGrassWindWPO(
+	float3 WorldPos,
+	float3 CameraPos,
+	float  HeightWeight01,       // VertexColor.r (0 at soil, 1 at blade tip)
+	float  PerBladeHash,         // VertexColor.g
+	float  WindTime,
+	float2 WindDirXY,
+	float  WindSpeedMps,
+	float  WindGustStrength,
+	float  MaxSwayCm,
+	float  FadeStartCm,
+	float  DisableDistCm)
+{
+	float CamDist = length(WorldPos - CameraPos);
+	float DistFade = PFT_DistanceFadeFactor(CamDist, FadeStartCm, DisableDistCm);
+	if (CamDist >= DisableDistCm || HeightWeight01 <= 0.001f)
+	{
+		return float3(0.0f, 0.0f, 0.0f);
+	}
+
+	float2 Dir2D = normalize(WindDirXY + float2(1e-5f, 0.0f));
+	float3 WindDir3D = float3(Dir2D.x, Dir2D.y, 0.0f);
+	float3 WindPerp3D = float3(-Dir2D.y, Dir2D.x, 0.0f);
+
+	// Sweeping meadow wave traveling coherently with overhead canopy gusts
+	float WaveCoord = dot(WorldPos.xy, Dir2D) * 0.0028f + dot(WorldPos.xy, float2(-Dir2D.y, Dir2D.x)) * 0.0009f;
+	float GustWave = 0.5f + 0.5f * sin(WindTime * 1.35f - WaveCoord + PFT_ValueNoise3D(WorldPos * 0.0012f) * 3.1f);
+	float MacroGust = 0.45f + 0.85f * GustWave * (0.4f + WindGustStrength);
+
+	float BladePhase = PerBladeHash * PFT_TWO_PI + dot(WorldPos.xy, float2(0.014f, 0.019f));
+	float Flutter = sin(WindTime * 3.4f + BladePhase) * 0.58f
+		+ cos(WindTime * 5.7f + BladePhase * 1.37f) * 0.28f
+		+ sin(WindTime * 8.9f + PerBladeHash * 6.28f) * 0.14f;
+
+	float SpeedAmp = clamp(WindSpeedMps * 0.14f, 0.04f, 2.2f);
+	float Bend = pow(saturate(HeightWeight01), 1.45f) * MaxSwayCm * SpeedAmp;
+	float Push = (MacroGust * 0.55f + Flutter * 0.45f) * Bend;
+	float Cross = cos(WindTime * 2.15f + BladePhase * 1.15f) * Bend * 0.24f;
+	// Subtle downward arc compression so blades bend instead of stretching taller
+	float DropZ = -abs(Push) * 0.22f * saturate(HeightWeight01);
+
+	return (WindDir3D * Push + WindPerp3D * Cross + float3(0.0f, 0.0f, DropZ)) * DistFade;
+}
+
+/**
+ * Multi-scale anti-tiled meadow + forest-mulch shader driven by MPC_ClimateSeason
+ * and a dynamic tree-root proximity mask texture (R = mulch/shade under trees).
+ */
+FPFTGroundSurfaceResult PFT_EvaluateGroundMeadow(
+	float3 GrassClose,
+	float3 GrassFar,
+	float3 MulchClose,
+	float3 MulchFar,
+	float3 GrassNormClose,
+	float3 GrassNormFar,
+	float3 MulchNormClose,
+	float3 MulchNormFar,
+	float  GrassRoughClose,
+	float  MulchRoughClose,
+	float  RootMulchMask,        // 0 = open sunlit meadow, 1 = under tree root flare/canopy
+	float3 WorldPos,
+	float  SeasonDayNormalized,
+	float  GlobalBaseTempC,
+	float  SnowAccumulation)
+{
+	FPFTGroundSurfaceResult Out;
+
+	// Macro domain noise breaks up any repeating pattern at both 10m and 120m scales
+	float MacroN = PFT_Fbm3D(WorldPos * 0.00042f);
+	float MidN   = PFT_Fbm3D(WorldPos * 0.0023f + float3(17.1f, 9.4f, 1.3f));
+	float MicroN = PFT_ValueNoise3D(WorldPos * 0.015f + float3(3.7f, 21.2f, 5.1f));
+
+	float FarBlend = smoothstep(0.28f, 0.72f, MacroN * 0.72f + MidN * 0.28f);
+	float3 GrassCol = lerp(GrassClose, GrassFar, FarBlend * 0.65f);
+	float3 MulchCol = lerp(MulchClose, MulchFar, FarBlend * 0.55f);
+	float3 GrassN = normalize(lerp(GrassNormClose, GrassNormFar, FarBlend * 0.55f));
+	float3 MulchN = normalize(lerp(MulchNormClose, MulchNormFar, FarBlend * 0.45f));
+
+	// Natural olive/golden meadow sunlight dapple patches (calibrated slightly deeper so 3D grass melts seamlessly!)
+	float DryPatch = smoothstep(0.50f, 0.86f, MacroN * 0.60f + MidN * 0.40f);
+	GrassCol *= 0.80f;
+	GrassCol *= lerp(float3(0.92f, 0.98f, 0.88f), float3(1.16f, 1.06f, 0.72f), DryPatch * 0.45f);
+	GrassCol *= lerp(0.84f, 1.12f, MicroN);
+
+	// Blend sunlit meadow -> rich dark organic mulch & moss under trees using RootMask + noisy organic edge
+	float NoisyEdge = (MidN - 0.5f) * 0.34f + (MicroN - 0.5f) * 0.14f;
+	float MulchBlend = saturate(smoothstep(0.18f, 0.72f, RootMulchMask + NoisyEdge * saturate(RootMulchMask * 2.5f)));
+	// Softly darken ambient crevice directly around root flares
+	float RootAO = lerp(1.0f, 0.66f, smoothstep(0.55f, 0.98f, RootMulchMask));
+
+	float3 BaseCol = lerp(GrassCol, MulchCol, MulchBlend) * RootAO;
+	float3 BaseNorm = normalize(lerp(GrassN, MulchN, MulchBlend));
+	float BaseRough = lerp(GrassRoughClose, MulchRoughClose, MulchBlend);
+
+	// Subtle mossy emerald tinge along transitional mulch rim
+	float RimMoss = smoothstep(0.15f, 0.48f, MulchBlend) * (1.0f - smoothstep(0.55f, 0.90f, MulchBlend));
+	BaseCol = lerp(BaseCol, float3(0.055f, 0.095f, 0.025f), RimMoss * 0.28f * smoothstep(0.35f, 0.75f, MidN));
+
+	// Seasonal phenology driven by MPC_ClimateSeason
+	float YearPhase = frac(SeasonDayNormalized + 1.0f);
+	float SpringAmt = exp(-pow((min(abs(YearPhase - 0.28f), 1.0f - abs(YearPhase - 0.28f))) / 0.10f, 2.0f));
+	float AutumnAmt = smoothstep(0.62f, 0.80f, YearPhase) * (1.0f - smoothstep(0.88f, 0.99f, YearPhase));
+	float ColdFactor = 1.0f - smoothstep(-1.0f, 5.5f, GlobalBaseTempC);
+
+	// Spring fresh emerald boost
+	BaseCol = lerp(BaseCol, BaseCol * float3(0.96f, 1.18f, 0.82f), SpringAmt * (1.0f - MulchBlend) * 0.45f);
+	// Autumn golden-amber dried grass + warm humus litter
+	float3 AutumnGrass = BaseCol * float3(1.38f, 0.92f, 0.36f);
+	BaseCol = lerp(BaseCol, AutumnGrass, AutumnAmt * (1.0f - MulchBlend * 0.55f) * 0.62f);
+	// Frost-withered grass slightly desaturated in near-freezing weather
+	float FrostLuma = dot(BaseCol, float3(0.299f, 0.587f, 0.114f));
+	BaseCol = lerp(BaseCol, float3(FrostLuma * 1.12f, FrostLuma * 1.04f, FrostLuma * 0.82f), ColdFactor * 0.42f * (1.0f - MulchBlend * 0.4f));
+
+	// Clumpy accumulating snow blanket matching overhead tree snow coverage!
+	float SnowNoise = PFT_Fbm3D(WorldPos * 0.0022f + float3(5.2f, 12.7f, 0.0f));
+	float SnowShelter = lerp(1.0f, 0.45f, smoothstep(0.55f, 0.95f, RootMulchMask)); // Slightly less snow tucked tight under dense canopies
+	float SnowCover = saturate(smoothstep(0.18f, 0.82f, SnowAccumulation * 1.25f * SnowShelter + (SnowNoise - 0.5f) * 0.40f)
+		* smoothstep(0.02f, 0.14f, SnowAccumulation));
+	float3 SnowCol = float3(0.64f, 0.70f, 0.78f) * lerp(0.88f, 1.04f, MicroN);
+	BaseCol = lerp(BaseCol, SnowCol, SnowCover);
+	BaseRough = lerp(BaseRough, 0.62f, SnowCover);
+	BaseNorm = normalize(lerp(BaseNorm, float3(0.0f, 0.0f, 1.0f), SnowCover * 0.42f));
+
+	Out.Albedo = BaseCol;
+	Out.Roughness = clamp(BaseRough, 0.35f, 0.96f);
+	Out.NormalTS = BaseNorm;
+	return Out;
+}
+
+/**
+ * Seasonal albedo + SSS + frost/snow evaluation for grass tufts, sedges, ferns, wildflowers, and fallen leaves.
+ */
+void PFT_EvaluateGroundFoliagePhenology(
+	float3 BaseTexCol,
+	float  BaseSSS,
+	float  BaseRough,
+	float  HeightWeight01,
+	float  InstanceColorVar,     // Per-instance or WorldPos hash [0..1]
+	float3 WorldPos,
+	float  SeasonDayNormalized,
+	float  GlobalBaseTempC,
+	float  SnowAccumulation,
+	float  bKeepColorInAutumn,   // 0 = shift green -> golden straw, 0.5 = fern mild bronze, 1.0 = wildflowers/maple litter keep hue
+	out float3 OutAlbedo,
+	out float  OutRoughness,
+	out float3 OutSSS)
+{
+	float YearPhase = frac(SeasonDayNormalized + 1.0f);
+	float SpringAmt = exp(-pow((min(abs(YearPhase - 0.28f), 1.0f - abs(YearPhase - 0.28f))) / 0.10f, 2.0f));
+	float AutumnAmt = smoothstep(0.62f, 0.80f, YearPhase) * (1.0f - smoothstep(0.88f, 0.99f, YearPhase));
+	float ColdFactor = 1.0f - smoothstep(-1.0f, 5.5f, GlobalBaseTempC);
+
+	// Soft ground contact AO (0.82 base -> 1.02 tip) so grass melts seamlessly into meadow turf!
+	float RootAO = lerp(0.82f, 1.02f, smoothstep(0.0f, 0.80f, HeightWeight01));
+	// Photometric match: studio grass scan linear mean (~0.15, 0.23, 0.054) -> meadow floor (~0.053, 0.080, 0.014)
+	float GrassMask = 1.0f - saturate(bKeepColorInAutumn);
+	float AlbedoCal = lerp(0.35f, 0.72f, saturate(bKeepColorInAutumn));
+	float3 HueMatch = lerp(float3(1.0f, 1.0f, 1.0f), float3(1.02f, 1.00f, 0.74f), GrassMask);
+	float3 PatchTint = lerp(float3(0.84f, 0.92f, 0.74f), float3(1.16f, 1.06f, 0.70f), InstanceColorVar);
+	float3 Col = BaseTexCol * AlbedoCal * HueMatch * PatchTint * RootAO;
+
+	// Spring fresh glow
+	Col = lerp(Col, Col * float3(0.94f, 1.16f, 0.78f), SpringAmt * GrassMask * 0.42f);
+	// Autumn golden straw / bronze fern transition
+	float Luma = dot(Col, float3(0.299f, 0.587f, 0.114f));
+	float3 StrawCol = float3(Luma * 1.52f, Luma * 1.06f, Luma * 0.28f);
+	float ShiftW = AutumnAmt * GrassMask * 0.78f;
+	Col = lerp(Col, StrawCol, ShiftW);
+
+	// Soft frosted snow blanketing matching GroundMeadow SnowCol=(0.64, 0.70, 0.78)
+	float SnowNoise = PFT_ValueNoise3D(WorldPos * 0.008f);
+	float SnowAmt = saturate(SnowAccumulation * 1.25f * lerp(0.50f, 1.0f, HeightWeight01)
+		* smoothstep(0.04f, 0.58f, SnowNoise + SnowAccumulation * 0.62f));
+	Col = lerp(Col, float3(Luma * 1.10f, Luma * 1.04f, Luma * 0.84f), ColdFactor * 0.34f * (1.0f - SnowAmt));
+	Col = lerp(Col, float3(0.64f, 0.70f, 0.78f), SnowAmt * 0.86f);
+
+	// Subtle, believable warm-emerald backlit SSS (never blows out blades to chalky white)
+	float3 SSSCol = Col * float3(1.12f, 1.24f, 0.36f) * (BaseSSS * 0.34f) * lerp(0.40f, 1.05f, HeightWeight01)
+		* (1.0f - SnowAmt * 0.92f) * (1.0f - ColdFactor * 0.45f);
+
+	OutAlbedo = Col;
+	OutRoughness = lerp(clamp(BaseRough, 0.34f, 0.88f), 0.62f, SnowAmt);
+	OutSSS = SSSCol;
+}

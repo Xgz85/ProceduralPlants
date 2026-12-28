@@ -82,4 +82,10 @@ public:
 	/** Export any baked Texture2D asset (e.g. Octahedral Impostor atlas) straight to a PNG for inspection */
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
 	static bool ExportTexture2DToPng(UTexture2D* Texture, const FString& OutputPngPath);
+
+	/** Build PBR ground ecology assets (grass, ferns, wildflowers, boulders, leaf litter, root mask) & populate active level via HISM */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation", meta = (WorldContext = "WorldContextObject"))
+	static bool BuildAndPopulateGroundEcology(
+		UObject* WorldContextObject,
+		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
 };
