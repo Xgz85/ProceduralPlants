@@ -37,7 +37,8 @@ public class ProceduralTreeEditor : ModuleRules
 				"RenderCore",
 				"RHI",
 				"Projects",
-				"ImageWrapper"
+				"ImageWrapper",
+				"Landscape"
 			}
 		);
 	}

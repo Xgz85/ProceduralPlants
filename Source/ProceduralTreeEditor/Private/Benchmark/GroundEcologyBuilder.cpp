@@ -16,6 +16,10 @@
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Interfaces/IPluginManager.h"
+#include "LandscapeGrassType.h"
+#include "VT/RuntimeVirtualTexture.h"
+#include "Materials/MaterialExpressionRuntimeVirtualTextureSample.h"
+#include "Materials/MaterialExpressionRuntimeVirtualTextureOutput.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
@@ -1262,7 +1266,44 @@ bool FGroundEcologyBuilder::BuildAndPopulateGroundEcology(UWorld* World, const F
 	// Classic showcase grove behind
 	ScatterZone(-5800.0, 5800.0, -1400.0, 4600.0, 20000);
 
-	EcoActor->MarkPackageDirty();
+	
+	// Phase C: Generate ULandscapeGrassType and RVT assets for Open World streaming!
+	ULandscapeGrassType* GrassType = FindOrCreateGroundAsset<ULandscapeGrassType>(GRoot, TEXT("LG_PFT_MeadowEcology"));
+	if (GrassType)
+	{
+		GrassType->GrassVarieties.Empty();
+		auto AddVar = [&](UStaticMesh* InMesh, float Density, int32 StartC, int32 EndC, float MinS, float MaxS)
+		{
+			FGrassVariety V;
+			V.GrassMesh = InMesh;
+			V.GrassDensity.Default = Density;
+			V.bUseGrid = true;
+			V.StartCullDistance.Default = StartC;
+			V.EndCullDistance.Default = EndC;
+			V.Scaling = EGrassScaling::Uniform;
+			V.ScaleX.Min = MinS;
+			V.ScaleX.Max = MaxS;
+			V.RandomRotation = true;
+			V.AlignToSurface = true;
+			GrassType->GrassVarieties.Add(V);
+		};
+		AddVar(SM_ShortGrass, 450.0f, 4800, 8200, 0.85f, 1.45f);
+		AddVar(SM_LushGrass,  280.0f, 6200, 11500, 0.85f, 1.42f);
+		AddVar(SM_TallSedge,  35.0f,  4800, 9000, 0.80f, 1.38f);
+		AddVar(SM_Fern,       12.0f,  5200, 9800, 0.85f, 1.48f);
+		AddVar(SM_Wildflower, 65.0f,  4200, 7600, 0.80f, 1.32f);
+		GrassType->PostEditChange();
+		SaveGroundAsset(GrassType);
+	}
+
+	URuntimeVirtualTexture* RVT = FindOrCreateGroundAsset<URuntimeVirtualTexture>(GRoot, TEXT("RVT_PFT_GroundColor"));
+	if (RVT)
+	{
+		RVT->PostEditChange();
+		SaveGroundAsset(RVT);
+	}
+
+EcoActor->MarkPackageDirty();
 	UE_LOG(LogProceduralTreeEditor, Log, TEXT("GroundEcology populated: %d trees masked, ShortGrass=%d, LushGrass=%d, TallSedge=%d, Ferns=%d, Wildflowers=%d, Boulders=%d, Steps=%d"),
 		Trees.Num(),
 		H_ShortGrass ? H_ShortGrass->GetInstanceCount() : 0,
