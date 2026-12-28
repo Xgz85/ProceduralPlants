@@ -358,7 +358,7 @@ namespace
 				const float t = static_cast<float>(r) / static_cast<float>(Rows);
 				const float z = t * CardH - 1.5f; // Sink base 1.5cm below soil so slopes never float
 				const float Arch = t * t * ArchBendCm * BendSign;
-				const float Taper = FMath::Lerp(0.88f, 1.06f, t);
+				const float Taper = (t < 0.5f) ? 1.0f : FMath::Lerp(1.0f, 0.25f, (t - 0.5f) * 2.0f); // Tight hull cuts overdraw!
 				const FVector3f RowC = CenterOff + Fwd * Arch + FVector3f(0.0f, 0.0f, z);
 				const FVector3f CardN = FMath::Lerp(Fwd * BendSign, FVector3f(0.0f, 0.0f, 1.0f), UpNormalBias).GetSafeNormal();
 				const float VCoord = 1.0f - t * 0.98f; // V=1 base -> V=0.02 tip
@@ -397,9 +397,13 @@ namespace
 				const float CupZ = Wid * 0.09f * FMath::Sin(t * PI);
 				const float VCoord = 0.98f - t * 0.96f;
 				const FVector3f UpN = FVector3f(0.0f, 0.0f, 1.0f);
-				B.AddVert(Spine - Side * (Wid * 0.5f) + FVector3f(0,0,CupZ), (UpN - Side * 0.35f).GetSafeNormal(), Side, FVector2f(0.02f, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
-				B.AddVert(Spine,                                              UpN,                                   Side, FVector2f(0.50f, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
-				B.AddVert(Spine + Side * (Wid * 0.5f) + FVector3f(0,0,CupZ), (UpN + Side * 0.35f).GetSafeNormal(), Side, FVector2f(0.98f, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
+				// Diamond taper to cut transparent overdraw
+				const float ShapeTaper = (t < 0.25f) ? FMath::Lerp(0.3f, 1.0f, t / 0.25f) : ((t > 0.65f) ? FMath::Lerp(1.0f, 0.15f, (t - 0.65f) / 0.35f) : 1.0f);
+				const float FinalW = Wid * 0.5f * ShapeTaper;
+				const float UVOffset = (1.0f - ShapeTaper) * 0.48f; // Pinch UVs to match mesh taper
+				B.AddVert(Spine - Side * FinalW + FVector3f(0,0,CupZ), (UpN - Side * 0.35f).GetSafeNormal(), Side, FVector2f(0.02f + UVOffset, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
+				B.AddVert(Spine,                                       UpN,                                   Side, FVector2f(0.50f, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
+				B.AddVert(Spine + Side * FinalW + FVector3f(0,0,CupZ), (UpN + Side * 0.35f).GetSafeNormal(), Side, FVector2f(0.98f - UVOffset, VCoord), FVector4f(t, Hash, 0.0f, 1.0f));
 			}
 			for (int32 s = 0; s < Segs; ++s)
 			{
@@ -1085,6 +1089,9 @@ bool FGroundEcologyBuilder::BuildAndPopulateGroundEcology(UWorld* World, const F
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		H->InstanceStartCullDistance = CullStart;
 		H->InstanceEndCullDistance = CullEnd;
+		H->SetWorldPositionOffsetDisableDistance(FMath::Max(250, CullStart)); // Protect VSM & WPO cost
+		H->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto; // VSM cache safe
+		H->bEnableDensityScaling = true; // Support scalability
 		EcoActor->AddInstanceComponent(H);
 		H->SetupAttachment(RootC);
 		H->RegisterComponent();
@@ -1208,44 +1215,52 @@ bool FGroundEcologyBuilder::BuildAndPopulateGroundEcology(UWorld* World, const F
 		}
 	}
 
-	// C. Broad sunlit meadow grass carpet & clustered wildflower drifts (organic FBM density!)
-	auto ScatterZone = [&](double X0, double X1, double Y0, double Y1, int32 ShortN, int32 LushN, int32 FlowerN)
+	// C. Broad sunlit meadow grass carpet & clustered wildflower drifts (Biomes + Clumps!)
+	auto ScatterZone = [&](double X0, double X1, double Y0, double Y1, int32 AreaMultiplier)
 	{
-		for (int32 i = 0; i < ShortN; ++i)
+		const int32 NumPoints = AreaMultiplier;
+		for (int32 i = 0; i < NumPoints; ++i)
 		{
 			const double X = Rng.FRandRange(X0, X1);
 			const double Y = Rng.FRandRange(Y0, Y1);
-			if (NearStoneOrTrunk(X, Y, 16.f)) continue;
-			const float Sc = Rng.FRandRange(0.85f, 1.45f);
-			if (H_ShortGrass) H_ShortGrass->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.80f, 1.25f))));
-		}
-		for (int32 i = 0; i < LushN; ++i)
-		{
-			const double X = Rng.FRandRange(X0, X1);
-			const double Y = Rng.FRandRange(Y0, Y1);
-			if (NearStoneOrTrunk(X, Y, 22.f)) continue;
-			if (SmoothNoise2D(X * 0.0009f, Y * 0.0009f, 55u) < 0.28f) continue;
-			const float Sc = Rng.FRandRange(0.85f, 1.42f);
-			if (H_LushGrass) H_LushGrass->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.80f, 1.32f))));
-		}
-		for (int32 i = 0; i < FlowerN; ++i)
-		{
-			const double X = Rng.FRandRange(X0, X1);
-			const double Y = Rng.FRandRange(Y0, Y1);
-			if (NearStoneOrTrunk(X, Y, 55.f)) continue;
-			// Natural sunlit meadow flower drifts instead of uniform salt-and-pepper!
-			if (SmoothNoise2D(X * 0.0014f, Y * 0.0014f, 88u) < 0.48f) continue;
-			const float Sc = Rng.FRandRange(0.80f, 1.32f);
-			if (H_Wildflower) H_Wildflower->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.85f, 1.25f))));
+			
+			// Macro biome noise (0..1)
+			const float Biome = SmoothNoise2D(X * 0.0005f, Y * 0.0005f, 123u);
+			// Micro clump noise (0..1)
+			const float Micro = SmoothNoise2D(X * 0.002f, Y * 0.002f, 456u);
+			
+			if (NearStoneOrTrunk(X, Y, 18.f)) continue;
+			
+			if (Biome > 0.65f && Micro > 0.4f)
+			{
+				// Wildflower drift
+				if (NearStoneOrTrunk(X, Y, 40.f)) continue;
+				const float Sc = Rng.FRandRange(0.80f, 1.32f);
+				if (H_Wildflower) H_Wildflower->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.85f, 1.25f))));
+			}
+			else if (Biome > 0.35f || Micro > 0.55f)
+			{
+				// Lush grass patch
+				if (NearStoneOrTrunk(X, Y, 22.f)) continue;
+				const float Sc = Rng.FRandRange(0.85f, 1.42f);
+				if (H_LushGrass) H_LushGrass->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.80f, 1.32f))));
+			}
+			else if (Biome > 0.1f)
+			{
+				// Base short grass
+				const float Sc = Rng.FRandRange(0.85f, 1.45f);
+				if (H_ShortGrass) H_ShortGrass->AddInstance(FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X, Y, 0.f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.80f, 1.25f))));
+			}
+			// Biome < 0.1 leaves open dirt/mulch patches!
 		}
 	};
 
 	// Hero Row A + AB row + foreground sunlit meadow (plush fused carpet density!)
-	ScatterZone(-6400.0, 6400.0, -9600.0, -1400.0, 22000, 10500, 1800);
+	ScatterZone(-6400.0, 6400.0, -9600.0, -1400.0, 65000);
 	// Hero Row B (Conifers / Acacia / Redwood / Palm) + vantage meadow
-	ScatterZone(-6400.0, 6400.0, -18200.0, -11000.0, 17000, 8000, 1300);
+	ScatterZone(-6400.0, 6400.0, -18200.0, -11000.0, 55000);
 	// Classic showcase grove behind
-	ScatterZone(-5800.0, 5800.0, -1400.0, 4600.0, 6500, 3200, 600);
+	ScatterZone(-5800.0, 5800.0, -1400.0, 4600.0, 20000);
 
 	EcoActor->MarkPackageDirty();
 	UE_LOG(LogProceduralTreeEditor, Log, TEXT("GroundEcology populated: %d trees masked, ShortGrass=%d, LushGrass=%d, TallSedge=%d, Ferns=%d, Wildflowers=%d, Boulders=%d, Steps=%d"),

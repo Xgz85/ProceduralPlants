@@ -4,8 +4,10 @@
 
 #include <cmath>
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
+#include <future>
+#include <thread>
+#include <atomic>
 
 namespace PFT
 {
@@ -63,24 +65,22 @@ namespace PFT
 			const float MinDistSq = MinDist * MinDist;
 			const float InvCell = 1.0f / MinDist;
 
-			struct FCell2D
+			// Phase B: Flat Array Grid to eliminate unordered_map heap allocations & improve cache locality!
+			int32_t MinX = 2000000000, MaxX = -2000000000;
+			int32_t MinY = 2000000000, MaxY = -2000000000;
+			for (const auto& Cand : Candidates)
 			{
-				int32_t X = 0;
-				int32_t Y = 0;
-				bool operator==(const FCell2D& O) const { return X == O.X && Y == O.Y; }
-			};
-			struct FCell2DHash
-			{
-				size_t operator()(const FCell2D& C) const
-				{
-					return static_cast<size_t>(
-						(static_cast<uint64_t>(static_cast<uint32_t>(C.X)) * 73856093ULL)
-						^ (static_cast<uint64_t>(static_cast<uint32_t>(C.Y)) * 19349663ULL));
-				}
-			};
-
-			std::unordered_map<FCell2D, std::vector<int32_t>, FCell2DHash> Grid;
-			Grid.reserve(Candidates.size());
+				int32_t cx = static_cast<int32_t>(std::floor(Cand.Position.X * InvCell));
+				int32_t cy = static_cast<int32_t>(std::floor(Cand.Position.Y * InvCell));
+				MinX = std::min(MinX, cx); MaxX = std::max(MaxX, cx);
+				MinY = std::min(MinY, cy); MaxY = std::max(MaxY, cy);
+			}
+			int32_t GridW = MaxX - MinX + 1;
+			int32_t GridH = MaxY - MinY + 1;
+			if (GridW <= 0 || GridH <= 0 || static_cast<int64_t>(GridW) * GridH > 500000000LL) return Accepted; // Safety check
+			std::vector<int32_t> GridHead(static_cast<size_t>(GridW * GridH), -1);
+			std::vector<int32_t> GridNext;
+			GridNext.reserve(Candidates.size() / 2 + 16);
 
 			const int32_t SafeVariants = std::max(1, Config.NumVariants);
 
@@ -101,30 +101,31 @@ namespace PFT
 					continue;
 				}
 
-				const FCell2D Cell{
-					static_cast<int32_t>(std::floor(Cand.Position.X * InvCell)),
-					static_cast<int32_t>(std::floor(Cand.Position.Y * InvCell))
-				};
+				const int32_t CX = static_cast<int32_t>(std::floor(Cand.Position.X * InvCell)) - MinX;
+				const int32_t CY = static_cast<int32_t>(std::floor(Cand.Position.Y * InvCell)) - MinY;
 
 				bool bTooClose = false;
 				for (int32_t dy = -1; dy <= 1 && !bTooClose; ++dy)
 				{
+					const int32_t ny = CY + dy;
+					if (ny < 0 || ny >= GridH) continue;
 					for (int32_t dx = -1; dx <= 1 && !bTooClose; ++dx)
 					{
-						const auto It = Grid.find({Cell.X + dx, Cell.Y + dy});
-						if (It != Grid.end())
+						const int32_t nx = CX + dx;
+						if (nx < 0 || nx >= GridW) continue;
+						
+						int32_t NodeIdx = GridHead[static_cast<size_t>(ny * GridW + nx)];
+						while (NodeIdx != -1)
 						{
-							for (int32_t AccIdx : It->second)
+							const Vec3& P = Accepted[static_cast<size_t>(NodeIdx)].Position;
+							const float Dx = Cand.Position.X - P.X;
+							const float Dy = Cand.Position.Y - P.Y;
+							if (Dx * Dx + Dy * Dy < MinDistSq)
 							{
-								const Vec3& P = Accepted[static_cast<size_t>(AccIdx)].Position;
-								const float Dx = Cand.Position.X - P.X;
-								const float Dy = Cand.Position.Y - P.Y;
-								if (Dx * Dx + Dy * Dy < MinDistSq)
-								{
-									bTooClose = true;
-									break;
-								}
+								bTooClose = true;
+								break;
 							}
+							NodeIdx = GridNext[static_cast<size_t>(NodeIdx)];
 						}
 					}
 				}
@@ -157,7 +158,9 @@ namespace PFT
 
 				const int32_t NewIdx = static_cast<int32_t>(Accepted.size());
 				Accepted.push_back(Out);
-				Grid[Cell].push_back(NewIdx);
+				const size_t CellIdx = static_cast<size_t>(CY * GridW + CX);
+				GridNext.push_back(GridHead[CellIdx]);
+				GridHead[CellIdx] = NewIdx;
 			}
 
 			return Accepted;
