@@ -213,7 +213,10 @@ void PFT_EvaluateGroundFoliagePhenology(
 	float3 SSSCol = Col * float3(1.12f, 1.24f, 0.36f) * (BaseSSS * 0.34f) * lerp(0.40f, 1.05f, HeightWeight01)
 		* (1.0f - SnowAmt * 0.92f) * (1.0f - ColdFactor * 0.45f);
 
+	// Natural blade cuticle roughness: matte base + organic world-space variation + autumn straw drying (no glossy plastic grass!)
+	float BladePatchN = PFT_ValueNoise3D(WorldPos * 0.035f + float3(3.1f, 7.9f, 1.7f));
+	float DryRough = lerp(clamp(BaseRough, 0.52f, 0.88f) + (BladePatchN - 0.5f) * 0.14f, 0.84f, ShiftW * 0.72f);
 	OutAlbedo = Col;
-	OutRoughness = lerp(clamp(BaseRough, 0.34f, 0.88f), 0.62f, SnowAmt);
+	OutRoughness = clamp(lerp(DryRough, 0.58f, SnowAmt), 0.46f, 0.95f);
 	OutSSS = SSSCol;
 }

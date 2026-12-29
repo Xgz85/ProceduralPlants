@@ -30,6 +30,8 @@ struct FPFTFlowerPetalResult
 	float3 Albedo;
 	float3 TangentNormal;
 	float  Roughness;
+	float  Specular;
+	float  AO;
 	float3 SubsurfaceColor;
 	float3 Emissive;
 };
@@ -51,6 +53,7 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerPetalShading(
 	float3 WorldPos,
 	float3 CamPos,
 	float3 WorldNorm,
+	float  TwoSidedSign,
 	float  InstRand,
 	float  TimeSec,
 	// Climate MPC
@@ -130,16 +133,19 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerPetalShading(
 		PetalCol = lerp(PetalCol, SpeckleCol, DotSpot * Zone * SpeckleStrength);
 	}
 
-	// Subtle vein shading & deep heart crevice AO
-	float CreviceAO = lerp(0.52f, 1.04f, saturate(UV3.y));
-	PetalCol *= lerp(1.0f, 0.86f, FineVeins * VeinStrength * 0.65f) * CreviceAO;
+	float IsFront = step(0.0f, TwoSidedSign);
+	float CavityMask = saturate(UV3.y);
 
-	// Velvet / Silk grazing Fresnel sheen (gives roses, peonies & poppies tactile soft bloom!)
+	// Subtle vein shading & deep heart crevice AO
+	float CreviceAO = lerp(0.56f, 1.03f, CavityMask);
+	PetalCol *= lerp(1.0f, 0.88f, FineVeins * VeinStrength * 0.60f) * CreviceAO;
+
+	// Velvet / Silk conical epidermal grazing sheen (soft diffuse lift, never harsh plastic/metallic glare!)
 	float3 ViewDir = normalize(CamPos - WorldPos);
 	float NdotV = abs(dot(normalize(WorldNorm), ViewDir));
-	float Fresnel = pow(1.0f - saturate(NdotV), 2.8f);
-	float3 VelvetLift = lerp(PetalCol, EdgeColor * 1.15f + float3(0.06f, 0.05f, 0.06f), 0.55f);
-	PetalCol = lerp(PetalCol, VelvetLift, Fresnel * VelvetSheen * 0.42f);
+	float Fresnel = pow(1.0f - saturate(NdotV), 3.0f);
+	float3 VelvetLift = lerp(PetalCol, EdgeColor * 1.12f + float3(0.04f, 0.035f, 0.04f), 0.45f);
+	PetalCol = lerp(PetalCol, VelvetLift, Fresnel * VelvetSheen * 0.34f * IsFront);
 
 	// Altitude-aware snow dusting ONLY when genuinely cold (< 1.5C)
 	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.0065f;
@@ -147,8 +153,17 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerPetalShading(
 	float SnowMask = saturate(GlobalSnowAccum * ColdGate * smoothstep(0.30f, 0.78f, WorldNorm.z) * 0.72f);
 	PetalCol = lerp(PetalCol, float3(0.76f, 0.81f, 0.88f), SnowMask);
 
+	// Multi-scale epidermal micro-cell & macro cuticle roughness breakup + abaxial matte underside!
+	float MicroCellR = (PFT_FlowerNoise2D(float2(U * 34.0f, V * 28.0f) + InstRand * 19.3f) - 0.5f) * 0.14f;
+	float MacroCuticleR = (PFT_FlowerNoise2D(WorldPos.xy * 0.085f + float2(InstRand * 11.1f, UV1.y * 7.3f)) - 0.5f) * 0.09f;
+	float RawPetalR = PetalRoughness + MicroCellR + MacroCuticleR + FineVeins * 0.09f + (1.0f - IsFront) * 0.16f + Fresnel * VelvetSheen * 0.14f;
+
 	Out.Albedo = PetalCol;
-	Out.Roughness = clamp(lerp(PetalRoughness + FineVeins * 0.08f, 0.45f, SnowMask), 0.16f, 0.92f);
+	Out.Roughness = clamp(lerp(RawPetalR, 0.52f, SnowMask), 0.32f, 0.94f);
+	// Conical epidermal cells on velvety petals trap specular (lower F0), modulated by cavity AO & front/back face!
+	float PetalBaseSpec = lerp(0.24f, 0.10f, saturate(VelvetSheen));
+	Out.Specular = clamp(lerp(PetalBaseSpec * lerp(0.35f, 1.0f, CavityMask) * lerp(0.48f, 1.0f, IsFront) * (1.0f - FineVeins * 0.25f), 0.22f, SnowMask), 0.04f, 0.28f);
+	Out.AO = clamp(lerp(0.42f, 1.0f, CavityMask) * lerp(0.76f, 1.0f, smoothstep(0.0f, 0.42f, U)), 0.32f, 1.0f);
 
 	// Physically thin-lamina backlit Subsurface Scattering (stronger toward delicate tips & edges!)
 	float ThinMask = lerp(0.46f, 1.0f, smoothstep(0.08f, 0.85f, U) * (0.68f + 0.32f * AbsV));
@@ -177,10 +192,13 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	float2 UV3,              // x: 0.0 = tubular stem, 0.5 = leaf blade, 0.68 = peltate lotus pad, 0.85 = calyx sepal
 	float3 WorldPos,
 	float3 WorldNorm,
+	float  TwoSidedSign,
 	float  InstRand,
 	float  GlobalBaseTempC,
 	float  GlobalSnowAccum,
 	float3 StemLeafColor,
+	float  LeafRoughnessIn,
+	float  LeafSpecularIn,
 	float3 SpiritEmissiveColor,
 	float  SpiritEmissiveStrength,
 	float  TimeSec,
@@ -193,6 +211,7 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	float AbsV = abs(VCentered);
 	float IsLeaf = smoothstep(0.25f, 0.50f, UV3.x);
 	float IsLotusPad = smoothstep(0.58f, 0.66f, UV3.x) * (1.0f - smoothstep(0.73f, 0.80f, UV3.x));
+	float IsFront = step(0.0f, TwoSidedSign);
 
 	// Standard blade: midrib + chevron side veins; Peltate lotus pad: radiating 18-spoke palmate veins from center navel!
 	float Midrib = exp(-AbsV * AbsV * 35.0f) * IsLeaf * (1.0f - IsLotusPad);
@@ -202,10 +221,18 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	float StemFibers = (0.5f + 0.5f * sin(V * 38.0f)) * (1.0f - IsLeaf);
 	float Detail = saturate(Midrib * 0.65f + Chevron * 0.35f + RadialSpokes * 0.72f + PadNavel * 0.55f);
 
-	float Var = lerp(0.86f, 1.18f, InstRand);
-	float3 BaseCol = StemLeafColor * Var * lerp(0.82f, 1.12f, saturate(UV3.y));
-	// Lighter fresh chlorophyll midrib/radial ribs & sunlit tips
-	float3 LeafCol = BaseCol * lerp(0.94f, 1.18f, U) + BaseCol * (Detail * 0.26f) - BaseCol * (StemFibers * 0.08f);
+	// Multi-scale botanical cuticle & epidermal cell breakup (completely kills flat plastic highlights!)
+	float MacroPatch = PFT_FlowerNoise2D(WorldPos.xy * 0.065f + float2(InstRand * 13.7f, 3.1f));
+	float CellGrain  = PFT_FlowerNoise2D(float2(U * 36.0f, V * 28.0f) + InstRand * 23.1f);
+	float CellGrain2 = PFT_FlowerNoise2D(float2(U * 36.0f + 5.3f, V * 28.0f + 9.7f) + InstRand * 11.4f);
+
+	float Var = lerp(0.86f, 1.18f, InstRand) * lerp(0.92f, 1.08f, MacroPatch);
+	float LeafCavityAO = saturate(UV3.y);
+	float3 BaseCol = StemLeafColor * Var * lerp(0.80f, 1.10f, LeafCavityAO);
+	// Lighter fresh chlorophyll midrib/radial ribs & sunlit tips; softer pale-sage abaxial leaf underside!
+	float3 LeafCol = BaseCol * lerp(0.94f, 1.16f, U) + BaseCol * (Detail * 0.24f) - BaseCol * (StemFibers * 0.08f);
+	float3 AbaxialTint = LeafCol * float3(1.06f, 1.10f, 0.96f) + float3(0.008f, 0.014f, 0.007f);
+	LeafCol = lerp(LeafCol, AbaxialTint, (1.0f - IsFront) * IsLeaf * 0.45f);
 
 	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.0065f;
 	float ColdGate = 1.0f - smoothstep(-3.0f, 1.5f, EffectiveTempC);
@@ -213,11 +240,23 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	LeafCol = lerp(LeafCol, float3(0.75f, 0.80f, 0.87f), SnowMask);
 
 	Out.Albedo = LeafCol;
-	float NormalV = (-sign(VCentered) * Midrib * 0.34f + sin((U * 14.0f - AbsV * 5.0f) * 3.14159f) * 0.12f * IsLeaf * (1.0f - IsLotusPad))
-		+ sin(V * 18.0f * 6.28318f) * 0.12f * IsLotusPad;
-	Out.TangentNormal = normalize(float3(0.0f, NormalV, 1.0f));
-	Out.Roughness = lerp(lerp(0.52f, 0.38f, IsLeaf), 0.44f, SnowMask);
-	Out.SubsurfaceColor = LeafCol * lerp(0.24f, 0.68f, IsLeaf) * (1.0f - SnowMask * 0.85f);
+	float NormalU = (CellGrain - 0.5f) * 0.22f * IsLeaf + (MacroPatch - 0.5f) * 0.08f;
+	float NormalV = (-sign(VCentered) * Midrib * 0.34f + sin((U * 14.0f - AbsV * 5.0f) * 3.14159f) * 0.14f * IsLeaf * (1.0f - IsLotusPad))
+		+ sin(V * 18.0f * 6.28318f) * 0.14f * IsLotusPad + (CellGrain2 - 0.5f) * 0.22f * IsLeaf;
+	Out.TangentNormal = normalize(float3(NormalU, NormalV, 1.0f));
+
+	// Botanical cuticle roughness: matte fibrous stem, species-calibrated leaf upper cuticle, velvety Lotus Effect pads, matte stomatal underside!
+	float CuticleBaseR = lerp(0.68f, LeafRoughnessIn, IsLeaf);
+	CuticleBaseR = lerp(CuticleBaseR, max(CuticleBaseR, 0.74f), IsLotusPad * (1.0f - saturate(SpiritEmissiveStrength) * 0.5f));
+	float RawLeafR = CuticleBaseR + Detail * 0.12f + (MacroPatch - 0.5f) * 0.15f + (CellGrain - 0.5f) * 0.13f + (1.0f - IsFront) * 0.20f * IsLeaf;
+	Out.Roughness = clamp(lerp(RawLeafR, 0.48f, SnowMask), 0.42f, 0.96f);
+
+	// Cavity-occluded & abaxial-attenuated specular so shaded lower leaves NEVER shine like green plastic!
+	float BaseLeafSpec = lerp(0.14f, LeafSpecularIn, IsLeaf);
+	float RawSpec = BaseLeafSpec * lerp(0.42f, 1.0f, IsFront) * lerp(0.32f, 1.0f, LeafCavityAO) * lerp(1.0f, 0.58f, Detail) * lerp(0.76f, 1.18f, MacroPatch);
+	Out.Specular = clamp(lerp(RawSpec, 0.22f, SnowMask), 0.03f, 0.26f);
+	Out.AO = clamp(lerp(0.45f, 1.0f, LeafCavityAO), 0.35f, 1.0f);
+	Out.SubsurfaceColor = LeafCol * lerp(0.22f, 0.66f, IsLeaf) * (1.0f - SnowMask * 0.85f);
 
 	float3 Emiss = float3(0.0f, 0.0f, 0.0f);
 	if (SpiritEmissiveStrength > 0.001f)
@@ -256,7 +295,9 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStamenAuraShading(
 	BaseC = lerp(BaseC, BaseC * 1.24f + float3(0.06f, 0.04f, 0.0f), IsAnther);
 	Out.Albedo = lerp(BaseC, SpiritOrbColor, IsOrb);
 	Out.TangentNormal = float3(0.0f, 0.0f, 1.0f);
-	Out.Roughness = lerp(lerp(0.68f, 0.52f, IsAnther), 0.18f, IsOrb);
+	Out.Roughness = lerp(lerp(0.78f, 0.64f, IsAnther), 0.22f, IsOrb);
+	Out.Specular = lerp(0.11f, 0.30f, IsOrb) * saturate(AO);
+	Out.AO = clamp(AO, 0.35f, 1.0f);
 	Out.SubsurfaceColor = BaseC * 0.35f;
 
 	float3 Emiss = float3(0.0f, 0.0f, 0.0f);

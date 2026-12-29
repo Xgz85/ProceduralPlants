@@ -78,10 +78,12 @@ namespace PFT
 			P.PetalEdgeColor = {0.84f, 0.095f, 0.145f};
 			P.AltHueColor    = {0.72f, 0.14f, 0.22f};
 			P.StemLeafColor  = {0.036f, 0.115f, 0.028f};
-			P.PetalRoughness = 0.48f;
+			P.PetalRoughness = 0.58f;
 			P.VelvetSheen = 0.78f;
 			P.Translucency = 0.62f;
 			P.VeinStrength = 0.42f;
+			P.LeafRoughness = 0.54f;
+			P.LeafSpecular = 0.18f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Peony:
@@ -125,10 +127,12 @@ namespace PFT
 			P.AltHueColor    = {0.92f, 0.36f, 0.52f};
 			P.StamenColor    = {0.88f, 0.64f, 0.04f};
 			P.StemLeafColor  = {0.045f, 0.132f, 0.036f};
-			P.PetalRoughness = 0.36f;
+			P.PetalRoughness = 0.52f;
 			P.VelvetSheen = 0.58f;
 			P.Translucency = 0.82f;
 			P.VeinStrength = 0.55f;
+			P.LeafRoughness = 0.64f;
+			P.LeafSpecular = 0.14f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Tulip:
@@ -172,10 +176,12 @@ namespace PFT
 			P.AltHueColor    = {0.86f, 0.68f, 0.06f};
 			P.StamenColor    = {0.10f, 0.07f, 0.04f};  // Dark tulip anthers
 			P.StemLeafColor  = {0.062f, 0.155f, 0.068f}; // Glaucous blue-green tulip leaf
-			P.PetalRoughness = 0.28f;
+			P.PetalRoughness = 0.38f;
 			P.VelvetSheen = 0.25f;
 			P.Translucency = 0.68f;
 			P.VeinStrength = 0.35f;
+			P.LeafRoughness = 0.56f;
+			P.LeafSpecular = 0.16f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Lotus:
@@ -220,10 +226,12 @@ namespace PFT
 			P.AltHueColor    = {0.96f, 0.78f, 0.84f};
 			P.StamenColor    = {0.84f, 0.66f, 0.06f};
 			P.StemLeafColor  = {0.048f, 0.145f, 0.045f};
-			P.PetalRoughness = 0.34f;
+			P.PetalRoughness = 0.48f;
 			P.VelvetSheen = 0.32f;
 			P.Translucency = 0.85f;
 			P.VeinStrength = 0.62f;
+			P.LeafRoughness = 0.80f; // Superhydrophobic velvety Lotus Effect pads!
+			P.LeafSpecular = 0.09f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Sunflower:
@@ -266,10 +274,12 @@ namespace PFT
 			P.AltHueColor    = {0.88f, 0.52f, 0.02f};
 			P.StamenColor    = {0.075f, 0.042f, 0.018f}; // Rich espresso-brown seed disc!
 			P.StemLeafColor  = {0.058f, 0.145f, 0.030f};
-			P.PetalRoughness = 0.46f;
+			P.PetalRoughness = 0.54f;
 			P.VelvetSheen = 0.35f;
 			P.Translucency = 0.76f;
 			P.VeinStrength = 0.58f;
+			P.LeafRoughness = 0.72f; // Pubescent/hairy matte sunflower heart leaves!
+			P.LeafSpecular = 0.12f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Lily:
@@ -312,11 +322,13 @@ namespace PFT
 			P.AltHueColor    = {0.96f, 0.95f, 0.92f};
 			P.StamenColor    = {0.42f, 0.11f, 0.02f};  // Cinnamon-rust lily pollen anthers!
 			P.StemLeafColor  = {0.042f, 0.135f, 0.032f};
-			P.PetalRoughness = 0.30f;
+			P.PetalRoughness = 0.42f;
 			P.VelvetSheen = 0.22f;
 			P.Translucency = 0.78f;
 			P.VeinStrength = 0.48f;
 			P.SpeckleStrength = 0.65f; // Authentic crimson nectar papillae speckles!
+			P.LeafRoughness = 0.50f;
+			P.LeafSpecular = 0.20f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Orchid:
@@ -351,11 +363,13 @@ namespace PFT
 			P.LabellumColor  = {0.62f, 0.04f, 0.26f};  // Vivid magenta-burgundy orchid lip!
 			P.StamenColor    = {0.92f, 0.68f, 0.08f};  // Golden throat crest
 			P.StemLeafColor  = {0.042f, 0.125f, 0.036f};
-			P.PetalRoughness = 0.30f;
+			P.PetalRoughness = 0.40f;
 			P.VelvetSheen = 0.36f;
 			P.Translucency = 0.80f;
 			P.VeinStrength = 0.52f;
 			P.SpeckleStrength = 0.42f;
+			P.LeafRoughness = 0.48f; // Thick waxy-satin Phalaenopsis strap leaves
+			P.LeafSpecular = 0.22f;
 			break;
 		}
 		case EFlowerSpeciesPreset::MorningGlory:
@@ -392,10 +406,12 @@ namespace PFT
 			P.AltHueColor    = {0.42f, 0.12f, 0.72f};
 			P.StamenColor    = {0.94f, 0.92f, 0.78f};
 			P.StemLeafColor  = {0.052f, 0.155f, 0.036f};
-			P.PetalRoughness = 0.32f;
+			P.PetalRoughness = 0.44f;
 			P.VelvetSheen = 0.40f;
 			P.Translucency = 0.84f;
 			P.VeinStrength = 0.65f; // Crisp 5-star pleat ribs!
+			P.LeafRoughness = 0.66f;
+			P.LeafSpecular = 0.13f;
 			break;
 		}
 		case EFlowerSpeciesPreset::LilyOfTheValley:
@@ -429,10 +445,12 @@ namespace PFT
 			P.PetalEdgeColor = {0.99f, 0.99f, 0.98f};
 			P.AltHueColor    = {0.94f, 0.96f, 0.94f};
 			P.StemLeafColor  = {0.044f, 0.150f, 0.038f};
-			P.PetalRoughness = 0.26f;
+			P.PetalRoughness = 0.40f;
 			P.VelvetSheen = 0.20f;
 			P.Translucency = 0.88f;
 			P.VeinStrength = 0.25f;
+			P.LeafRoughness = 0.52f;
+			P.LeafSpecular = 0.18f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Lavender:
@@ -466,10 +484,12 @@ namespace PFT
 			P.AltHueColor    = {0.42f, 0.20f, 0.82f};
 			P.StemLeafColor  = {0.095f, 0.165f, 0.105f}; // Silvery-sage lavender foliage!
 			P.HueVariationStrength = 0.20f;
-			P.PetalRoughness = 0.56f;
+			P.PetalRoughness = 0.66f;
 			P.VelvetSheen = 0.55f;
 			P.Translucency = 0.58f;
 			P.VeinStrength = 0.30f;
+			P.LeafRoughness = 0.76f; // Silvery-velvet pubescent Mediterranean lavender foliage!
+			P.LeafSpecular = 0.10f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Hydrangea:
@@ -509,10 +529,12 @@ namespace PFT
 			P.HueVariationStrength = 0.48f;            // Iconic multi-tone blue/lilac/pink hydrangea globe!
 			P.StamenColor    = {0.82f, 0.88f, 0.96f};
 			P.StemLeafColor  = {0.042f, 0.135f, 0.032f};
-			P.PetalRoughness = 0.42f;
+			P.PetalRoughness = 0.56f;
 			P.VelvetSheen = 0.28f;
 			P.Translucency = 0.74f;
 			P.VeinStrength = 0.52f;
+			P.LeafRoughness = 0.60f;
+			P.LeafSpecular = 0.15f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Daisy:
@@ -554,10 +576,12 @@ namespace PFT
 			P.AltHueColor    = {0.98f, 0.92f, 0.94f};
 			P.StamenColor    = {0.94f, 0.66f, 0.02f};  // Sun-gold daisy button disc!
 			P.StemLeafColor  = {0.055f, 0.155f, 0.036f};
-			P.PetalRoughness = 0.38f;
+			P.PetalRoughness = 0.52f;
 			P.VelvetSheen = 0.24f;
 			P.Translucency = 0.80f;
 			P.VeinStrength = 0.36f;
+			P.LeafRoughness = 0.68f;
+			P.LeafSpecular = 0.12f;
 			break;
 		}
 		case EFlowerSpeciesPreset::Poppy:
@@ -603,10 +627,12 @@ namespace PFT
 			P.StamenColor    = {0.03f, 0.025f, 0.04f};   // Dark indigo-black poppy stamens!
 			P.StemLeafColor  = {0.062f, 0.145f, 0.042f};
 			P.ThroatBlotchStrength = 0.92f;
-			P.PetalRoughness = 0.34f;
+			P.PetalRoughness = 0.52f;
 			P.VelvetSheen = 0.62f;
 			P.Translucency = 0.90f; // Tissue-thin backlit scarlet glow!
 			P.VeinStrength = 0.54f;
+			P.LeafRoughness = 0.72f;
+			P.LeafSpecular = 0.11f;
 			break;
 		}
 		case EFlowerSpeciesPreset::SpiderLily:
@@ -645,10 +671,12 @@ namespace PFT
 			P.AltHueColor    = {0.92f, 0.04f, 0.05f};
 			P.StamenColor    = {0.92f, 0.06f, 0.08f};
 			P.StemLeafColor  = {0.048f, 0.132f, 0.035f};
-			P.PetalRoughness = 0.34f;
+			P.PetalRoughness = 0.46f;
 			P.VelvetSheen = 0.48f;
 			P.Translucency = 0.86f;
 			P.VeinStrength = 0.42f;
+			P.LeafRoughness = 0.56f;
+			P.LeafSpecular = 0.16f;
 			break;
 		}
 		case EFlowerSpeciesPreset::NinePetalSpiritLotus:
@@ -693,10 +721,12 @@ namespace PFT
 			P.AltHueColor    = {0.94f, 0.86f, 0.42f};
 			P.StamenColor    = {1.00f, 0.86f, 0.22f};
 			P.StemLeafColor  = {0.032f, 0.165f, 0.125f}; // Celestial emerald-jade pads
-			P.PetalRoughness = 0.24f;
+			P.PetalRoughness = 0.36f;
 			P.VelvetSheen = 0.65f;
 			P.Translucency = 0.92f;
 			P.VeinStrength = 0.78f;
+			P.LeafRoughness = 0.66f;
+			P.LeafSpecular = 0.15f;
 			P.bIsSpiritFlower = true;
 			P.SpiritEmissiveColor = {1.35f, 0.82f, 0.08f};
 			P.SpiritEmissiveStrength = 1.15f;
@@ -738,11 +768,13 @@ namespace PFT
 			P.AltHueColor    = {0.22f, 0.72f, 0.98f};
 			P.StamenColor    = {0.72f, 0.96f, 1.00f};
 			P.StemLeafColor  = {0.025f, 0.095f, 0.125f}; // Midnight teal spirit foliage
-			P.PetalRoughness = 0.22f;
+			P.PetalRoughness = 0.34f;
 			P.VelvetSheen = 0.72f;
 			P.Translucency = 0.94f;
 			P.VeinStrength = 0.82f;
 			P.SpeckleStrength = 0.55f;
+			P.LeafRoughness = 0.50f;
+			P.LeafSpecular = 0.20f;
 			P.bIsSpiritFlower = true;
 			P.SpiritEmissiveColor = {0.10f, 0.72f, 1.55f};
 			P.SpiritEmissiveStrength = 1.15f;
@@ -788,10 +820,12 @@ namespace PFT
 			P.AltHueColor    = {0.72f, 0.06f, 0.42f};
 			P.StamenColor    = {1.00f, 0.42f, 0.68f};
 			P.StemLeafColor  = {0.065f, 0.032f, 0.068f}; // Obsidian-plum spirit stalk
-			P.PetalRoughness = 0.25f;
+			P.PetalRoughness = 0.38f;
 			P.VelvetSheen = 0.68f;
 			P.Translucency = 0.94f;
 			P.VeinStrength = 0.72f;
+			P.LeafRoughness = 0.58f;
+			P.LeafSpecular = 0.15f;
 			P.bIsSpiritFlower = true;
 			P.SpiritEmissiveColor = {1.65f, 0.16f, 0.58f};
 			P.SpiritEmissiveStrength = 1.25f;

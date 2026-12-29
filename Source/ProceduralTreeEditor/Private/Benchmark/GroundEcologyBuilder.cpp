@@ -32,6 +32,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionTwoSidedSign.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -666,6 +667,7 @@ namespace
 		Mat->BlendMode = BLEND_Masked;
 		Mat->SetShadingModel(MSM_TwoSidedFoliage);
 		Mat->TwoSided = true;
+		Mat->bNormalCurvatureToRoughness = true;
 		Mat->OpacityMaskClipValue = 0.34f;
 		// World-space upward-biased normals prevent UE TwoSidedSign from flipping grass/fern backfaces to -Z!
 		Mat->bTangentSpaceNormal = false;
@@ -679,8 +681,9 @@ namespace
 		auto* Cam = AddMExpr<UMaterialExpressionCameraPositionWS>(Mat, -1250, 200);
 		auto* VC = AddMExpr<UMaterialExpressionVertexColor>(Mat, -1250, 280);
 		auto* PIR = AddMExpr<UMaterialExpressionPerInstanceRandom>(Mat, -1250, 380);
+		auto* TwoSide = AddMExpr<UMaterialExpressionTwoSidedSign>(Mat, -1250, 460);
 
-		auto* P_Spec      = AddScalarP(Mat, TEXT("SpecularAmount"), 0.20f, -350, -380);
+		auto* P_Spec      = AddScalarP(Mat, TEXT("SpecularAmount"), 0.16f, -350, -380);
 		auto* P_KeepAut   = AddScalarP(Mat, TEXT("KeepColorInAutumn"), 0.0f, -950, 280);
 		auto* P_MaxSway   = AddScalarP(Mat, TEXT("MaxSwayCm"), bEnableWind ? 9.5f : 0.0f, -950, 560);
 		auto* P_FadeStart = AddScalarP(Mat, TEXT("WindFadeStartCm"), 4200.0f, -950, 640);
@@ -710,6 +713,8 @@ namespace
 		AddOut(TEXT("OutSSS"), CMOT_Float3);
 		AddOut(TEXT("OutOpacity"), CMOT_Float1);
 		AddOut(TEXT("OutNorm"), CMOT_Float3);
+		AddOut(TEXT("OutSpec"), CMOT_Float1);
+		AddOut(TEXT("OutAO"), CMOT_Float1);
 
 		AddCIn(C, TEXT("TexBC"), TexBC);
 		AddCIn(C, TEXT("TexNS"), TexNS);
@@ -718,6 +723,8 @@ namespace
 		AddCIn(C, TEXT("WorldPos"), WP);
 		AddCIn(C, TEXT("VertCol"), VC, 0);
 		AddCIn(C, TEXT("InstRand"), PIR);
+		AddCIn(C, TEXT("TwoSide"), TwoSide);
+		AddCIn(C, TEXT("BaseSpec"), P_Spec);
 		AddCIn(C, TEXT("SeasonDay"), MPC_Day);
 		AddCIn(C, TEXT("BaseTempC"), MPC_Temp);
 		AddCIn(C, TEXT("GlobalSnow"), MPC_Snow);
@@ -730,22 +737,27 @@ namespace
 			"float3 OutC, OutS;\n"
 			"float OutR;\n"
 			"PFT_EvaluateGroundFoliagePhenology(BC.rgb, NS.a, RA.g, VertCol.r, InstRand, WorldPos, SeasonDay, BaseTempC, GlobalSnow, KeepAut, OutC, OutR, OutS);\n"
-			"OutRough = OutR;\n"
+			"float IsFront = step(0.0f, TwoSide);\n"
+			"float BladeAO = clamp(lerp(0.40f, 1.0f, smoothstep(0.0f, 0.72f, VertCol.r)) * lerp(0.70f, 1.0f, RA.r), 0.28f, 1.0f);\n"
+			"OutRough = clamp(OutR + (1.0f - IsFront) * 0.14f, 0.46f, 0.96f);\n"
 			"OutSSS = OutS;\n"
 			"OutOpacity = BC.a;\n"
 			"// World-space upward-biased blade normal: stays skyward on BOTH front and back faces of crossed cards!\n"
 			"float2 BladeMicroXY = (NS.rg * 2.0f - 1.0f) * 0.26f;\n"
 			"OutNorm = normalize(float3(BladeMicroXY.x, BladeMicroXY.y, 1.0f));\n"
+			"OutSpec = clamp(BaseSpec * lerp(0.48f, 1.0f, IsFront) * lerp(0.32f, 1.0f, BladeAO), 0.03f, 0.24f);\n"
+			"OutAO = BladeAO;\n"
 			"return OutC;\n");
 		C->RebuildOutputs();
 
 		auto* Ed = Mat->GetEditorOnlyData();
 		Ed->BaseColor.Connect(0, C);
-		Ed->Specular.Connect(0, P_Spec);
+		Ed->Specular.Connect(5, C);
 		Ed->Roughness.Connect(1, C);
 		Ed->SubsurfaceColor.Connect(2, C);
 		Ed->OpacityMask.Connect(3, C);
 		Ed->Normal.Connect(4, C);
+		Ed->AmbientOcclusion.Connect(6, C);
 
 		if (bEnableWind)
 		{

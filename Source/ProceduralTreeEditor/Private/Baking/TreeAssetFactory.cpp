@@ -22,6 +22,7 @@
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionTransform.h"
+#include "Materials/MaterialExpressionTwoSidedSign.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -929,7 +930,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 		"    WorldPos, CamPos, WorldNorm, 0.5f, VertColRGB.b, 0.0f, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
 		"    1.0f, 10.0f, 14.0f, 2.0f, SnowRet,\n"
-		"    float3(0.05f, 0.1f, 0.03f), float3(0.05f, 0.1f, 0.03f), float3(0.2f, 0.1f, 0.03f), MossCol.rgb);\n"
+		"    float3(0.05f, 0.1f, 0.03f), float3(0.05f, 0.1f, 0.03f), float3(0.2f, 0.1f, 0.03f), MossCol.rgb, 1.0f);\n"
 		"float MicroFade = PFT_DistanceFadeFactor(length(WorldPos - CamPos), 450.0f, 1600.0f);\n"
 		"float3 NBase  = float3(BarkNormalBase.xy * ActiveNormStr, max(0.20f, BarkNormalBase.z));\n"
 		"float3 NMicro = float3(BarkNormalMicro.xy * (ActiveNormStr * 0.40f * MicroFade), 1.0f);\n"
@@ -973,6 +974,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 
 	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+	Mat->bNormalCurvatureToRoughness = true;
 #if !UE_VERSION_OLDER_THAN(5, 9, 0)
 	Mat->SetMaterialUsage(MATUSAGE_Voxels);
 #endif
@@ -1000,12 +1002,14 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	Mat->BlendMode = BLEND_Masked;
 	Mat->SetShadingModel(MSM_TwoSidedFoliage);
 	Mat->TwoSided = true;
+	Mat->bNormalCurvatureToRoughness = true;
 	Mat->OpacityMaskClipValue = 0.35f;
 	Mat->bTangentSpaceNormal = true;
 
 	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1350, -480);
 	UMaterialExpressionCameraPositionWS* CamPos = AddExpr<UMaterialExpressionCameraPositionWS>(Mat, -1350, -380);
 	UMaterialExpressionVertexNormalWS* VertNorm = AddExpr<UMaterialExpressionVertexNormalWS>(Mat, -1350, -240);
+	UMaterialExpressionTwoSidedSign* TwoSide = AddExpr<UMaterialExpressionTwoSidedSign>(Mat, -1350, -190);
 	UMaterialExpressionVertexColor* VertCol = AddExpr<UMaterialExpressionVertexColor>(Mat, -1350, -140);
 	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1350, -40);
 	UV0->CoordinateIndex = 0;
@@ -1140,6 +1144,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	AddOut(TEXT("OutRoughness"), CMOT_Float1);
 	AddOut(TEXT("OutSSS"), CMOT_Float3);
 	AddOut(TEXT("OutEmissive"), CMOT_Float3);
+	AddOut(TEXT("OutSpecular"), CMOT_Float1);
+	AddOut(TEXT("OutAO"), CMOT_Float1);
 
 	AddCustomInput(FoliageCustom, TEXT("SprigBCRGB"), TexSprigBC, 0);
 	AddCustomInput(FoliageCustom, TEXT("SprigSSSA"), TexSprigNormSSS, 4);
@@ -1148,6 +1154,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	AddCustomInput(FoliageCustom, TEXT("WorldPos"), WorldPos);
 	AddCustomInput(FoliageCustom, TEXT("CamPos"), CamPos);
 	AddCustomInput(FoliageCustom, TEXT("WorldNorm"), VertNorm);
+	AddCustomInput(FoliageCustom, TEXT("TwoSide"), TwoSide);
+	AddCustomInput(FoliageCustom, TEXT("SpecParam"), P_Spec);
 	AddCustomInput(FoliageCustom, TEXT("VertColA"), VertCol, 4);
 	AddCustomInput(FoliageCustom, TEXT("UV1"), UV1);
 	AddCustomInput(FoliageCustom, TEXT("UV3"), UV3);
@@ -1199,14 +1207,14 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"    if (IsPreTinted < 0.5f || IsPreTinted > 1.5f)\n"
 		"    {\n"
 		"        LeafSelfAO = lerp(0.72f, 1.0f, SprigRoughAORGB.r);\n"
-		"        RoughIn = clamp(SprigRoughAORGB.g, 0.30f, 0.84f);\n"
+		"        RoughIn = clamp(SprigRoughAORGB.g, 0.48f, 0.86f);\n"
 		"        float LeafVsStem = SprigRoughAORGB.b;\n"
 		"        EffectiveRole = lerp(0.0f, %.2ff, smoothstep(0.35f, 0.65f, LeafVsStem));\n"
 		"        SSSThick = SprigSSSA;\n"
 		"    }\n"
 		"    else\n"
 		"    {\n"
-		"        RoughIn = 0.66f;\n"
+		"        RoughIn = 0.72f;\n"
 		"    }\n"
 		"}\n"
 		"else\n"
@@ -1221,7 +1229,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"    VertColA, 0.0f, EffectiveRole, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
-		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
+		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb, TwoSide);\n"
 		"float3 FinalAlbedo = R.Albedo;\n"
 		"float3 FinalSSS    = R.SubsurfaceColor;\n"
 		"float3 EmissOut    = float3(0.0f, 0.0f, 0.0f);\n"
@@ -1248,16 +1256,19 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"OutRoughness = R.Roughness;\n"
 		"OutSSS = FinalSSS;\n"
 		"OutEmissive = EmissOut;\n"
+		"OutSpecular = clamp(R.Specular * clamp(SpecParam / 0.36f, 0.25f, 1.35f), 0.03f, 0.30f);\n"
+		"OutAO = R.AO;\n"
 		"return FinalAlbedo;\n"),
 		DefaultRole, DefaultRole);
 	FoliageCustom->RebuildOutputs();
 
 	UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
 	Ed->BaseColor.Connect(0, FoliageCustom);
-	Ed->Specular.Connect(0, P_Spec);
+	Ed->Specular.Connect(4, FoliageCustom);
 	Ed->Roughness.Connect(1, FoliageCustom);
 	Ed->SubsurfaceColor.Connect(2, FoliageCustom);
 	Ed->EmissiveColor.Connect(3, FoliageCustom);
+	Ed->AmbientOcclusion.Connect(5, FoliageCustom);
 	Ed->OpacityMask.Connect(0, OpacityCustom);
 	Ed->Normal.Connect(0, NormalCustom);
 
@@ -1265,6 +1276,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 
 	Mat->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 	Mat->SetMaterialUsage(MATUSAGE_Nanite);
+	Mat->bNormalCurvatureToRoughness = true;
 #if !UE_VERSION_OLDER_THAN(5, 9, 0)
 	Mat->SetMaterialUsage(MATUSAGE_Voxels);
 #endif
@@ -1290,6 +1302,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	Mat->BlendMode = BLEND_Masked;
 	Mat->SetShadingModel(MSM_TwoSidedFoliage);
 	Mat->TwoSided = true;
+	Mat->bNormalCurvatureToRoughness = true;
 	Mat->OpacityMaskClipValue = 0.42f;
 	Mat->bTangentSpaceNormal = false; // Outputs reconstructed World-Space normal directly!
 
@@ -1390,6 +1403,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddOut(TEXT("OutOpacityMask"), CMOT_Float1);
 	AddOut(TEXT("OutSSS"), CMOT_Float3);
 	AddOut(TEXT("OutShadowOpacityMask"), CMOT_Float1);
+	AddOut(TEXT("OutSpecular"), CMOT_Float1);
+	AddOut(TEXT("OutAO"), CMOT_Float1);
 
 	AddCustomInput(ImpCustom, TEXT("BaseTex"), TexBase);
 	AddCustomInput(ImpCustom, TEXT("NormTex"), TexNorm);
@@ -1527,7 +1542,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 		"float3 PerturbedObjN = normalize(S.ObjectNormal + float3(ClumpNx, ClumpNy, ClumpNz * 0.65f) * (0.46f * IsLeafMask));\n"
 		"float3 WorldN = normalize(AxisX * (PerturbedObjN.x / ScaleX) + AxisY * (PerturbedObjN.y / ScaleY) + AxisZ * (PerturbedObjN.z / ScaleZ));\n"
 		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
-		"float BaseRough = lerp(0.86f, 0.72f, IsLeafMask);\n"
+		"float BaseRough = lerp(0.88f, 0.78f, IsLeafMask);\n"
 		"// Use true baked interior CanopyAO modulated by 3D sub-lobe crevices & lower-crown shadow to match foreground LOD0/LOD1 depth & value!\n"
 		"float BakedAO = lerp(0.22f, 0.96f, pow(saturate(S.BakedCanopyAO), 1.15f));\n"
 		"float ClumpCreviceAO = lerp(0.46f, 1.12f, smoothstep(0.18f, 0.82f, ClumpCombo));\n"
@@ -1542,7 +1557,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 		"    InstPhenoOrder, 0.0f, S.MaterialMask, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, 1000.0f,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
-		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
+		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb, 1.0f);\n"
 		"// Extra forest-scale per-instance value & hue mosaic (prevents uniform wallpaper across 20k trees!)\n"
 		"float3 ForestHueMosaic = lerp(float3(0.84f, 1.08f, 0.86f), float3(1.14f, 0.90f, 0.80f), frac(PID0 * 2.37f + PID1 * 0.31f));\n"
 		"float3 FinalImpAlbedo = R.Albedo * lerp(float3(1.0f, 1.0f, 1.0f), ForestHueMosaic * lerp(0.84f, 1.12f, PID0), IsLeafMask * 0.58f);\n"
@@ -1552,14 +1567,17 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 		"float AllowShadow = (VertCol.b > 0.5f) ? LOD4CastShadow : 1.0f;\n"
 		"OutShadowOpacityMask = R.OpacityMask * ShadowPlaneWeight * AllowShadow;\n"
 		"OutSSS = R.SubsurfaceColor;\n"
+		"OutSpecular = clamp(R.Specular * 0.60f, 0.02f, 0.16f);\n"
+		"OutAO = R.AO;\n"
 		"return FinalImpAlbedo;\n");
 	ImpCustom->RebuildOutputs();
 
 	UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
 	Ed->BaseColor.Connect(0, ImpCustom);
-	Ed->Specular.Connect(0, P_ImpSpec);
+	Ed->Specular.Connect(6, ImpCustom);
 	Ed->Normal.Connect(1, ImpCustom);
 	Ed->Roughness.Connect(2, ImpCustom);
+	Ed->AmbientOcclusion.Connect(7, ImpCustom);
 	if (UClass* ShadowReplaceCls = StaticLoadClass(UMaterialExpression::StaticClass(), nullptr, TEXT("/Script/Engine.MaterialExpressionShadowReplace")))
 	{
 		UMaterialExpression* ShadowSwitch = NewObject<UMaterialExpression>(Mat, ShadowReplaceCls);

@@ -49,6 +49,8 @@ struct FPFTPhenologyResult
 {
 	float3 Albedo;
 	float  Roughness;
+	float  Specular;
+	float  AO;
 	float  OpacityMask;
 	float3 SubsurfaceColor;
 	float  DetailNormalWeight;
@@ -159,9 +161,11 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 	float3 SpringLeafColor,
 	float3 SummerLeafColor,
 	float3 AutumnLeafColor,
-	float3 MossColor)
+	float3 MossColor,
+	float  TwoSidedSign)
 {
 	FPFTPhenologyResult Out;
+	float IsFrontFace = step(0.0f, TwoSidedSign);
 
 	float CamDist = length(WorldPos - CameraPos);
 	float SSSFade = PFT_DistanceFadeFactor(CamDist, SSSDisableDistanceCm * 0.65f, SSSDisableDistanceCm);
@@ -277,15 +281,43 @@ FPFTPhenologyResult PFT_EvaluateTreePhenology(
 
 	float3 BarkAlbedo = lerp(BaseAlbedo * lerp(0.90f, 1.10f, PID.TreeColorSeed), MossColor * (0.75f + 0.50f * MossColonyNoise), MossStrength * 0.78f) * SurfaceAO;
 
+	// Subtle paler, dustier stomatal tint on leaf undersides (abaxial backfaces)
+	float3 AbaxialLeafTint = LeafAlbedo * float3(1.06f, 1.11f, 0.96f) + float3(0.007f, 0.011f, 0.006f);
+	LeafAlbedo = lerp(LeafAlbedo, AbaxialLeafTint, (1.0f - IsFrontFace) * IsFoliage * 0.36f);
+
 	float3 BlossomPetalTint = lerp(float3(1.18f, 1.12f, 1.14f), float3(1.16f, 0.92f, 0.99f), saturate(VertexPhenologyOrder * 1.15f));
 	float3 BlossomAlbedo = clamp(BaseAlbedo * BlossomPetalTint * lerp(0.92f, 1.12f, VertexPhenologyOrder) * TreeTint * SurfaceAO, 0.0f, 1.0f);
 	float3 CombinedAlbedo = BarkAlbedo * IsBark + LeafAlbedo * IsFoliage + BlossomAlbedo * IsBlossom;
 
-	// 6. Physically balanced snow surface blend (cool daylight snow without blowing out exposure)
+	// 6. Physically balanced snow surface blend + botanical cuticle roughness/specular & cavity occlusion
 	float3 SnowColor = float3(0.72f, 0.78f, 0.86f) * lerp(0.88f, 1.04f, SnowNoise);
 	Out.Albedo = lerp(CombinedAlbedo, SnowColor, LocalSnow);
-	float WetMossRough = lerp(BaseRoughness, 0.94f, MossStrength);
-	Out.Roughness = lerp(WetMossRough, 0.42f, LocalSnow);
+
+	float CuticleNoise = PFT_ValueNoise3D(WorldPos * 0.042f + float3(1.7f, 6.3f, 4.1f));
+	float CuticleVar = (CuticleNoise - 0.5f) * 0.14f;
+	float AbaxialRoughLift = (1.0f - IsFrontFace) * 0.19f;
+	float DryStress = (1.0f - PID.HealthVitality) * 0.14f;
+
+	// Tree foliage: natural matte-waxy upper cuticle (>=0.48), matte abaxial underside, progressive drying in autumn!
+	float FoliageBaseR = max(BaseRoughness, lerp(0.48f, 0.56f, bIsEvergreen)) + CuticleVar + AbaxialRoughLift + DryStress;
+	float FoliageRough = clamp(lerp(FoliageBaseR, 0.82f, StaggeredAutumn * 0.72f), 0.46f, 0.95f);
+	float BlossomRough = clamp(max(BaseRoughness, 0.50f) + CuticleVar * 0.8f + AbaxialRoughLift * 0.85f, 0.44f, 0.92f);
+	float BarkRough    = lerp(BaseRoughness, 0.94f, MossStrength);
+	float CombinedRough = BarkRough * IsBark + FoliageRough * IsFoliage + BlossomRough * IsBlossom;
+	Out.Roughness = lerp(CombinedRough, 0.48f, LocalSnow);
+
+	// Cavity-occluded & abaxial-attenuated specular (eliminates plastic skylight glare inside shaded tree canopies!)
+	float CanopyAOClamped = clamp(SurfaceAO, 0.18f, 1.0f);
+	float FoliageSpec = lerp(0.21f, 0.16f, bIsEvergreen)
+		* lerp(0.24f, 1.0f, CanopyAOClamped)
+		* lerp(0.44f, 1.0f, IsFrontFace)
+		* lerp(1.0f, 0.40f, StaggeredAutumn)
+		* lerp(0.76f, 1.18f, CuticleNoise);
+	float BlossomSpec = 0.14f * lerp(0.32f, 1.0f, CanopyAOClamped) * lerp(0.50f, 1.0f, IsFrontFace);
+	float BarkSpec    = 0.26f * lerp(0.30f, 1.0f, CanopyAOClamped) * (1.0f - MossStrength * 0.55f);
+	float CombinedSpec = BarkSpec * IsBark + FoliageSpec * IsFoliage + BlossomSpec * IsBlossom;
+	Out.Specular = clamp(lerp(CombinedSpec, 0.22f, LocalSnow), 0.03f, 0.34f);
+	Out.AO = CanopyAOClamped;
 
 	// 7. Physically balanced backlit Two-Sided Subsurface Scattering (luminous chlorophyll & translucent Sakura petals!)
 	float3 BacklitLeafTint = lerp(float3(1.26f, 1.32f, 0.58f), float3(1.06f, 1.20f, 0.72f), bIsEvergreen);

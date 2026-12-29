@@ -30,6 +30,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionTwoSidedSign.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -554,6 +555,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Mat->BlendMode = BLEND_Opaque;
 		Mat->SetShadingModel(MSM_TwoSidedFoliage);
 		Mat->TwoSided = true;
+		Mat->bNormalCurvatureToRoughness = true;
 
 		auto* UV0 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, -420); UV0->CoordinateIndex = 0;
 		auto* UV1 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, -360); UV1->CoordinateIndex = 1;
@@ -563,8 +565,9 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		auto* WorldPos = AddFExpr<UMaterialExpressionWorldPosition>(Mat, -1250, -60);
 		auto* CamPos   = AddFExpr<UMaterialExpressionCameraPositionWS>(Mat, -1250, 20);
 		auto* VertNorm = AddFExpr<UMaterialExpressionVertexNormalWS>(Mat, -1250, 100);
-		auto* InstRand = AddFExpr<UMaterialExpressionPerInstanceRandom>(Mat, -1250, 180);
-		auto* TimeE    = AddFExpr<UMaterialExpressionTime>(Mat, -1250, 240);
+		auto* TwoSide  = AddFExpr<UMaterialExpressionTwoSidedSign>(Mat, -1250, 165);
+		auto* InstRand = AddFExpr<UMaterialExpressionPerInstanceRandom>(Mat, -1250, 230);
+		auto* TimeE    = AddFExpr<UMaterialExpressionTime>(Mat, -1250, 290);
 
 		auto* MPC_Temp = AddFMPC(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -950, -420);
 		auto* MPC_Snow = AddFMPC(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -950, -350);
@@ -575,14 +578,14 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		auto* P_LipCol    = AddFVector(Mat, TEXT("LabellumColor"), FLinearColor(0.58f, 0.06f, 0.24f, 1.f), -950, 40);
 		auto* P_AltCol    = AddFVector(Mat, TEXT("AltHueColor"), FLinearColor(0.72f, 0.14f, 0.22f, 1.f), -950, 140);
 		auto* P_HueVar    = AddFScalar(Mat, TEXT("HueVariationStrength"), 0.14f, -700, -360);
-		auto* P_Rough     = AddFScalar(Mat, TEXT("PetalRoughness"), 0.42f, -700, -290);
+		auto* P_Rough     = AddFScalar(Mat, TEXT("PetalRoughness"), 0.50f, -700, -290);
 		auto* P_Velvet    = AddFScalar(Mat, TEXT("VelvetSheen"), 0.45f, -700, -220);
 		auto* P_Trans     = AddFScalar(Mat, TEXT("Translucency"), 0.72f, -700, -150);
 		auto* P_Vein      = AddFScalar(Mat, TEXT("VeinStrength"), 0.48f, -700, -80);
 		auto* P_Speckle   = AddFScalar(Mat, TEXT("SpeckleStrength"), 0.0f, -700, -10);
 		auto* P_Blotch    = AddFScalar(Mat, TEXT("ThroatBlotchStrength"), 0.0f, -700, 60);
-		auto* P_Spec      = AddFScalar(Mat, TEXT("SpecularAmount"), 0.34f, -700, 130);
-		auto* P_EmissCol  = AddFVector(Mat, TEXT("SpiritEmissiveColor"), FLinearColor(2.8f, 1.85f, 0.28f, 1.f), -700, 220);
+		auto* P_Spec      = AddFScalar(Mat, TEXT("SpecularScale"), 1.0f, -700, 130);
+		auto* P_EmissCol  = AddFVector(Mat, TEXT("SpiritEmissiveColor"), FLinearColor(1.35f, 0.82f, 0.08f, 1.f), -700, 220);
 		auto* P_EmissStr  = AddFScalar(Mat, TEXT("SpiritEmissiveStrength"), 0.0f, -700, 320);
 		auto* P_PulseSpd  = AddFScalar(Mat, TEXT("SpiritPulseSpeed"), 0.85f, -700, 390);
 
@@ -596,6 +599,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		AddFOut(PetalC, TEXT("OutRoughness"), CMOT_Float1);
 		AddFOut(PetalC, TEXT("OutSSS"), CMOT_Float3);
 		AddFOut(PetalC, TEXT("OutEmissive"), CMOT_Float3);
+		AddFOut(PetalC, TEXT("OutSpecular"), CMOT_Float1);
+		AddFOut(PetalC, TEXT("OutAO"), CMOT_Float1);
 
 		AddFInput(PetalC, TEXT("UV0"), UV0);
 		AddFInput(PetalC, TEXT("UV1"), UV1);
@@ -605,6 +610,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		AddFInput(PetalC, TEXT("WorldPos"), WorldPos);
 		AddFInput(PetalC, TEXT("CamPos"), CamPos);
 		AddFInput(PetalC, TEXT("WorldNorm"), VertNorm);
+		AddFInput(PetalC, TEXT("TwoSide"), TwoSide);
 		AddFInput(PetalC, TEXT("InstRand"), InstRand);
 		AddFInput(PetalC, TEXT("TimeSec"), TimeE);
 		AddFInput(PetalC, TEXT("BaseTempC"), MPC_Temp);
@@ -621,6 +627,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		AddFInput(PetalC, TEXT("Vein"), P_Vein);
 		AddFInput(PetalC, TEXT("Speckle"), P_Speckle);
 		AddFInput(PetalC, TEXT("Blotch"), P_Blotch);
+		AddFInput(PetalC, TEXT("SpecScale"), P_Spec);
 		AddFInput(PetalC, TEXT("EmissCol"), P_EmissCol);
 		AddFInput(PetalC, TEXT("EmissStr"), P_EmissStr);
 		AddFInput(PetalC, TEXT("PulseSpd"), P_PulseSpd);
@@ -628,7 +635,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		PetalC->Code = TEXT(
 			"FPFTFlowerPetalResult R = PFT_EvaluateFlowerPetalShading(\n"
 			"    UV0, UV1, UV3, float4(VertColRGB, VertColA),\n"
-			"    WorldPos, CamPos, WorldNorm, InstRand, TimeSec,\n"
+			"    WorldPos, CamPos, WorldNorm, TwoSide, InstRand, TimeSec,\n"
 			"    BaseTempC, GlobalSnow,\n"
 			"    BaseCol.rgb, MidCol.rgb, EdgeCol.rgb, LipCol.rgb, AltCol.rgb,\n"
 			"    HueVar, RoughIn, Velvet, Trans, Vein, Speckle, Blotch,\n"
@@ -637,6 +644,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 			"OutRoughness = R.Roughness;\n"
 			"OutSSS = R.SubsurfaceColor;\n"
 			"OutEmissive = R.Emissive;\n"
+			"OutSpecular = saturate(R.Specular * SpecScale);\n"
+			"OutAO = R.AO;\n"
 			"return R.Albedo;\n");
 		PetalC->RebuildOutputs();
 
@@ -646,7 +655,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Ed->Roughness.Connect(2, PetalC);
 		Ed->SubsurfaceColor.Connect(3, PetalC);
 		Ed->EmissiveColor.Connect(4, PetalC);
-		Ed->Specular.Connect(0, P_Spec);
+		Ed->Specular.Connect(5, PetalC);
+		Ed->AmbientOcclusion.Connect(6, PetalC);
 
 		WireFlowerWindWPO(Mat, MPC, WorldPos, CamPos, VertNorm, VertCol, UV2);
 
@@ -665,6 +675,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Mat->BlendMode = BLEND_Opaque;
 		Mat->SetShadingModel(MSM_TwoSidedFoliage);
 		Mat->TwoSided = true;
+		Mat->bNormalCurvatureToRoughness = true;
 
 		auto* UV0 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1100, -320); UV0->CoordinateIndex = 0;
 		auto* UV2 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1100, -260); UV2->CoordinateIndex = 2;
@@ -673,14 +684,16 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		auto* WorldPos = AddFExpr<UMaterialExpressionWorldPosition>(Mat, -1100, -20);
 		auto* CamPos   = AddFExpr<UMaterialExpressionCameraPositionWS>(Mat, -1100, 60);
 		auto* VertNorm = AddFExpr<UMaterialExpressionVertexNormalWS>(Mat, -1100, 140);
-		auto* InstRand = AddFExpr<UMaterialExpressionPerInstanceRandom>(Mat, -1100, 220);
-		auto* TimeE    = AddFExpr<UMaterialExpressionTime>(Mat, -1100, 280);
+		auto* TwoSide  = AddFExpr<UMaterialExpressionTwoSidedSign>(Mat, -1100, 200);
+		auto* InstRand = AddFExpr<UMaterialExpressionPerInstanceRandom>(Mat, -1100, 260);
+		auto* TimeE    = AddFExpr<UMaterialExpressionTime>(Mat, -1100, 320);
 
 		auto* MPC_Temp = AddFMPC(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -800, -320);
 		auto* MPC_Snow = AddFMPC(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -800, -250);
 
 		auto* P_LeafCol  = AddFVector(Mat, TEXT("StemLeafColor"), FLinearColor(0.045f, 0.135f, 0.032f, 1.f), -800, -160);
-		auto* P_Spec     = AddFScalar(Mat, TEXT("SpecularAmount"), 0.28f, -800, -60);
+		auto* P_LeafRgh  = AddFScalar(Mat, TEXT("LeafRoughness"), 0.60f, -800, -90);
+		auto* P_LeafSpec = AddFScalar(Mat, TEXT("LeafSpecular"), 0.15f, -800, -30);
 		auto* P_EmissCol = AddFVector(Mat, TEXT("SpiritEmissiveColor"), FLinearColor(0.0f, 0.0f, 0.0f, 1.f), -800, 40);
 		auto* P_EmissStr = AddFScalar(Mat, TEXT("SpiritEmissiveStrength"), 0.0f, -800, 140);
 		auto* P_PulseSpd = AddFScalar(Mat, TEXT("SpiritPulseSpeed"), 0.85f, -800, 210);
@@ -695,15 +708,20 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		AddFOut(StemC, TEXT("OutRoughness"), CMOT_Float1);
 		AddFOut(StemC, TEXT("OutSSS"), CMOT_Float3);
 		AddFOut(StemC, TEXT("OutEmissive"), CMOT_Float3);
+		AddFOut(StemC, TEXT("OutSpecular"), CMOT_Float1);
+		AddFOut(StemC, TEXT("OutAO"), CMOT_Float1);
 
 		AddFInput(StemC, TEXT("UV0"), UV0);
 		AddFInput(StemC, TEXT("UV3"), UV3);
 		AddFInput(StemC, TEXT("WorldPos"), WorldPos);
 		AddFInput(StemC, TEXT("WorldNorm"), VertNorm);
+		AddFInput(StemC, TEXT("TwoSide"), TwoSide);
 		AddFInput(StemC, TEXT("InstRand"), InstRand);
 		AddFInput(StemC, TEXT("BaseTempC"), MPC_Temp);
 		AddFInput(StemC, TEXT("GlobalSnow"), MPC_Snow);
 		AddFInput(StemC, TEXT("LeafCol"), P_LeafCol);
+		AddFInput(StemC, TEXT("LeafRough"), P_LeafRgh);
+		AddFInput(StemC, TEXT("LeafSpec"), P_LeafSpec);
 		AddFInput(StemC, TEXT("EmissCol"), P_EmissCol);
 		AddFInput(StemC, TEXT("EmissStr"), P_EmissStr);
 		AddFInput(StemC, TEXT("TimeSec"), TimeE);
@@ -711,12 +729,14 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 
 		StemC->Code = TEXT(
 			"FPFTFlowerPetalResult R = PFT_EvaluateFlowerStemLeafShading(\n"
-			"    UV0, UV3, WorldPos, WorldNorm, InstRand, BaseTempC, GlobalSnow,\n"
-			"    LeafCol.rgb, EmissCol.rgb, EmissStr, TimeSec, PulseSpd);\n"
+			"    UV0, UV3, WorldPos, WorldNorm, TwoSide, InstRand, BaseTempC, GlobalSnow,\n"
+			"    LeafCol.rgb, LeafRough, LeafSpec, EmissCol.rgb, EmissStr, TimeSec, PulseSpd);\n"
 			"OutNormalTS = R.TangentNormal;\n"
 			"OutRoughness = R.Roughness;\n"
 			"OutSSS = R.SubsurfaceColor;\n"
 			"OutEmissive = R.Emissive;\n"
+			"OutSpecular = R.Specular;\n"
+			"OutAO = R.AO;\n"
 			"return R.Albedo;\n");
 		StemC->RebuildOutputs();
 
@@ -726,7 +746,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Ed->Roughness.Connect(2, StemC);
 		Ed->SubsurfaceColor.Connect(3, StemC);
 		Ed->EmissiveColor.Connect(4, StemC);
-		Ed->Specular.Connect(0, P_Spec);
+		Ed->Specular.Connect(5, StemC);
+		Ed->AmbientOcclusion.Connect(6, StemC);
 
 		WireFlowerWindWPO(Mat, MPC, WorldPos, CamPos, VertNorm, VertCol, UV2);
 
@@ -745,6 +766,7 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Mat->BlendMode = BLEND_Opaque;
 		Mat->SetShadingModel(MSM_TwoSidedFoliage);
 		Mat->TwoSided = true;
+		Mat->bNormalCurvatureToRoughness = true;
 
 		auto* UV0 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1100, -260); UV0->CoordinateIndex = 0;
 		auto* UV2 = AddFExpr<UMaterialExpressionTextureCoordinate>(Mat, -1100, -200); UV2->CoordinateIndex = 2;
@@ -772,6 +794,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		AddFOut(StamenC, TEXT("OutRoughness"), CMOT_Float1);
 		AddFOut(StamenC, TEXT("OutSSS"), CMOT_Float3);
 		AddFOut(StamenC, TEXT("OutEmissive"), CMOT_Float3);
+		AddFOut(StamenC, TEXT("OutSpecular"), CMOT_Float1);
+		AddFOut(StamenC, TEXT("OutAO"), CMOT_Float1);
 
 		AddFInput(StamenC, TEXT("UV0"), UV0);
 		AddFInput(StamenC, TEXT("UV3"), UV3);
@@ -791,6 +815,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 			"OutRoughness = R.Roughness;\n"
 			"OutSSS = R.SubsurfaceColor;\n"
 			"OutEmissive = R.Emissive;\n"
+			"OutSpecular = R.Specular;\n"
+			"OutAO = R.AO;\n"
 			"return R.Albedo;\n");
 		StamenC->RebuildOutputs();
 
@@ -799,7 +825,8 @@ FFlowerMasterMaterialSet FFlowerAssetBuilder::InitializeOrRebuildFlowerMaterials
 		Ed->Roughness.Connect(1, StamenC);
 		Ed->SubsurfaceColor.Connect(2, StamenC);
 		Ed->EmissiveColor.Connect(3, StamenC);
-		Ed->Specular.Connect(0, P_Spec);
+		Ed->Specular.Connect(4, StamenC);
+		Ed->AmbientOcclusion.Connect(5, StamenC);
 
 		WireFlowerWindWPO(Mat, MPC, WorldPos, CamPos, VertNorm, VertCol, UV2);
 
@@ -854,6 +881,8 @@ FFlowerBakeResult FFlowerAssetBuilder::BakeFlowerStaticMesh(
 	{
 		StemMIC->SetParentEditorOnly(MasterSet.StemLeafMaster);
 		StemMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("StemLeafColor")), ToLin(Params.StemLeafColor));
+		StemMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LeafRoughness")), Params.LeafRoughness);
+		StemMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("LeafSpecular")), Params.LeafSpecular);
 		StemMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritEmissiveColor")), ToLin(Params.SpiritEmissiveColor));
 		StemMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritEmissiveStrength")), Params.bIsSpiritFlower ? Params.SpiritEmissiveStrength : 0.0f);
 		StemMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritPulseSpeed")), Params.SpiritPulseSpeed);

@@ -142,13 +142,15 @@ namespace PFT
 		float HueVariationStrength = 0.14f;
 		Vec3 AltHueColor{0.68f, 0.06f, 0.14f};
 
-		/** Procedural petal shading parameters */
-		float PetalRoughness = 0.42f;
+		/** Procedural petal & leaf cuticle shading parameters */
+		float PetalRoughness = 0.50f;
 		float VelvetSheen = 0.45f;
 		float Translucency = 0.72f;
 		float VeinStrength = 0.48f;
 		float SpeckleStrength = 0.0f;
 		float ThroatBlotchStrength = 0.0f;
+		float LeafRoughness = 0.60f;
+		float LeafSpecular = 0.15f;
 
 		/** Xianxia / Mythic Luminous Spirit Flower parameters (zero cost on realistic species) */
 		bool bIsSpiritFlower = false;
