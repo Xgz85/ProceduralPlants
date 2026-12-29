@@ -145,6 +145,10 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	LODPipeline.NaniteShapePreservation = static_cast<ETreeNanitePreservationBP>(Core.LOD.NaniteShapePreservation);
 	LODPipeline.LOD1InteriorPruneRatio = Core.LOD.LOD1InteriorPruneRatio;
 	LODPipeline.LOD1MaxAreaCompensationScale = Core.LOD.LOD1MaxAreaCompensationScale;
+	LODPipeline.LODScreenSizes = {
+		Core.LOD.LODScreenSizes[0], Core.LOD.LODScreenSizes[1], Core.LOD.LODScreenSizes[2],
+		Core.LOD.LODScreenSizes[3], Core.LOD.LODScreenSizes[4]
+	};
 	LODPipeline.ImpostorGridSize = Core.LOD.ImpostorGridSize;
 	LODPipeline.ImpostorAtlasResolution = Core.LOD.ImpostorAtlasResolution;
 	LODPipeline.bHemisphereOctahedron = Core.LOD.bHemisphereOctahedron;

@@ -230,15 +230,16 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	BirchSpecies->LODPipeline.PipelineMode = TargetPipe;
 	SpruceSpecies->LODPipeline.PipelineMode = TargetPipe;
 
-	// 2. Bake 3 variants per species (12 unique high-detail multi-LOD + Impostor static meshes!)
+	// 2. Bake 4 structurally distinct variants per species (16 unique multi-LOD + 1024x1024 Impostor static meshes — crisp & VRAM-lean!)
+	constexpr int32 BenchVariantsPerSpecies = 4;
 	UTreeVariantPoolAsset* OakPool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		OakSpecies, 3, 1001, BenchFolder, FString::Printf(TEXT("Pool_BenchOak_%s"), *ModeTag));
+		OakSpecies, BenchVariantsPerSpecies, 1001, BenchFolder, FString::Printf(TEXT("Pool_BenchOak_%s"), *ModeTag));
 	UTreeVariantPoolAsset* MaplePool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		MapleSpecies, 3, 2001, BenchFolder, FString::Printf(TEXT("Pool_BenchMaple_%s"), *ModeTag));
+		MapleSpecies, BenchVariantsPerSpecies, 2001, BenchFolder, FString::Printf(TEXT("Pool_BenchMaple_%s"), *ModeTag));
 	UTreeVariantPoolAsset* BirchPool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		BirchSpecies, 3, 3001, BenchFolder, FString::Printf(TEXT("Pool_BenchBirch_%s"), *ModeTag));
+		BirchSpecies, BenchVariantsPerSpecies, 3001, BenchFolder, FString::Printf(TEXT("Pool_BenchBirch_%s"), *ModeTag));
 	UTreeVariantPoolAsset* SprucePool = FTreeStaticMeshExporter::BakeVariantPoolAsset(
-		SpruceSpecies, 3, 4001, BenchFolder, FString::Printf(TEXT("Pool_BenchSpruce_%s"), *ModeTag));
+		SpruceSpecies, BenchVariantsPerSpecies, 4001, BenchFolder, FString::Printf(TEXT("Pool_BenchSpruce_%s"), *ModeTag));
 
 	if (!OakPool || !MaplePool || !BirchPool || !SprucePool)
 	{
@@ -317,7 +318,7 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	ScatterCfg.AltitudeLapseRateCPer100m = -0.65f;
 	ScatterCfg.MinViableTempC = -22.0f;
 	ScatterCfg.MaxViableTempC = 40.0f;
-	ScatterCfg.NumVariants = 3;
+	ScatterCfg.NumVariants = BenchVariantsPerSpecies;
 
 	const std::vector<PFT::FForestAcceptedTree> Accepted = PFT::FForestScatterSolver::FilterAndEnrich(Candidates, ScatterCfg);
 
@@ -326,12 +327,20 @@ AActor* FTreeBenchmarkSceneBuilder::SpawnBenchmarkForest(
 	for (int32 i = 0; i < SpawnCap; ++i)
 	{
 		const PFT::FForestAcceptedTree& T = Accepted[static_cast<size_t>(i)];
+		PFT::Rng InstRng(static_cast<uint64>(static_cast<uint32>(i)) * 0x9E3779B97F4A7C15ULL ^ 0x51A7F3C9ULL);
+		// Independent aspect-ratio scaling (taller slender vs wider spreading crowns) + subtle organic trunk lean
+		const float ScaleXY = T.UniformScale * InstRng.NextRange(0.84f, 1.18f);
+		const float ScaleZ  = T.UniformScale * InstRng.NextRange(0.82f, 1.22f);
+		const float LeanPitchDeg = InstRng.NextRange(-3.2f, 3.2f);
+		const float LeanRollDeg  = InstRng.NextRange(-3.2f, 3.2f);
+		const FRotator TreeRot(LeanPitchDeg, T.YawDeg, LeanRollDeg);
+
 		FTreeInstanceSpawnRecord Rec;
 		Rec.WorldTransform = FTransform(
-			FQuat(FVector::UpVector, FMath::DegreesToRadians(T.YawDeg)),
+			TreeRot.Quaternion(),
 			PFT::ToFVector(T.Position),
-			FVector(T.UniformScale));
-		Rec.VariantIndex = T.VariantIndex % 3;
+			FVector(ScaleXY, ScaleXY, ScaleZ));
+		Rec.VariantIndex = T.VariantIndex % BenchVariantsPerSpecies;
 		Rec.ColorSeed01 = T.PID[0];
 		Rec.WindPhaseRad = T.PID[1];
 		Rec.LocalTempOffsetC = T.PID[2];

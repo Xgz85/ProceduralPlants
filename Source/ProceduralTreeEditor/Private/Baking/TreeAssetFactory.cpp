@@ -11,6 +11,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
+#include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionObjectPositionWS.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
@@ -20,6 +21,7 @@
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionTransform.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -1288,7 +1290,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	Mat->BlendMode = BLEND_Masked;
 	Mat->SetShadingModel(MSM_TwoSidedFoliage);
 	Mat->TwoSided = true;
-	Mat->OpacityMaskClipValue = 0.36f;
+	Mat->OpacityMaskClipValue = 0.42f;
 	Mat->bTangentSpaceNormal = false; // Outputs reconstructed World-Space normal directly!
 
 	UMaterialExpressionTextureObjectParameter* TexBase = AddExpr<UMaterialExpressionTextureObjectParameter>(Mat, -1250, -520);
@@ -1308,6 +1310,12 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 
 	UMaterialExpressionTextureCoordinate* UV0 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, -40);
 	UV0->CoordinateIndex = 0;
+	UMaterialExpressionTextureCoordinate* UV1 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, 0);
+	UV1->CoordinateIndex = 1;
+	UMaterialExpressionTextureCoordinate* UV2 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, 30);
+	UV2->CoordinateIndex = 2;
+	UMaterialExpressionTextureCoordinate* UV3 = AddExpr<UMaterialExpressionTextureCoordinate>(Mat, -1250, 50);
+	UV3->CoordinateIndex = 3;
 
 	UMaterialExpressionWorldPosition* WorldPos = AddExpr<UMaterialExpressionWorldPosition>(Mat, -1250, 60);
 	UMaterialExpressionObjectPositionWS* ObjPos = AddExpr<UMaterialExpressionObjectPositionWS>(Mat, -1250, 100);
@@ -1344,8 +1352,24 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	UMaterialExpressionScalarParameter* P_DropTemp   = AddScalarParam(Mat, TEXT("LeafDropTempC"), 3.0f, -720, -130);
 	UMaterialExpressionScalarParameter* P_SnowRet    = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -720, -60);
 	UMaterialExpressionScalarParameter* P_ImpPhoto   = AddScalarParam(Mat, TEXT("IsPreTintedCard"), 1.0f, -720, 10);
-	UMaterialExpressionScalarParameter* P_ImpSpec    = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.22f, -720, 80);
+	UMaterialExpressionScalarParameter* P_ImpSpec    = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.12f, -720, 80);
 	UMaterialExpressionScalarParameter* P_LOD4Shadow = AddScalarParam(Mat, TEXT("LOD4CastShadow"), 0.0f, -720, 150);
+
+	// Explicit TRANSFORMSOURCE_Instance -> TRANSFORM_World basis vectors force UE 5.9 to enable NEEDS_INSTANCE_LOCAL_TO_WORLD_PS
+	// so every HISM/ISM instance gets its exact per-instance Yaw/Pitch/Roll and non-uniform (ScaleXY, ScaleZ) in the Pixel Shader!
+	auto MakeInstAxisExpr = [&](const FLinearColor& AxisVec, int32 YPos) -> UMaterialExpressionTransform*
+	{
+		UMaterialExpressionConstant3Vector* C = AddExpr<UMaterialExpressionConstant3Vector>(Mat, -950, YPos);
+		C->Constant = AxisVec;
+		UMaterialExpressionTransform* Xf = AddExpr<UMaterialExpressionTransform>(Mat, -720, YPos);
+		Xf->TransformSourceType = TRANSFORMSOURCE_Instance;
+		Xf->TransformType = TRANSFORM_World;
+		Xf->Input.Connect(0, C);
+		return Xf;
+	};
+	UMaterialExpressionTransform* InstAxisXExpr = MakeInstAxisExpr(FLinearColor(1.0f, 0.0f, 0.0f, 0.0f), 520);
+	UMaterialExpressionTransform* InstAxisYExpr = MakeInstAxisExpr(FLinearColor(0.0f, 1.0f, 0.0f, 0.0f), 600);
+	UMaterialExpressionTransform* InstAxisZExpr = MakeInstAxisExpr(FLinearColor(0.0f, 0.0f, 1.0f, 0.0f), 680);
 
 	UMaterialExpressionCustom* ImpCustom = AddExpr<UMaterialExpressionCustom>(Mat, -320, -80);
 	ImpCustom->Description = TEXT("PFT_OctahedralImpostor_SeasonalSync");
@@ -1371,6 +1395,9 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddCustomInput(ImpCustom, TEXT("NormTex"), TexNorm);
 	AddCustomInput(ImpCustom, TEXT("MaskTex"), TexMask);
 	AddCustomInput(ImpCustom, TEXT("CardUV"), UV0);
+	AddCustomInput(ImpCustom, TEXT("UV1"), UV1);
+	AddCustomInput(ImpCustom, TEXT("UV2"), UV2);
+	AddCustomInput(ImpCustom, TEXT("UV3"), UV3);
 	AddCustomInput(ImpCustom, TEXT("WorldPos"), WorldPos);
 	AddCustomInput(ImpCustom, TEXT("ObjPos"), ObjPos);
 	AddCustomInput(ImpCustom, TEXT("CamPos"), CamPos);
@@ -1403,74 +1430,129 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateImpostorMasterMaterial(
 	AddCustomInput(ImpCustom, TEXT("SummerCol"), P_SummerCol);
 	AddCustomInput(ImpCustom, TEXT("AutumnCol"), P_AutumnCol);
 	AddCustomInput(ImpCustom, TEXT("MossCol"), P_MossCol);
+	AddCustomInput(ImpCustom, TEXT("InstL2WX"), InstAxisXExpr);
+	AddCustomInput(ImpCustom, TEXT("InstL2WY"), InstAxisYExpr);
+	AddCustomInput(ImpCustom, TEXT("InstL2WZ"), InstAxisZExpr);
 
 	ImpCustom->Code = TEXT(
-		"FDFMatrix InstM = GetInstanceToWorldDF(Parameters);\n"
-		"float3x3 L2W = DFToFloat3x3(InstM);\n"
-		"// Use per-instance ObjPos (NOT per-pixel WorldPos!) so every pixel on a card picks the exact same orthogonal plane & flip!\n"
-		"float3 CamDirWS = normalize(CamPos - ObjPos);\n"
-		"float3 CamDirOS = normalize(float3(dot(CamDirWS, L2W[0]), dot(CamDirWS, L2W[1]), dot(CamDirWS, L2W[2])));\n"
-		"float2 OrientedUV = CardUV;\n"
-		"if (dot(VertNorm, CamDirWS) < 0.0f) { OrientedUV.x = 1.0f - OrientedUV.x; }\n"
-		"float2 HorzN = normalize(VertNorm.xy + float2(1e-5f, 0.0f));\n"
-		"float2 HorzV = normalize(CamDirWS.xy + float2(1e-5f, 0.0f));\n"
-		"// Exact winner-take-all plane selection with canonical asymmetric tie-breaker so strictly ONE plane ever draws\n"
+		"// Per-instance World-Space basis vectors from TRANSFORMSOURCE_Instance -> TRANSFORM_World (exact on HISM, ISM & StaticMeshActor!)\n"
+		"float ScaleX = max(1e-4f, length(InstL2WX));\n"
+		"float ScaleY = max(1e-4f, length(InstL2WY));\n"
+		"float ScaleZ = max(1e-4f, length(InstL2WZ));\n"
+		"float3 AxisX = InstL2WX / ScaleX;\n"
+		"float3 AxisY = InstL2WY / ScaleY;\n"
+		"float3 AxisZ = InstL2WZ / ScaleZ;\n"
+		"// Exact world-space bounding-sphere center (constant across all 4 planes of an instance!)\n"
+		"float3 SphereCenterWS = ObjPos + InstL2WZ * UV1.y;\n"
+		"float3 CamDirWS = normalize(CamPos - SphereCenterWS);\n"
+		"float3 CamDirOS = normalize(float3(dot(CamDirWS, AxisX) / ScaleX, dot(CamDirWS, AxisY) / ScaleY, dot(CamDirWS, AxisZ) / ScaleZ));\n"
+		"float3 LightDirWS = normalize(Parameters.CameraVector);\n"
+		"float3 LightDirOS = normalize(float3(dot(LightDirWS, AxisX) / ScaleX, dot(LightDirWS, AxisY) / ScaleY, dot(LightDirWS, AxisZ) / ScaleZ));\n"
+		"// Static ray-plane orthographic projection onto exact baking camera frame: ZERO WPO, ZERO oblique squashing across 0-90°!\n"
+		"float3 RelNormOS = float3(UV2.x, UV2.y, UV3.x);\n"
+		"float3 BakeUpRef = (abs(CamDirOS.z) < 0.995f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);\n"
+		"float3 BakeRight = normalize(cross(BakeUpRef, CamDirOS));\n"
+		"float3 BakeUp    = normalize(cross(CamDirOS, BakeRight));\n"
+		"float2 ProjUV = float2(dot(RelNormOS, BakeRight) * 0.5f + 0.5f, 0.5f - dot(RelNormOS, BakeUp) * 0.5f);\n"
+		"float InBounds = step(0.004f, ProjUV.x) * step(ProjUV.x, 0.996f) * step(0.004f, ProjUV.y) * step(ProjUV.y, 0.996f);\n"
+		"// Winner-take-all plane selection: horizontal top-crown cap above 45° elevation (CamDirOS.z > 0.707), best vertical star plane below!\n"
+		"float IsHorzCap = step(0.5f, VertCol.g);\n"
+		"float UseHorzCap = step(0.707f, CamDirOS.z);\n"
+		"float UseHorzCapShadow = step(0.707f, abs(LightDirOS.z));\n"
 		"float CardFacingWeight = 0.0f;\n"
 		"float ShadowPlaneWeight = 0.0f;\n"
-		"float2 HorzL = normalize(Parameters.CameraVector.xy + float2(1e-5f, 0.0f));\n"
-		"if (VertCol.r > 0.5f)\n"
+		"if (IsHorzCap > 0.5f)\n"
 		"{\n"
-		"    float2 N0 = HorzN;\n"
-		"    float2 N1 = float2(HorzN.x * 0.5f - HorzN.y * 0.8660254f, HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
-		"    float2 N2 = float2(HorzN.x * 0.5f + HorzN.y * 0.8660254f, -HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
-		"    float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
-		"    float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
-		"    float2 C2 = (N2.y < -1e-4f || (abs(N2.y) <= 1e-4f && N2.x < 0.0f)) ? -N2 : N2;\n"
-		"    float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
-		"    float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
-		"    float T2 = 1e-4f * (C2.x * 1.13f + C2.y * 0.41f);\n"
-		"    float V0 = abs(dot(N0, HorzV)) + T0;\n"
-		"    float V1 = abs(dot(N1, HorzV)) + T1;\n"
-		"    float V2 = abs(dot(N2, HorzV)) + T2;\n"
-		"    CardFacingWeight = (V0 > V1 && V0 > V2) ? 1.0f : 0.0f;\n"
-		"    float L0 = abs(dot(N0, HorzL)) + T0;\n"
-		"    float L1 = abs(dot(N1, HorzL)) + T1;\n"
-		"    float L2 = abs(dot(N2, HorzL)) + T2;\n"
-		"    ShadowPlaneWeight = (L0 > L1 && L0 > L2) ? 1.0f : 0.0f;\n"
+		"    CardFacingWeight = UseHorzCap;\n"
+		"    ShadowPlaneWeight = UseHorzCapShadow;\n"
 		"}\n"
 		"else\n"
 		"{\n"
-		"    float2 N0 = HorzN;\n"
-		"    float2 N1 = float2(-HorzN.y, HorzN.x);\n"
-		"    float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
-		"    float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
-		"    float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
-		"    float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
-		"    CardFacingWeight = ((abs(dot(N0, HorzV)) + T0) > (abs(dot(N1, HorzV)) + T1)) ? 1.0f : 0.0f;\n"
-		"    ShadowPlaneWeight = ((abs(dot(N0, HorzL)) + T0) > (abs(dot(N1, HorzL)) + T1)) ? 1.0f : 0.0f;\n"
+		"    float2 HorzN = normalize(float2(dot(VertNorm, AxisX), dot(VertNorm, AxisY)) + float2(1e-5f, 0.0f));\n"
+		"    float2 HorzV = normalize(CamDirOS.xy + float2(1e-5f, 0.0f));\n"
+		"    float2 HorzL = normalize(LightDirOS.xy + float2(1e-5f, 0.0f));\n"
+		"    float VertWin = 0.0f;\n"
+		"    float ShadowVertWin = 0.0f;\n"
+		"    if (VertCol.r > 0.5f)\n"
+		"    {\n"
+		"        float2 N0 = HorzN;\n"
+		"        float2 N1 = float2(HorzN.x * 0.5f - HorzN.y * 0.8660254f, HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
+		"        float2 N2 = float2(HorzN.x * 0.5f + HorzN.y * 0.8660254f, -HorzN.x * 0.8660254f + HorzN.y * 0.5f);\n"
+		"        float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
+		"        float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
+		"        float2 C2 = (N2.y < -1e-4f || (abs(N2.y) <= 1e-4f && N2.x < 0.0f)) ? -N2 : N2;\n"
+		"        float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
+		"        float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
+		"        float T2 = 1e-4f * (C2.x * 1.13f + C2.y * 0.41f);\n"
+		"        float V0 = abs(dot(N0, HorzV)) + T0;\n"
+		"        float V1 = abs(dot(N1, HorzV)) + T1;\n"
+		"        float V2 = abs(dot(N2, HorzV)) + T2;\n"
+		"        VertWin = (V0 > V1 && V0 > V2) ? 1.0f : 0.0f;\n"
+		"        float L0 = abs(dot(N0, HorzL)) + T0;\n"
+		"        float L1 = abs(dot(N1, HorzL)) + T1;\n"
+		"        float L2 = abs(dot(N2, HorzL)) + T2;\n"
+		"        ShadowVertWin = (L0 > L1 && L0 > L2) ? 1.0f : 0.0f;\n"
+		"    }\n"
+		"    else\n"
+		"    {\n"
+		"        float2 N0 = HorzN;\n"
+		"        float2 N1 = float2(-HorzN.y, HorzN.x);\n"
+		"        float2 C0 = (N0.y < -1e-4f || (abs(N0.y) <= 1e-4f && N0.x < 0.0f)) ? -N0 : N0;\n"
+		"        float2 C1 = (N1.y < -1e-4f || (abs(N1.y) <= 1e-4f && N1.x < 0.0f)) ? -N1 : N1;\n"
+		"        float T0 = 1e-4f * (C0.x * 1.13f + C0.y * 0.41f);\n"
+		"        float T1 = 1e-4f * (C1.x * 1.13f + C1.y * 0.41f);\n"
+		"        VertWin = ((abs(dot(N0, HorzV)) + T0) > (abs(dot(N1, HorzV)) + T1)) ? 1.0f : 0.0f;\n"
+		"        ShadowVertWin = ((abs(dot(N0, HorzL)) + T0) > (abs(dot(N1, HorzL)) + T1)) ? 1.0f : 0.0f;\n"
+		"    }\n"
+		"    CardFacingWeight = (1.0f - UseHorzCap) * VertWin;\n"
+		"    ShadowPlaneWeight = (1.0f - UseHorzCapShadow) * ShadowVertWin;\n"
 		"}\n"
 		"FPFTOctahedralSample S = PFT_SampleOctahedralImpostor(\n"
 		"    BaseTex, BaseTexSampler, NormTex, NormTexSampler, MaskTex, MaskTexSampler,\n"
-		"    CamDirOS, OrientedUV, GridSize, IsHemi);\n"
-		"float3 WorldN = normalize(mul(S.ObjectNormal, L2W));\n"
+		"    CamDirOS, ProjUV, GridSize, IsHemi);\n"
+		"// Per-instance 3D object-space leaf-clump breakup (PID0/PID1 keyed): kills smooth cotton-ball shading & makes every tree silhouette unique!\n"
+		"float IsLeafMask = smoothstep(0.22f, 0.45f, S.MaterialMask);\n"
+		"float3 InstSeedOff = float3(PID0 * 37.3f + PID1 * 5.7f, PID0 * 19.1f - PID1 * 11.3f, PID0 * 53.7f);\n"
+		"float ClumpMacro = PFT_ValueNoise3D(RelNormOS * 4.2f + InstSeedOff);\n"
+		"float ClumpFine  = PFT_ValueNoise3D(RelNormOS * 10.5f + InstSeedOff * 1.73f);\n"
+		"float ClumpCombo = ClumpMacro * 0.58f + ClumpFine * 0.42f;\n"
+		"// Per-instance unique jagged outer silhouette & interior sky-gap carving on foliage margins (never erodes trunk or empty sky!)\n"
+		"float EdgeBand = smoothstep(0.06f, 0.28f, S.Opacity) * (1.0f - smoothstep(0.76f, 0.99f, S.Opacity));\n"
+		"float SilhouetteCarve = (ClumpCombo - 0.49f) * 0.54f * IsLeafMask * EdgeBand;\n"
+		"float ModOpacity = saturate(S.Opacity + SilhouetteCarve) * InBounds;\n"
+		"// High-frequency 3D leaf-tuft normal perturbation breaks up smooth spherical lighting into sunlit lobes & crisp shadowed pockets!\n"
+		"float ClumpNx = PFT_ValueNoise3D(RelNormOS * 7.8f + InstSeedOff + float3(1.9f, 0.0f, 0.0f)) * 2.0f - 1.0f;\n"
+		"float ClumpNy = PFT_ValueNoise3D(RelNormOS * 7.8f + InstSeedOff + float3(0.0f, 2.3f, 0.0f)) * 2.0f - 1.0f;\n"
+		"float ClumpNz = PFT_ValueNoise3D(RelNormOS * 7.8f + InstSeedOff + float3(0.0f, 0.0f, 2.7f)) * 2.0f - 1.0f;\n"
+		"float3 PerturbedObjN = normalize(S.ObjectNormal + float3(ClumpNx, ClumpNy, ClumpNz * 0.65f) * (0.46f * IsLeafMask));\n"
+		"float3 WorldN = normalize(AxisX * (PerturbedObjN.x / ScaleX) + AxisY * (PerturbedObjN.y / ScaleY) + AxisZ * (PerturbedObjN.z / ScaleZ));\n"
 		"FPFTInstanceData Inst = PFT_UnpackInstanceData(float4(PID0, PID1, PID2, PID3), float4(PID4, PID5, PID6, PID7));\n"
-		"float BaseRough = lerp(0.86f, 0.68f, saturate(S.MaterialMask * 2.0f));\n"
-		"// Match LOD0/LOD1 average interior canopy self-shadowing so distant Impostors never jump brighter!\n"
-		"float ImpCanopyAO = lerp(0.85f, 0.66f, saturate(S.MaterialMask * 2.0f));\n"
+		"float BaseRough = lerp(0.86f, 0.72f, IsLeafMask);\n"
+		"// Use true baked interior CanopyAO modulated by 3D sub-lobe crevices & lower-crown shadow to match foreground LOD0/LOD1 depth & value!\n"
+		"float BakedAO = lerp(0.22f, 0.96f, pow(saturate(S.BakedCanopyAO), 1.15f));\n"
+		"float ClumpCreviceAO = lerp(0.46f, 1.12f, smoothstep(0.18f, 0.82f, ClumpCombo));\n"
+		"float CrownVertAO = lerp(0.68f, 1.06f, saturate(RelNormOS.z * 0.58f + 0.55f));\n"
+		"float LeafDepthAO = clamp(BakedAO * ClumpCreviceAO * CrownVertAO * 0.78f, 0.14f, 0.94f);\n"
+		"float ImpCanopyAO = lerp(0.84f, LeafDepthAO, IsLeafMask);\n"
+		"// Subtle per-instance variation in phenology & forest mosaic color so adjacent trees never look copy-pasted!\n"
+		"float InstPhenoOrder = saturate(S.PhenologyOrder * 0.70f + ClumpMacro * 0.30f);\n"
 		"FPFTPhenologyResult R = PFT_EvaluateTreePhenology(\n"
-		"    S.BaseColor, S.Opacity, BaseRough, ImpCanopyAO, 0.5f, S.SSSWeight, PhotoMode,\n"
+		"    S.BaseColor, ModOpacity, BaseRough, ImpCanopyAO, 0.5f, S.SSSWeight * 0.45f, PhotoMode,\n"
 		"    WorldPos, CamPos, WorldN,\n"
-		"    S.PhenologyOrder, 0.0f, S.MaterialMask, Inst,\n"
+		"    InstPhenoOrder, 0.0f, S.MaterialMask, Inst,\n"
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, 1000.0f,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
 		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
+		"// Extra forest-scale per-instance value & hue mosaic (prevents uniform wallpaper across 20k trees!)\n"
+		"float3 ForestHueMosaic = lerp(float3(0.84f, 1.08f, 0.86f), float3(1.14f, 0.90f, 0.80f), frac(PID0 * 2.37f + PID1 * 0.31f));\n"
+		"float3 FinalImpAlbedo = R.Albedo * lerp(float3(1.0f, 1.0f, 1.0f), ForestHueMosaic * lerp(0.84f, 1.12f, PID0), IsLeafMask * 0.58f);\n"
 		"OutNormalWS = WorldN;\n"
 		"OutRoughness = R.Roughness;\n"
 		"OutOpacityMask = R.OpacityMask * CardFacingWeight;\n"
 		"float AllowShadow = (VertCol.b > 0.5f) ? LOD4CastShadow : 1.0f;\n"
 		"OutShadowOpacityMask = R.OpacityMask * ShadowPlaneWeight * AllowShadow;\n"
 		"OutSSS = R.SubsurfaceColor;\n"
-		"return R.Albedo;\n");
+		"return FinalImpAlbedo;\n");
 	ImpCustom->RebuildOutputs();
 
 	UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();

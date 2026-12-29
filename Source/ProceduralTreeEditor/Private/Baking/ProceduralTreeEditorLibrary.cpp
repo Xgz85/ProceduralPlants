@@ -17,6 +17,7 @@
 #include "Misc/Paths.h"
 #include "ProceduralTreeEditorModule.h"
 #include "ShaderCompiler.h"
+#include "TextureCompiler.h"
 #include "UnrealClient.h"
 #include "Widgets/SWindow.h"
 
@@ -157,6 +158,7 @@ FString UProceduralTreeEditorLibrary::GeneratePerformanceAuditReport(UObject* Wo
 
 void UProceduralTreeEditorLibrary::WaitForAllShaderCompilation()
 {
+	FTextureCompilingManager::Get().FinishAllCompilation();
 	if (GShaderCompilingManager)
 	{
 		GShaderCompilingManager->FinishAllCompilation();

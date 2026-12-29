@@ -1,8 +1,10 @@
 #include "Core/OctahedralImpostorBaker.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
+#include <thread>
 
 namespace PFT
 {
@@ -180,7 +182,8 @@ namespace PFT
 								SprigBC = FBotanicalTextureSynthesizer::SampleRGBA8Bilinear(
 									FoliageTextures->BaseColorOpacityRGBA8, FoliageTextures->Width, FoliageTextures->Height,
 									InterpUV0.X, InterpUV0.Y, false);
-								if (SprigBC.W < 0.35f)
+								// Sharper alpha threshold keeps interior sky gaps & serrated leaf edges open instead of fusing into a solid blob!
+								if (SprigBC.W < 0.44f)
 								{
 									continue;
 								}
@@ -220,7 +223,9 @@ namespace PFT
 
 							float PixelMatMaskR = BaseMatMaskR;
 							float PixelSSSWeight = BaseSSSWeight;
+							float PixelBakedAO = 0.85f;
 							Vec3 Albedo;
+							const Vec3 PosOS = V0.Position * W0 + V1.Position * W1 + V2.Position * W2;
 
 							if (bIsBark)
 							{
@@ -237,23 +242,25 @@ namespace PFT
 										std::pow(Saturate(BarkS.Y), 2.2f) * BarkTint.Y,
 										std::pow(Saturate(BarkS.Z), 2.2f) * BarkTint.Z);
 									// Organic crevice-broken moss (never a solid mint band!)
-									const Vec3 PosOS = V0.Position * W0 + V1.Position * W1 + V2.Position * W2;
 									const float MossNoise = 0.5f + 0.5f * Fbm3D(PosOS * 0.025f, 2, 77u);
 									const float CreviceMask = 1.0f - SmoothStep(0.25f, 0.78f, BarkORM.Z);
 									const float UpSlope = SmoothStep(-0.1f, 0.65f, InterpN.Z);
 									const float MossBlend = Saturate(InterpCol.Z * SmoothStep(0.32f, 0.72f, MossNoise) * (0.35f + 0.65f * CreviceMask) * (0.45f + 0.55f * UpSlope));
-									Albedo = Vec3::Lerp(LinBark, Params.Trunk.MossColor, MossBlend * 0.78f) * Lerp(0.45f, 1.0f, BarkORM.X * InterpCol.W);
+									PixelBakedAO = Saturate(Lerp(0.42f, 1.0f, BarkORM.X * InterpCol.W));
+									Albedo = Vec3::Lerp(LinBark, Params.Trunk.MossColor, MossBlend * 0.78f) * PixelBakedAO;
 								}
 								else
 								{
 									const float Grain = 0.85f + 0.30f * (0.5f + 0.5f * std::sin(InterpUV0.X * TwoPi * 8.0f + InterpUV0.Y * 4.0f));
 									const Vec3 BarkCol = Params.Trunk.BarkBaseColor * Grain;
 									const float MossBlend = Saturate(InterpCol.Z * 0.45f);
-									Albedo = Vec3::Lerp(BarkCol, Params.Trunk.MossColor, MossBlend) * Lerp(0.55f, 1.0f, InterpCol.W);
+									PixelBakedAO = Saturate(Lerp(0.50f, 1.0f, InterpCol.W));
+									Albedo = Vec3::Lerp(BarkCol, Params.Trunk.MossColor, MossBlend) * PixelBakedAO;
 								}
 							}
 							else if (bIsBlossom)
 							{
+								PixelBakedAO = Saturate(Lerp(0.45f, 1.0f, InterpUV3.Y * 0.65f + InterpUV1.X * 0.35f));
 								Albedo = Params.Foliage.BlossomFruitColor * Lerp(0.82f, 1.12f, InterpUV0.Y);
 							}
 							else if (bUseFoliageTex)
@@ -263,14 +270,19 @@ namespace PFT
 									std::pow(Saturate(SprigBC.Y), 2.2f),
 									std::pow(Saturate(SprigBC.Z), 2.2f));
 								const float LeafVsStem = SprigRA.Z;
-								const float LeafAO = Lerp(0.45f, 1.0f, SprigRA.X);
-								const float CanopyAO = Lerp(0.32f, 1.06f, Saturate(InterpUV3.Y * 0.65f + InterpUV1.X * 0.25f + InterpUV1.Y * 0.25f));
-								const float LeafVar = Lerp(0.84f, 1.16f, InterpCol.W);
+								const float LeafAO = Lerp(0.38f, 1.0f, SprigRA.X);
+								// Deep crown self-occlusion + 3D sub-lobe clump pocket contrast so distant crowns read as rich tufted foliage instead of smooth balls!
+								const float RadialExp = Saturate(InterpUV3.Y * 0.56f + InterpUV1.X * 0.28f + InterpUV1.Y * 0.22f);
+								const float ClumpPocket = 0.5f + 0.5f * Fbm3D(PosOS * 0.0115f, 2, 131u);
+								const float DepthShadow = Lerp(1.06f, 0.58f, SmoothStep(0.32f, 0.82f, Depth));
+								const float CanopyAO = Clamp(Lerp(0.18f, 1.08f, std::pow(RadialExp, 1.22f)) * Lerp(0.68f, 1.12f, ClumpPocket) * DepthShadow, 0.16f, 1.12f);
+								const float LeafVar = Lerp(0.82f, 1.18f, InterpCol.W);
+								PixelBakedAO = Saturate(CanopyAO * LeafAO);
 
 								if (LeafVsStem < 0.45f)
 								{
 									// Woody twiglet embedded in sprig atlas!
-									Albedo = TexLin * (LeafAO * Lerp(0.55f, 1.0f, CanopyAO));
+									Albedo = TexLin * (LeafAO * Lerp(0.48f, 1.0f, CanopyAO));
 									PixelMatMaskR = 0.0f;
 									PixelSSSWeight = 0.05f;
 								}
@@ -288,22 +300,28 @@ namespace PFT
 									PixelSSSWeight = SprigNS.W * 0.85f;
 								}
 
-								// Subtle veined normal perturbation in object space
+								// Strong leaf-cluster normal breakup + 3D sub-lobe tuft perturbation (eliminates smooth sphere-ball lighting!)
 								const Vec3 Bitangent = Vec3::Cross(InterpN, InterpT).Normalized();
-								const Vec3 TexTS(SprigNS.X * 2.0f - 1.0f, SprigNS.Y * 2.0f - 1.0f, std::max(0.15f, SprigNS.Z * 2.0f - 1.0f));
+								const Vec3 TexTS(SprigNS.X * 2.0f - 1.0f, SprigNS.Y * 2.0f - 1.0f, std::max(0.12f, SprigNS.Z * 2.0f - 1.0f));
 								const Vec3 PerturbedN = (InterpT * TexTS.X + Bitangent * TexTS.Y + InterpN * TexTS.Z).Normalized(InterpN);
-								InterpN = Vec3::Lerp(InterpN, PerturbedN, 0.35f).Normalized(InterpN);
+								const Vec3 ClumpPerturb(
+									Fbm3D(PosOS * 0.016f + Vec3(4.1f, 0.0f, 0.0f), 2, 173u),
+									Fbm3D(PosOS * 0.016f + Vec3(0.0f, 9.7f, 0.0f), 2, 229u),
+									Fbm3D(PosOS * 0.016f + Vec3(0.0f, 0.0f, 15.3f), 2, 281u) * 0.65f);
+								InterpN = (Vec3::Lerp(InterpN, PerturbedN, 0.62f) + ClumpPerturb * 0.34f).Normalized(InterpN);
 							}
 							else
 							{
 								const float LeafVar = Lerp(0.82f, 1.18f, InterpCol.W);
-								const float CanopyAO = Lerp(0.38f, 1.05f, Saturate(InterpUV3.Y * 0.55f + InterpUV1.X * 0.35f + InterpUV1.Y * 0.25f));
+								const float CanopyAO = Lerp(0.24f, 1.06f, std::pow(Saturate(InterpUV3.Y * 0.55f + InterpUV1.X * 0.35f + InterpUV1.Y * 0.25f), 1.2f));
+								PixelBakedAO = Saturate(CanopyAO);
 								Albedo = Params.Foliage.SummerLeafColor * (LeafVar * CanopyAO);
 							}
 
 							TileBuf.ColorOpacity[PixIdx] = Vec4(Saturate(Albedo.X), Saturate(Albedo.Y), Saturate(Albedo.Z), 1.0f);
 							TileBuf.NormalDepth[PixIdx] = Vec4(InterpN.X * 0.5f + 0.5f, InterpN.Y * 0.5f + 0.5f, InterpN.Z * 0.5f + 0.5f, Depth);
-							TileBuf.MaskSSS[PixIdx] = Vec4(PixelMatMaskR, PixelSSSWeight, Saturate(InterpCol.W), Saturate(InterpN.Z));
+							// MaskSSS.A stores true baked interior CanopyAO * LeafAO so distant impostors retain deep crown shadow pockets!
+							TileBuf.MaskSSS[PixIdx] = Vec4(PixelMatMaskR, PixelSSSWeight, Saturate(InterpCol.W), PixelBakedAO);
 						}
 					}
 				}
@@ -555,31 +573,65 @@ namespace PFT
 		Atlas.MaskSSSRGBA8.assign(ByteCount, 0);
 
 		const float Denom = static_cast<float>(std::max(1, Atlas.GridSize - 1));
-		FRasterTileBuffer HiResTile(TileSize * 2);
+		const int32_t TotalTiles = Atlas.GridSize * Atlas.GridSize;
+		const uint32_t HWThreads = std::max(1u, std::thread::hardware_concurrency());
+		const uint32_t WorkerCount = std::min(static_cast<uint32_t>(TotalTiles), std::min(HWThreads, 8u));
 
-		for (int32_t gy = 0; gy < Atlas.GridSize; ++gy)
+		if (WorkerCount <= 1u || TileSize <= 32)
 		{
-			for (int32_t gx = 0; gx < Atlas.GridSize; ++gx)
+			FRasterTileBuffer HiResTile(TileSize * 2);
+			for (int32_t TileIdx = 0; TileIdx < TotalTiles; ++TileIdx)
 			{
+				const int32_t gy = TileIdx / Atlas.GridSize;
+				const int32_t gx = TileIdx % Atlas.GridSize;
 				const Vec2 GridUV(static_cast<float>(gx) / Denom, static_cast<float>(gy) / Denom);
 				const Vec3 ViewDir = bHemisphere ? HemiOctGridToDir(GridUV) : FullOctGridToDir(GridUV);
 
-				// Reset reusable 2x2 MSAA tile buffer
 				std::fill(HiResTile.Depth.begin(), HiResTile.Depth.end(), std::numeric_limits<float>::max());
 				std::fill(HiResTile.ColorOpacity.begin(), HiResTile.ColorOpacity.end(), Vec4(0.0f, 0.0f, 0.0f, 0.0f));
 
 				RasterizeOrthographicView(
-					SourceLOD0Mesh,
-					Params,
-					Atlas.BoundingSphereCenter,
-					Atlas.BoundingSphereRadius,
-					ViewDir,
-					HiResTile,
-					BarkTextures,
-					FoliageTextures,
-					bPhotoFoliageColor);
-
+					SourceLOD0Mesh, Params, Atlas.BoundingSphereCenter, Atlas.BoundingSphereRadius,
+					ViewDir, HiResTile, BarkTextures, FoliageTextures, bPhotoFoliageColor);
 				DownsampleTileIntoAtlas(HiResTile, gx * TileSize, gy * TileSize, TileSize, Atlas);
+			}
+		}
+		else
+		{
+			std::atomic<int32_t> NextTile{0};
+			std::vector<std::thread> Workers;
+			Workers.reserve(WorkerCount);
+			for (uint32_t t = 0; t < WorkerCount; ++t)
+			{
+				Workers.emplace_back([&]()
+				{
+					FRasterTileBuffer HiResTile(TileSize * 2);
+					while (true)
+					{
+						const int32_t TileIdx = NextTile.fetch_add(1, std::memory_order_relaxed);
+						if (TileIdx >= TotalTiles)
+						{
+							break;
+						}
+						const int32_t gy = TileIdx / Atlas.GridSize;
+						const int32_t gx = TileIdx % Atlas.GridSize;
+						const Vec2 GridUV(static_cast<float>(gx) / Denom, static_cast<float>(gy) / Denom);
+						const Vec3 ViewDir = bHemisphere ? HemiOctGridToDir(GridUV) : FullOctGridToDir(GridUV);
+
+						std::fill(HiResTile.Depth.begin(), HiResTile.Depth.end(), std::numeric_limits<float>::max());
+						std::fill(HiResTile.ColorOpacity.begin(), HiResTile.ColorOpacity.end(), Vec4(0.0f, 0.0f, 0.0f, 0.0f));
+
+						RasterizeOrthographicView(
+							SourceLOD0Mesh, Params, Atlas.BoundingSphereCenter, Atlas.BoundingSphereRadius,
+							ViewDir, HiResTile, BarkTextures, FoliageTextures, bPhotoFoliageColor);
+						// Disjoint tile coordinates in Atlas RGBA8 buffers -> completely lock-free & thread-safe!
+						DownsampleTileIntoAtlas(HiResTile, gx * TileSize, gy * TileSize, TileSize, Atlas);
+					}
+				});
+			}
+			for (std::thread& W : Workers)
+			{
+				W.join();
 			}
 		}
 
@@ -642,15 +694,17 @@ namespace PFT
 
 		FTreeMeshSection& ImpSec = Mesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::Impostor));
 		const float R = std::max(10.0f, BoundingSphereRadius);
+		const float InvR = 1.0f / R;
 
-		auto AddCard = [&](const Vec3& Right, const Vec3& Up, const Vec3& Normal)
+		auto AddCard = [&](const Vec3& Right, const Vec3& Up, const Vec3& Normal, float HalfExtentScale, bool bIsHorizontalCap)
 		{
 			const uint32_t Base = static_cast<uint32_t>(ImpSec.Vertices.size());
+			const float HalfS = R * HalfExtentScale;
 			const Vec3 Corners[4] = {
-				BoundingSphereCenter - Right * R - Up * R,
-				BoundingSphereCenter + Right * R - Up * R,
-				BoundingSphereCenter + Right * R + Up * R,
-				BoundingSphereCenter - Right * R + Up * R
+				BoundingSphereCenter - Right * HalfS - Up * HalfS,
+				BoundingSphereCenter + Right * HalfS - Up * HalfS,
+				BoundingSphereCenter + Right * HalfS + Up * HalfS,
+				BoundingSphereCenter - Right * HalfS + Up * HalfS
 			};
 			const Vec2 UVs[4] = {
 				{0.0f, 1.0f},
@@ -660,18 +714,21 @@ namespace PFT
 			};
 			for (int i = 0; i < 4; ++i)
 			{
+				const Vec3 RelNorm = (Corners[i] - BoundingSphereCenter) * InvR;
 				FTreeVertex V;
 				V.Position = Corners[i];
 				V.Normal = Normal;
 				V.Tangent = Right;
 				V.UV0 = UVs[i];
-				// Pack BoundingSphereRadius & CenterZ into UV1 for exact shader projection alignment
+				// UV1: BoundingSphereRadius & CenterZ for exact world-space sphere-center camera ray alignment
 				V.UV1 = Vec2(R, BoundingSphereCenter.Z);
-				V.UV2 = Vec2(BoundingSphereCenter.X, BoundingSphereCenter.Y);
-				V.UV3 = Vec2(UVs[i].X * 2.0f - 1.0f, 1.0f - UVs[i].Y * 2.0f);
-				// Color.R = 1.0 for 3-plane 60-degree radial star (LOD3), 0.0 for 1/2-plane cross (LOD4)
-				// Color.B = 1.0 for ultra-far horizon LOD4+ (allows M_TreeImpostor_Master to guarantee zero shadow under UE 5.9 VSM & CSM)
-				V.Color = Vec4(LayoutFlagR, (ResolvedPlanes == 1) ? 1.0f : 0.0f, (LODIndex >= 4) ? 1.0f : 0.0f, 1.0f);
+				// UV2 & UV3: Exact normalized object-space offset RelOS/R for zero-squash static ray-plane atlas projection!
+				V.UV2 = Vec2(RelNorm.X, RelNorm.Y);
+				V.UV3 = Vec2(RelNorm.Z, bIsHorizontalCap ? 1.0f : 0.0f);
+				// Color.R = 1.0 for 3-vertical-plane 60° star (LOD3), 0.0 for 1/2-vertical-plane cross (LOD4)
+				// Color.G = 1.0 for horizontal top-crown aerial cap plane (active at >41° elevation so aerial views NEVER squash!)
+				// Color.B = 1.0 for ultra-far horizon LOD4+ (guarantees zero shadow under UE 5.9 VSM & CSM when LOD4CastShadow=0)
+				V.Color = Vec4(LayoutFlagR, bIsHorizontalCap ? 1.0f : 0.0f, (LODIndex >= 4) ? 1.0f : 0.0f, 1.0f);
 				ImpSec.Vertices.push_back(V);
 			}
 			ImpSec.Indices.push_back(Base + 0);
@@ -682,26 +739,32 @@ namespace PFT
 			ImpSec.Indices.push_back(Base + 3);
 		};
 
-		// Zero-WPO static radial cards preserve full tree width across 360° random instance yaw and keep VSM cache static!
+		// Zero-WPO static radial cards + horizontal aerial top-crown cap preserve 100% undistorted 3D silhouettes
+		// from horizon (0°) to straight-down nadir (90°) while keeping VSM shadow cache 100% static!
 		if (ResolvedPlanes == 3)
 		{
-			// 3-plane 60° radial star (0°, 60°, 120°): max oblique view angle is only 30° (cos 30° = 0.866)!
+			// 3 vertical planes at 0°, 60°, 120° (1.44x margin guarantees zero silhouette clipping up to 45° elevation & 30° azimuth)
 			const Vec3 Up(0.0f, 0.0f, 1.0f);
 			for (int32_t p = 0; p < 3; ++p)
 			{
 				const float Ang = static_cast<float>(p) * (Pi / 3.0f);
 				const Vec3 Right(std::cos(Ang), std::sin(Ang), 0.0f);
 				const Vec3 Normal(std::sin(Ang), -std::cos(Ang), 0.0f);
-				AddCard(Right, Up, Normal);
+				AddCard(Right, Up, Normal, 1.44f, false);
 			}
+			// +1 horizontal top-crown aerial cap (1.44x margin covers 45°..90° top-down aerial angles with zero silhouette clipping!)
+			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 1.44f, true);
+		}
+		else if (ResolvedPlanes == 2)
+		{
+			// 2 orthogonal vertical planes (1.44x margin covers up to 45° azimuth & 45° elevation) + 1 horizontal aerial crown cap
+			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0f, -1.0f, 0.0f), 1.44f, false);
+			AddCard(Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(1.0f, 0.0f, 0.0f), 1.44f, false);
+			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), 1.44f, true);
 		}
 		else
 		{
-			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0f, -1.0f, 0.0f));
-			if (ResolvedPlanes >= 2)
-			{
-				AddCard(Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(1.0f, 0.0f, 0.0f));
-			}
+			AddCard(Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0f, -1.0f, 0.0f), 1.0f, false);
 		}
 
 		Mesh.ComputeBoundsAndSphere();

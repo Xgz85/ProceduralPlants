@@ -480,7 +480,7 @@ struct PROCEDURALTREERUNTIME_API FTreeLODPipelineSettings
 	float LOD1MaxAreaCompensationScale = 1.38f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic LOD")
-	TArray<float> LODScreenSizes = {1.0f, 0.28f, 0.13f, 0.065f, 0.018f};
+	TArray<float> LODScreenSizes = {1.0f, 0.24f, 0.105f, 0.048f, 0.014f};
 
 	/** 8 = 8x8 octahedral views (64), 12 = 12x12 octahedral views (144) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor", meta = (ClampMin = "4", ClampMax = "16"))
@@ -492,7 +492,7 @@ struct PROCEDURALTREERUNTIME_API FTreeLODPipelineSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor")
 	bool bHemisphereOctahedron = true;
 
-	/** Use 6-triangle 3-plane 60° radial star for mid-far LOD3 (reduces oblique distortion across 360°) */
+	/** Use 8-triangle 3-vertical-plane + horizontal top-crown cap star for mid-far LOD3 (zero aerial squashing across 0-90° elevation) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Octahedral Impostor")
 	bool bLOD3ThreePlaneStar = true;
 

@@ -2329,6 +2329,7 @@ namespace PFT
 			const Vec3& Center,
 			const Vec3& ShootDir,
 			float CardSizeCm,
+			float RollRad,
 			const FTreeCoreParams& Params,
 			const Vec3& CanopyCenter,
 			float CanopyRadiusCm,
@@ -2340,20 +2341,26 @@ namespace PFT
 			float LightExposure)
 		{
 			const Vec3 Fwd = ShootDir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
-			Vec3 Right, Up;
-			BuildOrthonormalBasis(Fwd, Right, Up);
+			Vec3 BaseRight, BaseUp;
+			BuildOrthonormalBasis(Fwd, BaseRight, BaseUp);
+			// Apply per-cluster roll so neighboring LOD2 clusters break up into irregular organic sub-lobes
+			const Vec3 Right = RotateAroundAxis(BaseRight, Fwd, RollRad).Normalized(BaseRight);
+			const Vec3 Up = Vec3::Cross(Fwd, Right).Normalized(BaseUp);
 			const float HalfS = CardSizeCm * 0.5f;
-			const float Camber = CardSizeCm * 0.14f;
-			const float TransferW = Clamp(Params.Foliage.CanopyNormalTransferWeight, 0.0f, 1.0f);
+			const float Camber = CardSizeCm * 0.16f;
+			// Reduce smooth spherical normal transfer on LOD2 so twig clusters retain crisp faceted 3D leaf-clump lighting!
+			const float TransferW = Clamp(Params.Foliage.CanopyNormalTransferWeight * 0.52f, 0.0f, 0.62f);
 
-			auto EmitPlane = [&](const Vec3& AxisU, const Vec3& AxisV, const Vec3& PlaneN) -> float
+			auto EmitPlane = [&](const Vec3& AxisU, const Vec3& AxisV, const Vec3& PlaneN, float AspectU, float AspectV) -> float
 			{
 				const uint32_t BaseIdx = static_cast<uint32_t>(CardSec.Vertices.size());
+				const float HU = HalfS * AspectU;
+				const float HV = HalfS * AspectV;
 				const Vec3 Offsets[5] = {
-					-AxisU * HalfS - AxisV * HalfS,
-					 AxisU * HalfS - AxisV * HalfS,
-					 AxisU * HalfS + AxisV * HalfS,
-					-AxisU * HalfS + AxisV * HalfS,
+					-AxisU * HU - AxisV * HV,
+					 AxisU * HU - AxisV * HV,
+					 AxisU * HU + AxisV * HV,
+					-AxisU * HU + AxisV * HV,
 					 PlaneN * Camber
 				};
 				// V=1 at bottom, V=0 at top matches BakeTwigClusterAtlas orthographic projection!
@@ -2407,8 +2414,11 @@ namespace PFT
 				return Area;
 			};
 
-			float Area = EmitPlane(Right, Fwd, Up);
-			Area += EmitPlane(Up, Fwd, Right);
+			// Slightly oblique 76° crossed crown planes create richer 3D aerial coverage & irregular outer silhouette
+			const Vec3 TiltedUp = (Up * 0.96f + Right * 0.24f).Normalized(Up);
+			const Vec3 TiltedN = Vec3::Cross(TiltedUp, Fwd).Normalized(Right);
+			float Area = EmitPlane(Right, Fwd, Up, 1.08f, 0.96f);
+			Area += EmitPlane(TiltedUp, Fwd, TiltedN, 0.96f, 1.06f);
 			return Area;
 		}
 	} // namespace
@@ -2588,8 +2598,9 @@ namespace PFT
 		FTreeMeshSection& BarkSec = Mesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::Bark));
 		const uint32_t NoiseSeed = static_cast<uint32_t>(Seed & 0xFFFFFFFFu);
 
-		// 1. Keep Level 0 trunk, primary scaffold limbs, main surface roots, and thick Banyan aerial roots
+		// 1. Keep Level 0 trunk, primary scaffold limbs, major Level-2 scaffold forks, main surface roots, and thick Banyan aerial roots
 		int32_t AerialCounter = 0;
+		int32_t Level2Counter = 0;
 		for (const FTreeBranchChain& Chain : Skeleton.Chains)
 		{
 			if (Chain.Role == ETreeChainRole::WeepingCurtain || Chain.Role == ETreeChainRole::PalmFrond
@@ -2610,8 +2621,18 @@ namespace PFT
 				}
 				continue;
 			}
-			if (Chain.BranchLevel > 1)
+			if (Chain.BranchLevel > 2)
 			{
+				continue;
+			}
+			if (Chain.BranchLevel == 2)
+			{
+				// Retain half of major non-pruned Level-2 limbs so mid-distance crowns show authentic skeletal branching arms!
+				if (Chain.bPrunedForLOD1 || ((Level2Counter++ % 2) != 0))
+				{
+					continue;
+				}
+				AppendBranchChainMesh(BarkSec, Skeleton, Chain, Params, 4, 3, NoiseSeed + static_cast<uint32_t>(Chain.BranchId) * 37u);
 				continue;
 			}
 			const int32_t LOD2Segs = (Chain.BranchLevel == 0) ? 7 : 5;
@@ -2679,18 +2700,21 @@ namespace PFT
 
 				const FTreeNode& TipNode = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds.back())];
 				const FTreeNode& MidNode = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds[Chain.NodeIds.size() / 2])];
-				const Vec3 CardPos = (Chain.BranchLevel == 2) ? Vec3::Lerp(MidNode.Position, TipNode.Position, 0.55f) : TipNode.Position;
+				const Vec3 BasePos = (Chain.BranchLevel == 2) ? Vec3::Lerp(MidNode.Position, TipNode.Position, 0.55f) : TipNode.Position;
+				const Vec3 CardPos = BasePos + Vec3(Random.NextRange(-18.0f, 18.0f), Random.NextRange(-18.0f, 18.0f), Random.NextRange(-14.0f, 18.0f));
 
 				const float Height01 = Saturate(CardPos.Z / TreeHeight);
 				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
 				const float BranchWindW = Saturate(0.75f * Params.Wind.BranchBendAmplitude);
-				const float CardSize = BaseCardSize * Random.NextRange(0.78f, 1.24f);
+				const float CardSize = BaseCardSize * Random.NextRange(0.66f, 1.38f);
+				const float RollRad = Random.NextRange(0.0f, TwoPi);
 
 				TotalCardArea += AppendCrossedTwigClusterCard(
 					CardSec,
 					CardPos,
 					TipNode.Direction,
 					CardSize,
+					RollRad,
 					Params,
 					Skeleton.CanopyCenter,
 					Skeleton.CanopyRadiusCm,

@@ -419,11 +419,15 @@ static void TestOctahedralImpostorAndTwigBaker()
 		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 4, true, 2);
 	const PFT::FTreeMeshData LOD4Single = PFT::FOctahedralImpostorBaker::BuildImpostorLODMesh(
 		ImpAtlas.BoundingSphereCenter, ImpAtlas.BoundingSphereRadius, 4, false, 1);
-	assert(LOD3.GetTotalTriangleCount() == 6);
-	assert(LOD4.GetTotalTriangleCount() == 4);
+	// LOD3 = 3 vertical planes + 1 horizontal aerial top-crown cap (8 tris); LOD4 = 2 vertical + 1 horizontal cap (6 tris)
+	assert(LOD3.GetTotalTriangleCount() == 8);
+	assert(LOD4.GetTotalTriangleCount() == 6);
 	assert(LOD4Single.GetTotalTriangleCount() == 2);
 	assert(LOD3.Sections[0].Vertices[0].Color.X > 0.5f);
+	assert(LOD3.Sections[0].Vertices[0].Color.Y < 0.5f); // vertical plane
+	assert(LOD3.Sections[0].Vertices.back().Color.Y > 0.5f); // horizontal aerial crown cap
 	assert(LOD4.Sections[0].Vertices[0].Color.X < 0.5f);
+	assert(LOD4.Sections[0].Vertices.back().Color.Y > 0.5f); // horizontal aerial crown cap
 	assert(LOD3.Sections[0].Vertices[0].Color.Z < 0.5f);
 	assert(LOD4.Sections[0].Vertices[0].Color.Z > 0.5f);
 	assert((LOD3.BoundingSphereCenter - ImpAtlas.BoundingSphereCenter).Length() < 1e-3f);

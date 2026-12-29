@@ -38,7 +38,7 @@ struct FPFTOctahedralSample
 	float  MaterialMask;    // 0=Bark, 0.5=Leaf, 1.0=Blossom
 	float  SSSWeight;
 	float  PhenologyOrder;
-	float  UpwardSnowMask;
+	float  BakedCanopyAO;   // True baked interior CanopyAO * LeafAO [0.16..1.0]
 };
 
 /**
@@ -89,9 +89,10 @@ FPFTOctahedralSample PFT_SampleOctahedralImpostor(
 	float2 UVB = (CellB + SafeUV) * InvGrid;
 	float2 UVC = (CellC + SafeUV) * InvGrid;
 
-	// Use continuous per-card derivatives so atlas cell transitions NEVER trigger mip-blurs!
-	float2 dUVdx = ddx(LocalCardUV) * InvGrid;
-	float2 dUVdy = ddy(LocalCardUV) * InvGrid;
+	// Use continuous per-card derivatives clamped to <= Mip 3 so ultra-far horizon trees NEVER bleed across octahedral tile borders!
+	float MaxGrad = InvGrid * 0.045f;
+	float2 dUVdx = clamp(ddx(LocalCardUV) * InvGrid, -MaxGrad, MaxGrad);
+	float2 dUVdy = clamp(ddy(LocalCardUV) * InvGrid, -MaxGrad, MaxGrad);
 
 	float4 ColA  = BaseColorOpacityTex.SampleGrad(BaseColorSampler, UVA, dUVdx, dUVdy);
 	float4 ColB  = BaseColorOpacityTex.SampleGrad(BaseColorSampler, UVB, dUVdx, dUVdy);
@@ -105,15 +106,26 @@ FPFTOctahedralSample PFT_SampleOctahedralImpostor(
 	float4 MaskB = MaskSSSTex.SampleGrad(MaskSampler, UVB, dUVdx, dUVdy);
 	float4 MaskC = MaskSSSTex.SampleGrad(MaskSampler, UVC, dUVdx, dUVdy);
 
+	// Power-sharpened barycentric weights keep silhouettes, sky gaps & leaf-cluster normals razor-crisp
+	// instead of blurring 3 oblique angles into a smooth bloated cotton ball!
+	float swA = pow(max(1e-4f, wA), 1.85f);
+	float swB = pow(max(1e-4f, wB), 1.85f);
+	float swC = pow(max(1e-4f, wC), 1.85f);
+	float swInv = 1.0f / max(1e-4f, swA + swB + swC);
+	swA *= swInv;
+	swB *= swInv;
+	swC *= swInv;
+
 	// Alpha-weighted color/normal blending prevents transparent neighbor frames from darkening edges
-	float aA = ColA.a * wA;
-	float aB = ColB.a * wB;
-	float aC = ColC.a * wC;
+	float aA = ColA.a * swA;
+	float aB = ColB.a * swB;
+	float aC = ColC.a * swC;
 	float AlphaSum = aA + aB + aC;
 	float InvAlphaSum = 1.0f / max(1e-4f, AlphaSum);
 
 	FPFTOctahedralSample Out;
-	Out.Opacity = saturate(AlphaSum);
+	// Tighten alpha skirt slightly so 3 grazing neighbor frames NEVER inflate/seal interior crown sky gaps!
+	Out.Opacity = saturate(smoothstep(0.16f, 0.80f, AlphaSum));
 	Out.BaseColor = (ColA.rgb * aA + ColB.rgb * aB + ColC.rgb * aC) * InvAlphaSum;
 
 	float3 NA = NormA.xyz * 2.0f - 1.0f;
@@ -126,7 +138,7 @@ FPFTOctahedralSample PFT_SampleOctahedralImpostor(
 	Out.MaterialMask   = BlendedMask.r;
 	Out.SSSWeight      = BlendedMask.g;
 	Out.PhenologyOrder = BlendedMask.b;
-	Out.UpwardSnowMask = BlendedMask.a;
+	Out.BakedCanopyAO  = BlendedMask.a;
 	return Out;
 }
 

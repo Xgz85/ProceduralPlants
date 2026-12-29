@@ -15,6 +15,7 @@
 #include "Misc/PackageName.h"
 #include "ProceduralTreeEditorModule.h"
 #include "Runtime/TreeStaticMeshBuilder.h"
+#include "TextureCompiler.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
@@ -162,6 +163,8 @@ UTexture2D* FTreeStaticMeshExporter::SaveAtlasToTexture2D(
 	Tex->Source.Init(Width, Height, 1, 1, TSF_BGRA8, BGRA.GetData());
 	Tex->UpdateResource();
 	Tex->PostEditChange();
+	// Ensure async DXT5/BC3 mip compilation completes BEFORE saving/rendering (prevents UE 5.9 32x32 opaque alpha=1.0 placeholders!)
+	FTextureCompilingManager::Get().FinishCompilation({Tex});
 
 	SavePackageToDisk(Tex);
 	return Tex;
@@ -378,7 +381,8 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		TwigMIC->SetParentEditorOnly(FoliageMaster);
 		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), 1.0f);
-		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsingPhotoFoliage ? PhotoMode : 1.0f);
+		// Baked TwigCard atlas is pre-tinted: always use IsPreTintedCard=1.0 so it never reads the mismatched default Oak Sprig RoughAO/Normal!
+		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), 1.0f);
 		TwigMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), 0.0f);
 		if (Result.TwigCardBaseColorTex)
 		{
@@ -517,7 +521,26 @@ UTreeVariantPoolAsset* FTreeStaticMeshExporter::BakeVariantPoolAsset(
 			? SpeciesAsset->DefaultAgeNormalized
 			: FMath::Lerp(0.32f, 0.96f, static_cast<float>(i) / static_cast<float>(ClampedCount - 1));
 		const int32 VariantSeed = BaseSeed + i * 197;
-		const PFT::FTreeCoreParams Core = SpeciesAsset->ToCoreParams(AgeFrac, /*bFastPreview=*/false);
+		PFT::FTreeCoreParams Core = SpeciesAsset->ToCoreParams(AgeFrac, /*bFastPreview=*/false);
+
+		// Macro silhouette diversification across variants so distant multi-thousand-tree forests never look copy-pasted!
+		if (ClampedCount > 1)
+		{
+			PFT::Rng VarRng(static_cast<uint64>(static_cast<uint32>(VariantSeed)) ^ 0xA511E9B3ULL);
+			Core.Crown.CrownRadiusCm *= VarRng.NextRange(0.84f, 1.18f);
+			Core.Crown.CrownHeightCm *= VarRng.NextRange(0.88f, 1.14f);
+			Core.Trunk.CrownBaseRatio = PFT::Clamp(Core.Trunk.CrownBaseRatio * VarRng.NextRange(0.82f, 1.22f), 0.08f, 0.52f);
+			Core.Crown.SubCrownLobeCount = PFT::Clamp(Core.Crown.SubCrownLobeCount + static_cast<int32_t>(VarRng.NextRange(-2.0f, 3.0f)), 3, 12);
+			Core.EnvironmentalBias.X += VarRng.NextRange(-0.18f, 0.18f);
+			Core.EnvironmentalBias.Y += VarRng.NextRange(-0.18f, 0.18f);
+			Core.Foliage.CrownAiriness = PFT::Clamp(Core.Foliage.CrownAiriness + VarRng.NextRange(-0.03f, 0.10f), 0.05f, 0.45f);
+			if (Core.Crown.WhorlTierCount > 0)
+			{
+				Core.Crown.WhorlTierCount = PFT::Clamp(Core.Crown.WhorlTierCount + static_cast<int32_t>(VarRng.NextRange(-3.0f, 4.0f)), 8, 32);
+				Core.Levels[1].GravitropismDroop = PFT::Clamp(Core.Levels[1].GravitropismDroop * VarRng.NextRange(0.75f, 1.32f), 0.05f, 0.70f);
+			}
+		}
+
 		const FString VariantName = FString::Printf(TEXT("%s_Var%02d_S%d"), *PoolAssetName, i, VariantSeed);
 
 		const FTreeBakeResult BakeRes = BakeSingleTreeAsset(SpeciesAsset, Core, VariantSeed, OutputPackageFolder, VariantName);
