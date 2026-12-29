@@ -27,7 +27,11 @@ enum class ETreeArchitectureModelBP : uint8
 	PalmRosette UMETA(DisplayName = "Palm Frond Rosette (Coconut Palm)"),
 	SwollenCandelabra UMETA(DisplayName = "Swollen Bottle Candelabra (Ancient Baobab)"),
 	TieredGiantConifer UMETA(DisplayName = "Tiered Giant Conifer (Coast Redwood)"),
-	AiryFanDeciduous UMETA(DisplayName = "Airy Fan Deciduous (Ginkgo Biloba)")
+	AiryFanDeciduous UMETA(DisplayName = "Airy Fan Deciduous (Ginkgo Biloba)"),
+	GoldenErdtreeWonder UMETA(DisplayName = "Golden Sacred Erdtree (黄金圣树/奇观神树)"),
+	XianxiaJianmuSpire UMETA(DisplayName = "Xianxia Celestial Jianmu (太古建木通天神树)"),
+	ImmortalSpiritPeach UMETA(DisplayName = "Immortal Spirit Peach / Moon Sakura (瑶池仙桃/灵樱圣树)"),
+	AstralCrystalWorldTree UMETA(DisplayName = "Astral Spirit World Tree (苍穹星灵圣树)")
 };
 
 UENUM(BlueprintType)
@@ -110,7 +114,11 @@ enum class ETreeSpeciesPresetBP : uint8
 	SavannaAcacia UMETA(DisplayName = "Savanna Acacia (草原平顶金合欢)"),
 	TropicalCoconutPalm UMETA(DisplayName = "Tropical Coconut Palm (热带椰子树)"),
 	AncientBaobab UMETA(DisplayName = "Ancient Baobab (猴面包树)"),
-	CoastRedwood UMETA(DisplayName = "Coast Redwood (北美海岸红杉)")
+	CoastRedwood UMETA(DisplayName = "Coast Redwood (北美海岸红杉)"),
+	GoldenSacredErdtree UMETA(DisplayName = "Golden Sacred Erdtree (黄金圣树 - 世界奇观)"),
+	XianxiaJianmuWorldTree UMETA(DisplayName = "Xianxia Jianmu World Tree (太古建木通天神树)"),
+	ImmortalSpiritPeachTree UMETA(DisplayName = "Immortal Spirit Peach Tree (瑶池仙桃灵樱神树)"),
+	AstralSpiritWorldTree UMETA(DisplayName = "Astral Spirit World Tree (苍穹星灵碧晶圣树)")
 };
 
 UENUM(BlueprintType)
@@ -515,6 +523,88 @@ struct PROCEDURALTREERUNTIME_API FTreeWindSettings
 	int32 WPODisableDistanceCm = 4000;
 };
 
+USTRUCT(BlueprintType)
+struct PROCEDURALTREERUNTIME_API FTreeMythicWonderSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder")
+	bool bEnableMythicWonder = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "2", ClampMax = "6"))
+	int32 BraidedTrunkStrandCount = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "0.0", ClampMax = "720.0"))
+	float BraidHelixDegrees = 290.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture")
+	bool bRandomizeTwistChirality = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "0.0", ClampMax = "3.0"))
+	float HollowCoreRadiusRatio = 1.55f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "0", ClampMax = "8"))
+	int32 RootArchCount = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "0.08", ClampMax = "0.40"))
+	float RootArchHeightRatio = 0.21f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Architecture", meta = (ClampMin = "2", ClampMax = "8"))
+	int32 CloudTierCount = 5;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Luminous Bark")
+	FLinearColor BarkEmissiveColor = FLinearColor(3.6f, 2.0f, 0.35f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Luminous Bark", meta = (ClampMin = "0.0", ClampMax = "12.0"))
+	float BarkEmissiveStrength = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Luminous Bark", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BarkMetallic = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Luminous Bark", meta = (ClampMin = "0.2", ClampMax = "4.0"))
+	float SpiritVeinScale = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Radiant Canopy")
+	FLinearColor FoliageMythicAlbedoColor = FLinearColor(0.92f, 0.64f, 0.14f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Radiant Canopy", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float FoliageMythicColorMix = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Radiant Canopy")
+	FLinearColor FoliageEmissiveColor = FLinearColor(2.1f, 1.35f, 0.24f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Radiant Canopy", meta = (ClampMin = "0.0", ClampMax = "10.0"))
+	float FoliageEmissiveStrength = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "0", ClampMax = "160"))
+	int32 HangingSpiritRibbonCount = 48;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "100.0", ClampMax = "12000.0"))
+	float HangingSpiritRibbonLengthCm = 2400.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "0", ClampMax = "300"))
+	int32 SpiritOrbCount = 96;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "8.0", ClampMax = "400.0"))
+	float SpiritOrbRadiusCm = 55.0f;
+
+	/** 0 = Golden Runic Orb, 1 = Faceted Jade/Astral Crystal, 2 = Immortal Spirit Peach, 3 = Luminous Blossom Star */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "0", ClampMax = "3"))
+	int32 SpiritOrbStyle = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs")
+	FLinearColor SpiritAuraColor = FLinearColor(1.0f, 0.84f, 0.36f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs")
+	FLinearColor SpiritAuraEmissiveColor = FLinearColor(3.4f, 2.15f, 0.48f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Spirit Curtains & Orbs", meta = (ClampMin = "0.0", ClampMax = "12.0"))
+	float SpiritAuraEmissiveStrength = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic Wonder|Animation", meta = (ClampMin = "0.0", ClampMax = "4.0"))
+	float SpiritPulseSpeed = 0.65f;
+};
+
 /**
  * Botanical species recipe asset driving deterministic procedural tree generation,
  * semantic LOD/Impostor/Nanite baking, and GPU phenology thresholds.
@@ -571,6 +661,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind & VSM")
 	FTreeWindSettings Wind;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mythic / Xianxia Wonder")
+	FTreeMythicWonderSettings MythicWonder;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Materials")
 	TSoftObjectPtr<UMaterialInterface> BarkMasterMaterial;

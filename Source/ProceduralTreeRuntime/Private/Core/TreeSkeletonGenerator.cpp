@@ -248,7 +248,8 @@ namespace PFT
 			std::vector<uint8_t> IsPinned(Skel.Nodes.size(), 0);
 			for (const FTreeNode& N : Skel.Nodes)
 			{
-				if (N.ParentId < 0 || N.Children.size() != 1 || N.Role != ETreeChainRole::TrunkOrBranch)
+				const bool bIsSecondaryGroundFoot = (N.BranchLevel == 0 && N.ParentId == 0 && N.Position.Z < 25.0f);
+				if (N.ParentId < 0 || N.Children.size() != 1 || N.Role != ETreeChainRole::TrunkOrBranch || bIsSecondaryGroundFoot)
 				{
 					IsPinned[static_cast<size_t>(N.Id)] = 1;
 				}
@@ -1694,6 +1695,708 @@ namespace PFT
 				}
 			}
 		}
+
+		/**
+		 * Mythic / Xianxia / Fantasy Colossal Wonder Tree Generator:
+		 * Builds 4 seed-driven monumental world-wonder archetypes:
+		 *   - GoldenErdtreeWonder: braided cathedral trunk + walkable root arches + billowing golden dome + light curtains + runic orbs
+		 *   - XianxiaJianmuSpire: towering dragon-coiled jade pillar + 4-6 horizontal cloud-pavilion bough tiers + jade crystals
+		 *   - ImmortalSpiritPeach: sculptural arching twin/triple trunk + sweeping blossom canopy + blossom waterfalls + spirit peaches
+		 *   - AstralCrystalWorldTree: hollow 5-strand lantern-cage trunk + weeping starlight fountain arches + astral crystals
+		 */
+		void BuildMythicWonderSkeleton(
+			FTreeSkeleton& Skel,
+			const FTreeCoreParams& Params,
+			Rng& Random,
+			int32_t& NextBranchId)
+		{
+			const float TreeH = std::max(2000.0f, Params.Trunk.TreeHeightCm);
+			const float BaseR = std::max(120.0f, Params.Trunk.BaseRadiusCm);
+			const float CrownR = std::max(1000.0f, Params.Crown.CrownRadiusCm);
+			const bool bIsErdtree = (Params.Architecture == ETreeArchitectureModel::GoldenErdtreeWonder);
+			const bool bIsJianmu  = (Params.Architecture == ETreeArchitectureModel::XianxiaJianmuSpire);
+			const bool bIsPeach   = (Params.Architecture == ETreeArchitectureModel::ImmortalSpiritPeach);
+			const bool bIsAstral  = (Params.Architecture == ETreeArchitectureModel::AstralCrystalWorldTree);
+
+			auto AddNode = [&](int32_t ParentId, const Vec3& Pos, const Vec3& Dir, int32_t Lvl, int32_t BId, ETreeChainRole Role, float Phase, float RadiusCm, float LightExp = 0.80f) -> int32_t
+			{
+				FTreeNode N;
+				N.Id = static_cast<int32_t>(Skel.Nodes.size());
+				N.ParentId = ParentId;
+				N.Position = Pos;
+				N.Direction = Dir.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+				N.BranchLevel = std::max(0, std::min(3, Lvl));
+				N.BranchId = BId;
+				N.Role = Role;
+				N.WindPhase01 = Phase;
+				N.RadiusCm = std::max(1.5f, RadiusCm);
+				N.LightExposure = Clamp(LightExp, 0.05f, 1.0f);
+				if (ParentId >= 0)
+				{
+					N.LengthFromRootCm = Skel.Nodes[static_cast<size_t>(ParentId)].LengthFromRootCm
+						+ (Pos - Skel.Nodes[static_cast<size_t>(ParentId)].Position).Length();
+					Skel.Nodes[static_cast<size_t>(ParentId)].Children.push_back(N.Id);
+				}
+				Skel.Nodes.push_back(N);
+				return N.Id;
+			};
+
+			// -----------------------------------------------------------------
+			// 1. Seed-driven macro posture, braid strand count & chirality
+			// -----------------------------------------------------------------
+			const int32_t MinStrands = bIsAstral ? 4 : (bIsPeach ? 2 : 3);
+			const int32_t MaxStrands = bIsAstral ? 6 : (bIsPeach ? 4 : 5);
+			const int32_t BaseStrands = Clamp(Params.Mythic.BraidedTrunkStrandCount, MinStrands, MaxStrands);
+			const int32_t StrandJitter = (Random.NextFloat() < 0.30f) ? (Random.NextFloat() < 0.5f ? -1 : 1) : 0;
+			const int32_t NumStrands = Clamp(BaseStrands + StrandJitter, MinStrands, MaxStrands);
+
+			const float TwistSign = Params.Mythic.bRandomizeTwistChirality
+				? ((Random.NextFloat() < 0.5f) ? 1.0f : -1.0f)
+				: 1.0f;
+			const float TotalHelixRad = DegToRad(Params.Mythic.BraidHelixDegrees * Random.NextRange(0.76f, 1.24f)) * TwistSign;
+			const float StrandBaseAz = Random.NextRange(0.0f, TwoPi);
+			const float LeanAz = Random.NextRange(0.0f, TwoPi);
+			const Vec3 LeanAxis(std::cos(LeanAz), std::sin(LeanAz), 0.0f);
+			const Vec3 LeanPerp(-LeanAxis.Y, LeanAxis.X, 0.0f);
+
+			const float LeanFrac = bIsPeach
+				? Random.NextRange(0.11f, 0.19f)
+				: (bIsJianmu ? Random.NextRange(0.032f, 0.068f) : Random.NextRange(0.014f, 0.042f));
+			const float LeanMag = TreeH * LeanFrac;
+			const float HollowR = BaseR * Clamp(Params.Mythic.HollowCoreRadiusRatio, 0.0f, 3.0f) * Random.NextRange(0.88f, 1.14f);
+
+			const float TrunkTopFrac = bIsJianmu ? 0.94f : (bIsPeach ? 0.56f : (bIsAstral ? 0.64f : 0.70f));
+			const float TrunkTopZ = TreeH * TrunkTopFrac;
+			const int32_t TrunkSteps = Params.bFastPreview ? 16 : (bIsJianmu ? 34 : 32);
+			const float StrandBaseR = BaseR * (bIsAstral ? 0.94f : (bIsPeach ? 1.06f : 1.14f)) / std::sqrt(static_cast<float>(NumStrands));
+
+			auto EvalSpineCenter = [&](float T) -> Vec3
+			{
+				const float Z = TrunkTopZ * T;
+				if (bIsPeach)
+				{
+					// Romantic sweeping S-arch leaning boldly out over the sanctuary root arch
+					const float ArchOut = LeanMag * (std::pow(T, 0.85f) + 0.24f * std::sin(T * Pi * 1.45f));
+					const float SideSway = LeanMag * 0.22f * std::sin(T * Pi * 1.9f);
+					return LeanAxis * ArchOut + LeanPerp * SideSway + Vec3(0.0f, 0.0f, Z);
+				}
+				if (bIsJianmu)
+				{
+					// Coiling celestial dragon-pillar S-curve climbing into the sky
+					const float DragonX = LeanMag * std::sin(T * Pi * 1.75f);
+					const float DragonY = LeanMag * 0.65f * (1.0f - std::cos(T * Pi * 1.35f));
+					return LeanAxis * DragonX + LeanPerp * DragonY + Vec3(0.0f, 0.0f, Z);
+				}
+				// Regal cathedral Erdtree & Astral World Tree: subtle organic S-poise
+				const float SubtleOut = LeanMag * std::sin(T * Pi * 1.15f);
+				const float SubtleSide = LeanMag * 0.55f * std::sin(T * Pi * 2.0f);
+				return LeanAxis * SubtleOut + LeanPerp * SubtleSide + Vec3(0.0f, 0.0f, Z);
+			};
+
+			auto EvalRingRadius = [&](float T) -> float
+			{
+				if (bIsAstral)
+				{
+					// Wide luminous hollow lantern-cage cathedral chamber (T=0..0.48), tight braided neck (T=0.62), flare into starlight canopy
+					const float CageBulge = 1.0f + 0.34f * std::sin(Clamp(T / 0.52f, 0.0f, 1.0f) * Pi);
+					const float Waist = SmoothStep(0.32f, 0.68f, T);
+					const float CrownFlare = SmoothStep(0.68f, 1.0f, T);
+					const float LowerR = HollowR * CageBulge;
+					const float NeckR = BaseR * 0.44f;
+					const float TopR = BaseR * 1.38f;
+					return Lerp(Lerp(LowerR, NeckR, Waist), TopR, CrownFlare);
+				}
+				if (bIsJianmu)
+				{
+					// Dragon-coiled base shrine opening tapering steadily into a sky-piercing jade spire
+					const float BaseOpen = Lerp(HollowR, BaseR * 0.58f, SmoothStep(0.0f, 0.26f, T));
+					return BaseOpen * Lerp(1.0f, 0.14f, SmoothStep(0.22f, 1.0f, T));
+				}
+				if (bIsPeach)
+				{
+					// Twin/triple intertwined shrine arch opening into a wide graceful chalice
+					const float Waist = SmoothStep(0.0f, 0.44f, T);
+					const float Chalice = SmoothStep(0.46f, 1.0f, T);
+					return Lerp(Lerp(HollowR, BaseR * 0.48f, Waist), BaseR * 1.75f, Chalice);
+				}
+				// GoldenErdtreeWonder: walkable cathedral hollow -> muscular braided waist -> soaring vaulted crown flare
+				const float Waist = SmoothStep(0.0f, 0.46f, T);
+				const float Flare = SmoothStep(0.56f, 1.0f, T);
+				return Lerp(Lerp(HollowR, BaseR * 0.44f, Waist), BaseR * 1.32f, Flare);
+			};
+
+			// Store every strand's node list for root-arch welds & bough launches
+			std::vector<std::vector<int32_t>> StrandNodeIds(static_cast<size_t>(NumStrands));
+			int32_t RootAnchorId = -1;
+
+			for (int32_t s = 0; s < NumStrands; ++s)
+			{
+				const float Az0 = StrandBaseAz + (static_cast<float>(s) / static_cast<float>(NumStrands)) * TwoPi + Random.NextRange(-0.14f, 0.14f);
+				const float StrandWeight = Random.NextRange(0.86f, 1.14f);
+				const int32_t BId = (s == 0) ? 0 : NextBranchId++;
+				const float Phase = Random.NextFloat();
+				const float WobblePhase = Random.NextRange(0.0f, TwoPi);
+
+				int32_t Prev = (s == 0) ? -1 : RootAnchorId;
+				StrandNodeIds[static_cast<size_t>(s)].reserve(static_cast<size_t>(TrunkSteps + 1));
+
+				for (int32_t i = 0; i <= TrunkSteps; ++i)
+				{
+					const float T = static_cast<float>(i) / static_cast<float>(TrunkSteps);
+					const Vec3 Spine = EvalSpineCenter(T);
+					const float RingR = EvalRingRadius(T) * Lerp(1.0f, StrandWeight, 0.25f);
+					const float Angle = Az0 + TotalHelixRad * std::pow(T, bIsJianmu ? 1.08f : 0.94f)
+						+ std::sin(T * Pi * 2.5f + WobblePhase) * 0.12f;
+					const Vec3 Radial(std::cos(Angle), std::sin(Angle), 0.0f);
+					const Vec3 Pos = Spine + Radial * RingR;
+
+					float LocalR = StrandBaseR * StrandWeight;
+					if (bIsJianmu)
+					{
+						LocalR *= Lerp(1.0f, 0.14f, std::pow(T, 0.88f));
+					}
+					else if (bIsAstral)
+					{
+						LocalR *= Lerp(1.02f, 0.34f, std::pow(T, 0.75f));
+					}
+					else
+					{
+						LocalR *= Lerp(1.04f, 0.38f, std::pow(T, 0.72f));
+					}
+					// Subtle organic muscular trunk thickening near base footing
+					LocalR *= (1.0f + 0.16f * (1.0f - SmoothStep(0.0f, 0.16f, T)));
+
+					Vec3 Dir(0.0f, 0.0f, 1.0f);
+					if (i > 0)
+					{
+						Dir = (Pos - Skel.Nodes[static_cast<size_t>(Prev)].Position).Normalized(Vec3(0.0f, 0.0f, 1.0f));
+					}
+
+					const int32_t NewId = AddNode(Prev, Pos, Dir, 0, BId, ETreeChainRole::TrunkOrBranch, Phase, LocalR, Lerp(0.42f, 0.85f, T));
+					if (s == 0 && i == 0)
+					{
+						RootAnchorId = NewId;
+					}
+					StrandNodeIds[static_cast<size_t>(s)].push_back(NewId);
+					Prev = NewId;
+				}
+			}
+
+			// -----------------------------------------------------------------
+			// 2. Walkable Vaulted Cathedral Root Arches (MythicRootArch) + Dragon-Claw Surface Roots
+			// -----------------------------------------------------------------
+			const int32_t ArchCount = Clamp(Params.Mythic.RootArchCount, 0, 8);
+			const float ArchBaseAz = StrandBaseAz + Pi / static_cast<float>(std::max(1, NumStrands)) + Random.NextRange(-0.22f, 0.22f);
+			const float ArchHeightFrac = Clamp(Params.Mythic.RootArchHeightRatio, 0.08f, 0.38f);
+			const float RootBurialDepth = std::max(280.0f, Params.Root.TerrainRootExtensionCm * 0.75f);
+
+			for (int32_t a = 0; a < ArchCount; ++a)
+			{
+				const float Az = ArchBaseAz + (static_cast<float>(a) / static_cast<float>(std::max(1, ArchCount))) * TwoPi + Random.NextRange(-0.18f, 0.18f);
+				const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+				const Vec3 SideDir(-OutDir.Y, OutDir.X, 0.0f);
+
+				const float WeldT = Clamp((ArchHeightFrac / TrunkTopFrac) * Random.NextRange(0.86f, 1.14f), 0.16f, 0.56f);
+				const int32_t WeldStep = Clamp(static_cast<int32_t>(std::round(WeldT * static_cast<float>(TrunkSteps))), 2, TrunkSteps - 2);
+
+				// Pick the strand closest to OutDir at WeldStep so the arch welds seamlessly into the trunk wall
+				int32_t BestStrand = 0;
+				float BestDot = -2.0f;
+				const Vec3 SpineAtWeld = EvalSpineCenter(WeldT);
+				for (int32_t s = 0; s < NumStrands; ++s)
+				{
+					const Vec3 SP = Skel.Nodes[static_cast<size_t>(StrandNodeIds[static_cast<size_t>(s)][static_cast<size_t>(WeldStep)])].Position;
+					const Vec3 RDir = Vec3(SP.X - SpineAtWeld.X, SP.Y - SpineAtWeld.Y, 0.0f).Normalized(OutDir);
+					const float D = Vec3::Dot(RDir, OutDir);
+					if (D > BestDot)
+					{
+						BestDot = D;
+						BestStrand = s;
+					}
+				}
+
+				const int32_t AnchorId = StrandNodeIds[static_cast<size_t>(BestStrand)][static_cast<size_t>(WeldStep)];
+				const Vec3 StartPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+				const float StartR = Skel.Nodes[static_cast<size_t>(AnchorId)].RadiusCm;
+
+				const float OuterReach = std::max(HollowR * 1.95f, BaseR * Random.NextRange(3.0f, 4.3f));
+				const Vec3 GroundFoot = Vec3(SpineAtWeld.X * 0.25f, SpineAtWeld.Y * 0.25f, 0.0f) + OutDir * OuterReach;
+				const Vec3 PeakPos = Vec3::Lerp(StartPos, GroundFoot, 0.44f) + Vec3(0.0f, 0.0f, StartPos.Z * Random.NextRange(0.24f, 0.40f));
+				const Vec3 MidDrop = Vec3::Lerp(StartPos, GroundFoot, 0.78f) + Vec3(0.0f, 0.0f, StartPos.Z * 0.26f);
+
+				const int32_t ArchBId = NextBranchId++;
+				const float ArchPhase = Random.NextFloat();
+				const int32_t ArchSegs = Params.bFastPreview ? 7 : 12;
+				const float SideWiggle = Random.NextRange(-1.0f, 1.0f) * BaseR * 0.22f;
+
+				int32_t CurP = AnchorId;
+				Vec3 CurPos = StartPos;
+				for (int32_t seg = 1; seg <= ArchSegs; ++seg)
+				{
+					const float U = static_cast<float>(seg) / static_cast<float>(ArchSegs);
+					const float OneMinusU = 1.0f - U;
+					// Cubic Bezier soaring flying-buttress cathedral arch!
+					Vec3 NextPos = StartPos * (OneMinusU * OneMinusU * OneMinusU)
+						+ PeakPos * (3.0f * OneMinusU * OneMinusU * U)
+						+ MidDrop * (3.0f * OneMinusU * U * U)
+						+ GroundFoot * (U * U * U);
+					NextPos += SideDir * (std::sin(U * Pi) * SideWiggle);
+
+					const float ArchR = StartR * Lerp(0.76f, 0.56f, std::sin(U * Pi)) * Lerp(1.0f, 0.92f, U);
+					const Vec3 StepDir = (NextPos - CurPos).Normalized(OutDir);
+					CurP = AddNode(CurP, NextPos, StepDir, 1, ArchBId, ETreeChainRole::MythicRootArch, ArchPhase, ArchR, Lerp(0.65f, 0.35f, U));
+					CurPos = NextPos;
+				}
+				// Plunge arch footing deep into terrain & flare outward like a dragon claw gripping earth
+				const Vec3 ClawPos1 = CurPos + OutDir * (BaseR * 0.85f) + Vec3(0.0f, 0.0f, -RootBurialDepth * 0.38f);
+				CurP = AddNode(CurP, ClawPos1, (ClawPos1 - CurPos).Normalized(), 1, ArchBId, ETreeChainRole::MythicRootArch, ArchPhase, StartR * 0.52f, 0.22f);
+				const Vec3 ClawPos2 = ClawPos1 + OutDir * (BaseR * 0.95f) + Vec3(0.0f, 0.0f, -RootBurialDepth * 0.72f);
+				AddNode(CurP, ClawPos2, (ClawPos2 - ClawPos1).Normalized(), 1, ArchBId, ETreeChainRole::MythicRootArch, ArchPhase, StartR * 0.24f, 0.15f);
+			}
+
+			// Sprawling serpentine 3D surface roots radiating from strand footings (ancient dragon claws gripping soil)
+			const int32_t SurfaceRoots = Params.bFastPreview
+				? std::max(4, Params.Root.SurfaceRootCount / 2)
+				: Clamp(Params.Root.SurfaceRootCount, 4, 16);
+			for (int32_t r = 0; r < SurfaceRoots; ++r)
+			{
+				const int32_t StrandIdx = r % NumStrands;
+				const int32_t AnchorStep = std::min(TrunkSteps - 1, Random.NextIntRange(1, 2));
+				const int32_t HostId = StrandNodeIds[static_cast<size_t>(StrandIdx)][static_cast<size_t>(AnchorStep)];
+				const Vec3 HostPos = Skel.Nodes[static_cast<size_t>(HostId)].Position;
+				const float HostR = Skel.Nodes[static_cast<size_t>(HostId)].RadiusCm;
+
+				const float HostAz = std::atan2(HostPos.Y, HostPos.X) + Random.NextRange(-0.55f, 0.55f);
+				const Vec3 OutDir(std::cos(HostAz), std::sin(HostAz), 0.0f);
+				const Vec3 SideDir(-OutDir.Y, OutDir.X, 0.0f);
+				const float Reach = BaseR * Params.Root.SurfaceRootReachMultiplier * Random.NextRange(0.70f, 1.18f);
+				const int32_t RootSegs = Params.bFastPreview ? 5 : 8;
+				const int32_t RBId = NextBranchId++;
+				const float SnakeSign = (Random.NextFloat() < 0.5f) ? 1.0f : -1.0f;
+
+				int32_t CurP = HostId;
+				Vec3 CurPos = HostPos;
+				for (int32_t s = 1; s <= RootSegs; ++s)
+				{
+					const float U = static_cast<float>(s) / static_cast<float>(RootSegs);
+					const float SCurve = std::sin(U * Pi * 1.9f) * Reach * 0.12f * SnakeSign;
+					const float KnuckleHump = std::sin(U * Pi * 2.2f) * BaseR * 0.16f * (1.0f - U);
+					const float TargetZ = Lerp(HostPos.Z * 0.85f, -RootBurialDepth * 0.55f, std::pow(U, 0.68f)) + KnuckleHump;
+					const Vec3 NextPos = Vec3(HostPos.X, HostPos.Y, 0.0f) + OutDir * (Reach * U) + SideDir * SCurve + Vec3(0.0f, 0.0f, TargetZ);
+					const float RR = HostR * Lerp(0.62f, 0.14f, std::pow(U, 0.82f));
+					CurP = AddNode(CurP, NextPos, (NextPos - CurPos).Normalized(OutDir), 1, RBId, ETreeChainRole::SurfaceRoot, 0.0f, RR, 0.30f);
+					CurPos = NextPos;
+				}
+			}
+
+			// -----------------------------------------------------------------
+			// 3. Monumental Canopy Architecture (4 distinct silhouettes!)
+			//    Collect outer bough anchor nodes for hanging ribbons & orbs.
+			// -----------------------------------------------------------------
+			std::vector<int32_t> RibbonHostNodes;
+			std::vector<int32_t> CanopyOrbHostNodes;
+
+			// Shared helper to grow a lush multi-forked L2 -> L3 canopy cloud spray from a bough point
+			auto EmitCanopyFanFork = [&](int32_t ParentId, const Vec3& BaseDir, float BoughR, float SpanCm, float Phase, bool bFlatCloudPad, bool bWeepingTip)
+			{
+				const Vec3 HostPos = Skel.Nodes[static_cast<size_t>(ParentId)].Position;
+				const Vec3 HorizBase = Vec3(BaseDir.X, BaseDir.Y, 0.0f).Normalized(Vec3(1.0f, 0.0f, 0.0f));
+				const Vec3 SideBase(-HorizBase.Y, HorizBase.X, 0.0f);
+
+				const int32_t L2Count = Params.bFastPreview ? 2 : (bFlatCloudPad ? 3 : 2);
+				for (int32_t k = 0; k < L2Count; ++k)
+				{
+					const float SideSpread = (L2Count == 1)
+						? 0.0f
+						: Lerp(-0.92f, 0.92f, static_cast<float>(k) / static_cast<float>(L2Count - 1)) + Random.NextRange(-0.18f, 0.18f);
+					const float UpBias = bFlatCloudPad
+						? Random.NextRange(0.06f, 0.24f)
+						: (bWeepingTip ? Random.NextRange(-0.14f, 0.22f) : Random.NextRange(0.18f, 0.56f));
+					Vec3 L2Dir = (HorizBase * 0.84f + SideBase * SideSpread + Vec3(0.0f, 0.0f, UpBias)).Normalized();
+
+					const int32_t L2BId = NextBranchId++;
+					const float L2Len = SpanCm * Random.NextRange(0.76f, 1.22f);
+					const int32_t L2Segs = Params.bFastPreview ? 2 : 3;
+
+					int32_t CurL2 = ParentId;
+					Vec3 P2 = HostPos;
+					for (int32_t s2 = 1; s2 <= L2Segs; ++s2)
+					{
+						const float T2 = static_cast<float>(s2) / static_cast<float>(L2Segs);
+						if (bWeepingTip && s2 >= 2)
+						{
+							L2Dir = (L2Dir + Vec3(0.0f, 0.0f, -0.34f * T2)).Normalized();
+						}
+						else if (bFlatCloudPad)
+						{
+							L2Dir = (L2Dir + Vec3(0.0f, 0.0f, 0.10f * T2)).Normalized();
+						}
+						else
+						{
+							L2Dir = (L2Dir + Vec3(0.0f, 0.0f, 0.14f)).Normalized();
+						}
+						P2 = P2 + L2Dir * (L2Len / static_cast<float>(L2Segs));
+						const float R2 = std::max(Params.Trunk.MinTipRadiusCm * 1.4f, BoughR * Lerp(0.56f, 0.28f, T2));
+						CurL2 = AddNode(CurL2, P2, L2Dir, 2, L2BId, ETreeChainRole::TrunkOrBranch, Phase, R2, Lerp(0.62f, 0.96f, T2));
+
+						if (s2 == L2Segs - 1 || s2 == L2Segs)
+						{
+							CanopyOrbHostNodes.push_back(CurL2);
+							if (s2 == L2Segs)
+							{
+								RibbonHostNodes.push_back(CurL2);
+							}
+						}
+
+						// Terminal L3 spray fan (dense foliage carriers!)
+						if (s2 >= L2Segs - 1)
+						{
+							const int32_t L3Count = Params.bFastPreview ? 1 : (s2 == L2Segs ? 3 : 2);
+							const Vec3 L2Side = Vec3::Cross(Vec3(0.0f, 0.0f, 1.0f), L2Dir).Normalized(SideBase);
+							for (int32_t tw = 0; tw < L3Count; ++tw)
+							{
+								const float TwSpread = (L3Count == 1)
+									? Random.NextRange(-0.35f, 0.35f)
+									: Lerp(-0.88f, 0.88f, static_cast<float>(tw) / static_cast<float>(L3Count - 1)) + Random.NextRange(-0.18f, 0.18f);
+								const float TwZ = bFlatCloudPad
+									? Random.NextRange(0.05f, 0.28f)
+									: (bWeepingTip ? Random.NextRange(-0.42f, 0.08f) : Random.NextRange(0.10f, 0.48f));
+								const Vec3 L3Dir = (L2Dir * 0.78f + L2Side * TwSpread + Vec3(0.0f, 0.0f, TwZ)).Normalized();
+								const float L3Len = L2Len * Random.NextRange(0.36f, 0.58f);
+								const int32_t L3BId = NextBranchId++;
+								const Vec3 P3A = P2 + L3Dir * (L3Len * 0.55f);
+								const float R3A = std::max(Params.Trunk.MinTipRadiusCm, R2 * 0.52f);
+								const int32_t N3A = AddNode(CurL2, P3A, L3Dir, 3, L3BId, ETreeChainRole::TrunkOrBranch, Phase, R3A, 0.90f);
+								const Vec3 L3TipDir = (L3Dir + Vec3(0.0f, 0.0f, bWeepingTip ? -0.25f : 0.16f)).Normalized();
+								const Vec3 P3B = P3A + L3TipDir * (L3Len * 0.45f);
+								AddNode(N3A, P3B, L3TipDir, 3, L3BId, ETreeChainRole::TrunkOrBranch, Phase, std::max(4.0f, Params.Trunk.MinTipRadiusCm * 0.75f), 0.98f);
+							}
+						}
+					}
+				}
+			};
+
+			if (bIsJianmu)
+			{
+				// -------------------------------------------------------------
+				// XIANXIA CELESTIAL JIANMU: Layered horizontal Immortal Cloud-Pavilion Tiers (凌云仙枝)
+				// -------------------------------------------------------------
+				const int32_t NumTiers = Clamp(Params.Mythic.CloudTierCount + (Random.NextFloat() < 0.30f ? 1 : 0), 4, 7);
+				const float StartTierZFrac = Clamp(Params.Trunk.CrownBaseRatio, 0.28f, 0.44f);
+				const float HeroTierAz = Random.NextRange(0.0f, TwoPi);
+
+				for (int32_t tier = 0; tier < NumTiers; ++tier)
+				{
+					const float TierFrac = static_cast<float>(tier) / static_cast<float>(std::max(1, NumTiers - 1));
+					const float HeightFrac = Clamp(Lerp(StartTierZFrac, 0.93f, TierFrac) + Random.NextRange(-0.02f, 0.02f), StartTierZFrac, 0.94f);
+					const float TrunkT = Clamp(HeightFrac / TrunkTopFrac, 0.25f, 0.99f);
+					const int32_t StepIdx = Clamp(static_cast<int32_t>(std::round(TrunkT * static_cast<float>(TrunkSteps))), 3, TrunkSteps);
+
+					// Classic soaring pagoda profile: dramatic wide sweeping lower/mid tiers tapering to regal summit!
+					const float PagodaEnvelope = std::pow(std::max(0.24f, 1.0f - TierFrac * 0.66f), 0.82f);
+					const int32_t LimbsInTier = (tier == NumTiers - 1) ? 5 : Random.NextIntRange(5, 7);
+					const float TierAzOffset = HeroTierAz + static_cast<float>(tier) * GoldenAngleRad;
+
+					for (int32_t b = 0; b < LimbsInTier; ++b)
+					{
+						const int32_t SIdx = (b + tier) % NumStrands;
+						const int32_t AnchorId = StrandNodeIds[static_cast<size_t>(SIdx)][static_cast<size_t>(StepIdx)];
+						const Vec3 AnchorPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+						const float AnchorR = Skel.Nodes[static_cast<size_t>(AnchorId)].RadiusCm;
+
+						const float Az = TierAzOffset + (static_cast<float>(b) / static_cast<float>(LimbsInTier)) * TwoPi + Random.NextRange(-0.18f, 0.18f);
+						const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+						const Vec3 SideDir(-OutDir.Y, OutDir.X, 0.0f);
+
+						// Heroic asymmetric welcoming immortal limbs (迎客仙枝) on lower & mid tiers!
+						const bool bHeroLimb = (b == 0 && tier <= 2);
+						const float LimbReach = CrownR * PagodaEnvelope * (bHeroLimb ? Random.NextRange(1.12f, 1.32f) : Random.NextRange(0.72f, 1.06f));
+						const int32_t Segs = Params.bFastPreview ? 4 : 6;
+						const int32_t BId = NextBranchId++;
+						const float Phase = Random.NextFloat();
+						const float SnakeSign = (Random.NextFloat() < 0.5f) ? 1.0f : -1.0f;
+
+						int32_t CurP = AnchorId;
+						Vec3 CurPos = AnchorPos;
+						for (int32_t s = 1; s <= Segs; ++s)
+						{
+							const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+							// Graceful swooping downward-then-skyward Jianmu pavilion curve!
+							const float SwoopZ = std::sin(ST * Pi) * (-0.18f) + SmoothStep(0.55f, 1.0f, ST) * 0.36f + Lerp(0.04f, 0.24f, TierFrac);
+							const float Serpentine = std::sin(ST * Pi * 1.8f) * 0.22f * SnakeSign;
+							const Vec3 StepDir = (OutDir + SideDir * Serpentine + Vec3(0.0f, 0.0f, SwoopZ)).Normalized();
+							CurPos = CurPos + StepDir * (LimbReach / static_cast<float>(Segs));
+							const float LimbR = std::max(Params.Trunk.MinTipRadiusCm * 1.8f, AnchorR * Lerp(0.54f, 0.16f, std::pow(ST, 0.85f)));
+							CurP = AddNode(CurP, CurPos, StepDir, 1, BId, ETreeChainRole::TrunkOrBranch, Phase, LimbR, Lerp(0.55f, 0.96f, ST));
+
+							if (s >= 3)
+							{
+								RibbonHostNodes.push_back(CurP);
+								EmitCanopyFanFork(CurP, StepDir, LimbR, LimbReach * Lerp(0.32f, 0.44f, ST), Phase, /*bFlatCloudPad=*/true, /*bWeepingTip=*/false);
+							}
+						}
+					}
+				}
+
+				// Celestial crown pagoda apex cap rising from the summit of the braided dragon spire
+				{
+					const int32_t ApexStrand = 0;
+					const int32_t TopId = StrandNodeIds[static_cast<size_t>(ApexStrand)].back();
+					const Vec3 TopPos = Skel.Nodes[static_cast<size_t>(TopId)].Position;
+					const float TopR = Skel.Nodes[static_cast<size_t>(TopId)].RadiusCm;
+					for (int32_t k = 0; k < 5; ++k)
+					{
+						const float Az = HeroTierAz + static_cast<float>(k) * (TwoPi / 5.0f);
+						const Vec3 Dir = (Vec3(std::cos(Az), std::sin(Az), 0.72f)).Normalized();
+						const int32_t BId = NextBranchId++;
+						const float Phase = Random.NextFloat();
+						const Vec3 P1 = TopPos + Dir * (TreeH * 0.065f);
+						const int32_t N1 = AddNode(TopId, P1, Dir, 1, BId, ETreeChainRole::TrunkOrBranch, Phase, TopR * 0.55f, 0.96f);
+						EmitCanopyFanFork(N1, Dir, TopR * 0.50f, CrownR * 0.24f, Phase, /*bFlatCloudPad=*/true, /*bWeepingTip=*/false);
+					}
+				}
+			}
+			else
+			{
+				// -------------------------------------------------------------
+				// GOLDEN ERDTREE / IMMORTAL SPIRIT PEACH / ASTRAL SPIRIT WORLD TREE
+				// Grand vaulted primary scaffold boughs + lofty central crown dome!
+				// -------------------------------------------------------------
+				const int32_t OuterBoughCount = Params.bFastPreview
+					? 9
+					: (bIsErdtree ? Random.NextIntRange(14, 17) : (bIsPeach ? Random.NextIntRange(13, 16) : Random.NextIntRange(14, 18)));
+				const float BoughBaseAz = StrandBaseAz + Random.NextRange(0.0f, TwoPi);
+				const bool bWeepingOuter = (bIsPeach || bIsAstral);
+
+				// 3A. Lower-to-upper sweeping perimeter vault boughs
+				for (int32_t b = 0; b < OuterBoughCount; ++b)
+				{
+					const float BF = static_cast<float>(b) / static_cast<float>(std::max(1, OuterBoughCount - 1));
+					const int32_t SIdx = b % NumStrands;
+					const float AttachT = Clamp(Lerp(bIsPeach ? 0.62f : 0.68f, 1.0f, BF) + Random.NextRange(-0.04f, 0.04f), 0.58f, 1.0f);
+					const int32_t StepIdx = Clamp(static_cast<int32_t>(std::round(AttachT * static_cast<float>(TrunkSteps))), 4, TrunkSteps);
+					const int32_t AnchorId = StrandNodeIds[static_cast<size_t>(SIdx)][static_cast<size_t>(StepIdx)];
+					const Vec3 AnchorPos = Skel.Nodes[static_cast<size_t>(AnchorId)].Position;
+					const float AnchorR = Skel.Nodes[static_cast<size_t>(AnchorId)].RadiusCm;
+
+					const float Az = BoughBaseAz + static_cast<float>(b) * GoldenAngleRad + Random.NextRange(-0.16f, 0.16f);
+					const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+					const Vec3 SideDir(-OutDir.Y, OutDir.X, 0.0f);
+
+					const float ReachScale = Lerp(1.06f, 0.72f, BF) * Random.NextRange(0.84f, 1.16f);
+					const float LimbLen = CrownR * ReachScale;
+					const int32_t Segs = Params.bFastPreview ? 4 : 6;
+					const int32_t BId = NextBranchId++;
+					const float Phase = Random.NextFloat();
+					const float CurveSign = (Random.NextFloat() < 0.5f) ? 1.0f : -1.0f;
+
+					int32_t CurP = AnchorId;
+					Vec3 CurPos = AnchorPos;
+					for (int32_t s = 1; s <= Segs; ++s)
+					{
+						const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+						float PitchZ = 0.0f;
+						if (bIsErdtree)
+						{
+							// Soaring Gothic cathedral vaulting boughs lifting into a majestic golden dome!
+							PitchZ = Lerp(0.68f, 0.20f, ST) + Lerp(0.0f, 0.28f, BF);
+						}
+						else if (bIsPeach)
+						{
+							// Wide romantic umbrella-arch sweeping outward then gently weeping at outer blossom tips
+							PitchZ = Lerp(0.56f, -0.22f, std::pow(ST, 1.15f)) + Lerp(0.0f, 0.22f, BF);
+						}
+						else
+						{
+							// Astral Crystal World Tree: soaring fountain arches cascading downward into starlight veil!
+							PitchZ = Lerp(0.76f, -0.34f, std::pow(ST, 1.10f)) + Lerp(0.0f, 0.24f, BF);
+						}
+
+						const float SideWiggle = std::sin(ST * Pi * 1.6f) * 0.18f * CurveSign;
+						const Vec3 StepDir = (OutDir + SideDir * SideWiggle + Vec3(0.0f, 0.0f, PitchZ)).Normalized();
+						CurPos = CurPos + StepDir * (LimbLen / static_cast<float>(Segs));
+						const float LimbR = std::max(Params.Trunk.MinTipRadiusCm * 1.8f, AnchorR * Lerp(0.76f, 0.20f, std::pow(ST, 0.85f)));
+						CurP = AddNode(CurP, CurPos, StepDir, 1, BId, ETreeChainRole::TrunkOrBranch, Phase, LimbR, Lerp(0.55f, 0.96f, ST));
+
+						if (s >= 3)
+						{
+							RibbonHostNodes.push_back(CurP);
+							const bool bWeepHere = bWeepingOuter && (s >= Segs - 1);
+							EmitCanopyFanFork(CurP, StepDir, LimbR, LimbLen * Lerp(0.28f, 0.42f, ST), Phase, /*bFlatCloudPad=*/false, bWeepHere);
+						}
+					}
+				}
+
+				// 3B. Central soaring summit crown limbs (guarantees lush domed golden/peach/astral crown with zero bald center!)
+				const int32_t SummitCount = Params.bFastPreview ? 4 : 7;
+				for (int32_t c = 0; c < SummitCount; ++c)
+				{
+					const int32_t SIdx = c % NumStrands;
+					const int32_t TopId = StrandNodeIds[static_cast<size_t>(SIdx)].back();
+					const Vec3 TopPos = Skel.Nodes[static_cast<size_t>(TopId)].Position;
+					const float TopR = Skel.Nodes[static_cast<size_t>(TopId)].RadiusCm;
+
+					const float Az = BoughBaseAz + 0.5f + static_cast<float>(c) * (TwoPi / static_cast<float>(SummitCount)) + Random.NextRange(-0.20f, 0.20f);
+					const Vec3 OutDir(std::cos(Az), std::sin(Az), 0.0f);
+					const float SummitLen = std::max(TreeH * 0.30f, (TreeH - TopPos.Z) * Random.NextRange(0.95f, 1.18f));
+					const int32_t BId = NextBranchId++;
+					const float Phase = Random.NextFloat();
+					const int32_t Segs = Params.bFastPreview ? 3 : 4;
+
+					int32_t CurP = TopId;
+					Vec3 CurPos = TopPos;
+					for (int32_t s = 1; s <= Segs; ++s)
+					{
+						const float ST = static_cast<float>(s) / static_cast<float>(Segs);
+						const float OutSpread = Lerp(0.32f, 0.72f, ST);
+						const Vec3 StepDir = (OutDir * OutSpread + Vec3(0.0f, 0.0f, Lerp(1.15f, 0.55f, ST))).Normalized();
+						CurPos = CurPos + StepDir * (SummitLen / static_cast<float>(Segs));
+						const float LimbR = std::max(Params.Trunk.MinTipRadiusCm * 1.6f, TopR * Lerp(0.72f, 0.22f, ST));
+						CurP = AddNode(CurP, CurPos, StepDir, 1, BId, ETreeChainRole::TrunkOrBranch, Phase, LimbR, Lerp(0.78f, 1.0f, ST));
+
+						if (s >= 2)
+						{
+							EmitCanopyFanFork(CurP, StepDir, LimbR, CrownR * Lerp(0.24f, 0.34f, ST), Phase, /*bFlatCloudPad=*/false, /*bWeepingTip=*/false);
+						}
+					}
+				}
+			}
+
+			// -----------------------------------------------------------------
+			// 4. Hanging Luminous Spirit Ribbons / Blossom Waterfalls (ETreeChainRole::MythicSpiritRibbon)
+			// -----------------------------------------------------------------
+			const int32_t DesiredRibbons = Params.bFastPreview
+				? std::max(8, Params.Mythic.HangingSpiritRibbonCount / 3)
+				: Clamp(Params.Mythic.HangingSpiritRibbonCount, 0, 120);
+			if (DesiredRibbons > 0 && !RibbonHostNodes.empty())
+			{
+				const float BaseHangLen = std::max(300.0f, Params.Mythic.HangingSpiritRibbonLengthCm);
+				const float MinClearanceZ = std::max(260.0f, TreeH * 0.14f);
+
+				for (int32_t r = 0; r < DesiredRibbons; ++r)
+				{
+					const int32_t HostId = RibbonHostNodes[static_cast<size_t>(Random.NextU32() % static_cast<uint32_t>(RibbonHostNodes.size()))];
+					const FTreeNode Host = Skel.Nodes[static_cast<size_t>(HostId)];
+					const float MaxHang = std::min(BaseHangLen * Random.NextRange(0.58f, 1.32f), Host.Position.Z - MinClearanceZ);
+					if (MaxHang < 240.0f)
+					{
+						continue;
+					}
+
+					const int32_t RibBId = NextBranchId++;
+					const float RibPhase = Host.WindPhase01;
+					const int32_t Steps = Params.bFastPreview ? 4 : 7;
+					const float DriftAz = Random.NextRange(0.0f, TwoPi);
+					const Vec3 DriftAxis(std::cos(DriftAz), std::sin(DriftAz), 0.0f);
+					const Vec3 DriftPerp(-DriftAxis.Y, DriftAxis.X, 0.0f);
+					const float DriftMag = MaxHang * Random.NextRange(0.04f, 0.11f);
+					const Vec3 JitterOffset(Random.NextRange(-120.0f, 120.0f), Random.NextRange(-120.0f, 120.0f), -Random.NextRange(10.0f, 65.0f));
+					const float BaseRibR = Clamp(TreeH * 0.0022f, 12.0f, 38.0f) * Random.NextRange(0.75f, 1.25f);
+
+					int32_t Prev = HostId;
+					Vec3 CurPos = Host.Position;
+					for (int32_t st = 1; st <= Steps; ++st)
+					{
+						const float U = static_cast<float>(st) / static_cast<float>(Steps);
+						const Vec3 Sway = DriftAxis * (std::sin(U * Pi * 1.4f) * DriftMag)
+							+ DriftPerp * (std::sin(U * Pi * 2.2f) * DriftMag * 0.45f);
+						const Vec3 NextPos = Host.Position + JitterOffset * SmoothStep(0.0f, 0.25f, U) + Sway + Vec3(0.0f, 0.0f, -MaxHang * U);
+						const float RibR = Lerp(BaseRibR, BaseRibR * 0.22f, std::pow(U, 0.85f));
+						Prev = AddNode(Prev, NextPos, (NextPos - CurPos).Normalized(Vec3(0.0f, 0.0f, -1.0f)), 3, RibBId, ETreeChainRole::MythicSpiritRibbon, RibPhase, RibR, Lerp(0.95f, 0.72f, U));
+						CurPos = NextPos;
+					}
+				}
+			}
+
+			// -----------------------------------------------------------------
+			// 5. Floating & Hanging 3D Spirit Orbs / Jade & Astral Crystals / Immortal Spirit Peaches
+			// -----------------------------------------------------------------
+			const int32_t DesiredOrbs = Params.bFastPreview
+				? std::max(12, Params.Mythic.SpiritOrbCount / 3)
+				: Clamp(Params.Mythic.SpiritOrbCount, 0, 260);
+			if (DesiredOrbs > 0)
+			{
+				Skel.SpiritAnchors.reserve(static_cast<size_t>(DesiredOrbs));
+				const uint8_t OrbKind = static_cast<uint8_t>(Clamp(Params.Mythic.SpiritOrbStyle, 0, 3));
+				const float BaseOrbR = std::max(12.0f, Params.Mythic.SpiritOrbRadiusCm);
+
+				const int32_t SanctuaryCount = std::max(4, DesiredOrbs * 18 / 100);
+				const int32_t VortexCount    = std::max(6, DesiredOrbs * 30 / 100);
+				const int32_t CanopyCount    = std::max(0, DesiredOrbs - SanctuaryCount - VortexCount);
+
+				// Zone A: Glowing sanctuary orbs / crystals hovering inside the walkable base cathedral arch & hollow cage
+				for (int32_t i = 0; i < SanctuaryCount; ++i)
+				{
+					const float Frac = static_cast<float>(i) / static_cast<float>(std::max(1, SanctuaryCount));
+					const float Z = TreeH * Lerp(0.045f, bIsAstral ? 0.34f : 0.22f, Random.NextFloat());
+					const float SpineT = Clamp(Z / TrunkTopZ, 0.0f, 1.0f);
+					const Vec3 Spine = EvalSpineCenter(SpineT);
+					const float Az = StrandBaseAz + Frac * TwoPi * 2.0f + Random.NextRange(-0.45f, 0.45f);
+					const float Dist = HollowR * Random.NextRange(0.15f, 1.45f);
+
+					FMythicSpiritAnchor A;
+					A.Position = Vec3(Spine.X + std::cos(Az) * Dist, Spine.Y + std::sin(Az) * Dist, Z);
+					A.Axis = Vec3(Random.NextRange(-0.18f, 0.18f), Random.NextRange(-0.18f, 0.18f), 1.0f).Normalized();
+					A.RadiusCm = BaseOrbR * Random.NextRange(0.85f, 1.65f);
+					A.Phase01 = Random.NextFloat();
+					A.WindWeight = 0.25f;
+					A.Kind = (bIsPeach && i < SanctuaryCount / 2) ? 3u : OrbKind;
+					Skel.SpiritAnchors.push_back(A);
+				}
+
+				// Zone B: Rising helical spirit-mote / crystal vortex coiling gently around the braided trunk
+				for (int32_t i = 0; i < VortexCount; ++i)
+				{
+					const float Frac = static_cast<float>(i) / static_cast<float>(std::max(1, VortexCount));
+					const float Z = TreeH * Lerp(0.14f, 0.78f, Frac);
+					const float SpineT = Clamp(Z / TrunkTopZ, 0.0f, 1.0f);
+					const Vec3 Spine = EvalSpineCenter(SpineT);
+					const float VortexAz = StrandBaseAz + Frac * TwoPi * 3.5f * TwistSign + Random.NextRange(-0.35f, 0.35f);
+					const float OrbitR = std::max(EvalRingRadius(SpineT) + BaseR * 0.75f, BaseR * Random.NextRange(1.55f, 2.85f));
+
+					FMythicSpiritAnchor A;
+					A.Position = Vec3(Spine.X + std::cos(VortexAz) * OrbitR, Spine.Y + std::sin(VortexAz) * OrbitR, Z);
+					A.Axis = Vec3(Random.NextRange(-0.22f, 0.22f), Random.NextRange(-0.22f, 0.22f), 1.0f).Normalized();
+					A.RadiusCm = BaseOrbR * Random.NextRange(0.72f, 1.38f);
+					A.Phase01 = Random.NextFloat();
+					A.WindWeight = 0.42f;
+					A.Kind = OrbKind;
+					Skel.SpiritAnchors.push_back(A);
+				}
+
+				// Zone C: Glowing canopy spirit lanterns / immortal spirit peaches / starlight crystals under boughs
+				for (int32_t i = 0; i < CanopyCount; ++i)
+				{
+					Vec3 AnchorPos;
+					float WindW = 0.55f;
+					if (!CanopyOrbHostNodes.empty())
+					{
+						const int32_t HostId = CanopyOrbHostNodes[static_cast<size_t>(Random.NextU32() % static_cast<uint32_t>(CanopyOrbHostNodes.size()))];
+						const FTreeNode& H = Skel.Nodes[static_cast<size_t>(HostId)];
+						const float DropZ = bIsPeach ? Random.NextRange(90.0f, 340.0f) : Random.NextRange(120.0f, 520.0f);
+						AnchorPos = H.Position + Vec3(Random.NextRange(-320.0f, 320.0f), Random.NextRange(-320.0f, 320.0f), -DropZ);
+						AnchorPos.Z = std::max(TreeH * 0.18f, AnchorPos.Z);
+					}
+					else
+					{
+						const float Az = Random.NextRange(0.0f, TwoPi);
+						const float Dist = CrownR * Random.NextRange(0.35f, 0.95f);
+						AnchorPos = Vec3(std::cos(Az) * Dist, std::sin(Az) * Dist, TreeH * Random.NextRange(0.45f, 0.85f));
+					}
+
+					FMythicSpiritAnchor A;
+					A.Position = AnchorPos;
+					A.Axis = bIsPeach
+						? Vec3(Random.NextRange(-0.12f, 0.12f), Random.NextRange(-0.12f, 0.12f), -1.0f).Normalized()
+						: Vec3(Random.NextRange(-0.25f, 0.25f), Random.NextRange(-0.25f, 0.25f), 1.0f).Normalized();
+					A.RadiusCm = BaseOrbR * Random.NextRange(0.80f, 1.45f);
+					A.Phase01 = Random.NextFloat();
+					A.WindWeight = WindW;
+					A.Kind = OrbKind;
+					Skel.SpiritAnchors.push_back(A);
+				}
+			}
+		}
 	} // namespace
 
 	FTreeSkeleton FTreeSkeletonGenerator::Generate(
@@ -1765,6 +2468,10 @@ namespace PFT
 		else if (Params.Architecture == ETreeArchitectureModel::AiryFanDeciduous)
 		{
 			BuildAiryFanDeciduousSkeleton(Skel, Params, Random, NextBranchId);
+		}
+		else if (IsMythicWonderArchitecture(Params.Architecture))
+		{
+			BuildMythicWonderSkeleton(Skel, Params, Random, NextBranchId);
 		}
 		else
 		{
@@ -2157,8 +2864,12 @@ namespace PFT
 
 		// =========================================================================
 		// ORGANIC SPLINE SMOOTHING (eliminates angular polyline bends!)
+		// (Skip shrinking analytically curved Mythic Wonder braided helices & arches)
 		// =========================================================================
-		SmoothSkeletonChains(Skel);
+		if (!IsMythicWonderArchitecture(Params.Architecture))
+		{
+			SmoothSkeletonChains(Skel);
+		}
 
 		// =========================================================================
 		// COMPUTE CANOPY BOUNDS, LIGHT EXPOSURE & SELF-PRUNING
@@ -2272,10 +2983,11 @@ namespace PFT
 
 		// =========================================================================
 		// EXACT DA VINCI / MURRAY PIPE MODEL RADIUS SOLVER (Primary Tree Skeleton)
-		// (Skip overwriting smooth ringed Palm trunk & sculpted Baobab bottle-candelabra radii which hold exact botanical tapers!)
+		// (Skip overwriting smooth ringed Palm trunk, sculpted Baobab bottle-candelabra, & colossal Mythic Wonder radii!)
 		// =========================================================================
 		if (Params.Architecture != ETreeArchitectureModel::PalmRosette
-			&& Params.Architecture != ETreeArchitectureModel::SwollenCandelabra)
+			&& Params.Architecture != ETreeArchitectureModel::SwollenCandelabra
+			&& !IsMythicWonderArchitecture(Params.Architecture))
 		{
 			const float PipeExp = Clamp(Params.Trunk.PipeModelExponent, 1.8f, 2.6f);
 			const float InvPipeExp = 1.0f / PipeExp;
@@ -2335,15 +3047,23 @@ namespace PFT
 
 		// =========================================================================
 		// APPEND SPECIALIZED ARCHITECTURAL FEATURES (3D Surface Roots, Banyan Aerial Roots, Willow Curtains)
+		// (Mythic Wonders build their own vaulted root cathedral arches & dragon-claw roots directly)
 		// =========================================================================
-		Append3DSurfaceRoots(Skel, Params, Random, NextBranchId);
-		AppendBanyanAerialRoots(Skel, Params, Random, NextBranchId);
-		AppendWeepingWillowCurtains(Skel, Params, Random, NextBranchId);
+		if (!IsMythicWonderArchitecture(Params.Architecture))
+		{
+			Append3DSurfaceRoots(Skel, Params, Random, NextBranchId);
+			AppendBanyanAerialRoots(Skel, Params, Random, NextBranchId);
+			AppendWeepingWillowCurtains(Skel, Params, Random, NextBranchId);
+		}
 
-		// Re-expand total skeleton bounds to cover sprawling surface roots & weeping curtains
+		// Re-expand total skeleton bounds to cover sprawling surface roots, arches & ribbons
 		for (const FTreeNode& N : Skel.Nodes)
 		{
 			Skel.Bounds.Expand(N.Position);
+		}
+		for (const FMythicSpiritAnchor& Anchor : Skel.SpiritAnchors)
+		{
+			Skel.Bounds.Expand(Anchor.Position);
 		}
 
 		// =========================================================================
@@ -2375,6 +3095,8 @@ namespace PFT
 				else if (N.Role == ETreeChainRole::AerialPropRoot) ++Skel.AerialRootChainCount;
 				else if (N.Role == ETreeChainRole::WeepingCurtain) ++Skel.WeepingCurtainChainCount;
 				else if (N.Role == ETreeChainRole::PalmFrond) ++Skel.PalmFrondChainCount;
+				else if (N.Role == ETreeChainRole::MythicRootArch) ++Skel.MythicRootArchChainCount;
+				else if (N.Role == ETreeChainRole::MythicSpiritRibbon) ++Skel.MythicSpiritRibbonChainCount;
 			}
 			else
 			{
@@ -2428,7 +3150,7 @@ namespace PFT
 		// =========================================================================
 		for (FTreeNode& N : Skel.Nodes)
 		{
-			if (N.Role == ETreeChainRole::SurfaceRoot)
+			if (N.Role == ETreeChainRole::SurfaceRoot || N.Role == ETreeChainRole::MythicRootArch)
 			{
 				N.BranchWindWeight = 0.0f;
 				continue;
@@ -2445,9 +3167,9 @@ namespace PFT
 				N.BranchWindWeight = Parent.BranchWindWeight + std::sin(N.BranchNormalizedT * Pi) * 0.28f;
 				continue;
 			}
-			if (N.Role == ETreeChainRole::WeepingCurtain)
+			if (N.Role == ETreeChainRole::WeepingCurtain || N.Role == ETreeChainRole::MythicSpiritRibbon)
 			{
-				// Root of curtain stays glued to willow twig; tip sways gracefully as a pendulum!
+				// Root of curtain/ribbon stays glued to host bough; tip sways gracefully as a pendulum!
 				N.WindPhase01 = Parent.WindPhase01;
 				N.BranchWindWeight = Saturate(Parent.BranchWindWeight + std::pow(N.BranchNormalizedT, 1.25f) * 0.45f);
 				continue;

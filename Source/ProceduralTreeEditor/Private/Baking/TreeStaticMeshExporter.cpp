@@ -311,19 +311,33 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		BarkMIC->SetParentEditorOnly(BarkMaster);
 		const PFT::Vec3 RefCol = PFT::FBotanicalTextureSynthesizer::GetBarkStyleReferenceColor(Params.Trunk.BarkStyle);
+		const float TintMin = Params.Mythic.bEnableMythicWonder ? 0.22f : 0.45f;
+		const float TintMax = Params.Mythic.bEnableMythicWonder ? 2.60f : 1.75f;
 		const FLinearColor NormalizedBarkTint(
-			FMath::Clamp(Params.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), 0.45f, 1.75f),
-			FMath::Clamp(Params.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), 0.45f, 1.75f),
-			FMath::Clamp(Params.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
+			FMath::Clamp(Params.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), TintMin, TintMax),
+			FMath::Clamp(Params.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), TintMin, TintMax),
+			FMath::Clamp(Params.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), TintMin, TintMax),
 			1.0f);
 		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")), NormalizedBarkTint);
 		FLinearColor YoungTwigCol;
 		float YoungTwigRgh = 0.58f;
 		float YoungTwigStr = 0.45f;
 		FTreeAssetFactory::GetYoungTwigBarkParams(Params.Trunk.BarkStyle, YoungTwigCol, YoungTwigRgh, YoungTwigStr);
+		if (Params.Mythic.bEnableMythicWonder)
+		{
+			YoungTwigStr = 0.0f; // Keep gilded/silver/jade mythic bark unified across colossal boughs
+		}
 		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigColor")), YoungTwigCol);
 		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigRoughness")), YoungTwigRgh);
 		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("YoungTwigStrength")), YoungTwigStr);
+		BarkMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkEmissiveColor")),
+			FLinearColor(Params.Mythic.BarkEmissiveColor.X, Params.Mythic.BarkEmissiveColor.Y, Params.Mythic.BarkEmissiveColor.Z, 1.0f));
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkEmissiveStrength")),
+			Params.Mythic.bEnableMythicWonder ? Params.Mythic.BarkEmissiveStrength : 0.0f);
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkMetallic")),
+			Params.Mythic.bEnableMythicWonder ? Params.Mythic.BarkMetallic : 0.0f);
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritVeinScale")), Params.Mythic.SpiritVeinScale);
+		BarkMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritPulseSpeed")), Params.Mythic.SpiritPulseSpeed);
 		if (BarkTexSet.Albedo) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkAlbedoTex")), BarkTexSet.Albedo);
 		if (BarkTexSet.Normal) BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkNormalTex")), BarkTexSet.Normal);
 		if (BarkTexSet.ORM)    BarkMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BarkORMTex")), BarkTexSet.ORM);
@@ -342,6 +356,15 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), bUsesSprigAtlas ? 1.0f : 0.0f);
 		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUsesSprigAtlas ? PhotoMode : 0.0f);
 		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), bUsesSprigAtlas ? 1.0f : 0.0f);
+		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MythicAlbedoColor")),
+			FLinearColor(Params.Mythic.FoliageMythicAlbedoColor.X, Params.Mythic.FoliageMythicAlbedoColor.Y, Params.Mythic.FoliageMythicAlbedoColor.Z, 1.0f));
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MythicColorMix")),
+			Params.Mythic.bEnableMythicWonder ? Params.Mythic.FoliageMythicColorMix : 0.0f);
+		LeafMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageEmissiveColor")),
+			FLinearColor(Params.Mythic.FoliageEmissiveColor.X, Params.Mythic.FoliageEmissiveColor.Y, Params.Mythic.FoliageEmissiveColor.Z, 1.0f));
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageEmissiveStrength")),
+			Params.Mythic.bEnableMythicWonder ? Params.Mythic.FoliageEmissiveStrength : 0.0f);
+		LeafMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritPulseSpeed")), Params.Mythic.SpiritPulseSpeed);
 		if (FoliageTexSet.BaseColorAlpha) LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), FoliageTexSet.BaseColorAlpha);
 		if (FoliageTexSet.NormalSSS)      LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageNormalSSSTex")), FoliageTexSet.NormalSSS);
 		if (FoliageTexSet.RoughAO)        LeafMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageRoughAOTex")), FoliageTexSet.RoughAO);
@@ -371,13 +394,23 @@ FTreeBakeResult FTreeStaticMeshExporter::BakeSingleTreeAsset(
 	{
 		if (UMaterialInstanceConstant* BlossomMIC = CreateOrLoadAsset<UMaterialInstanceConstant>(MatFolder, FString::Printf(TEXT("MI_%s_Blossom"), *BaseAssetName)))
 		{
-			const bool bUseSingleBlossomTex = bIsSakura3D && BlossomTexSet.BaseColorAlpha && BlossomTexSet.NormalSSS && BlossomTexSet.RoughAO;
+			const bool bMythicAuraSlot = Params.Mythic.bEnableMythicWonder && PFT::IsMythicWonderArchitecture(Params.Architecture);
+			const bool bUseSingleBlossomTex = !bMythicAuraSlot && bIsSakura3D && BlossomTexSet.BaseColorAlpha && BlossomTexSet.NormalSSS && BlossomTexSet.RoughAO;
 			BlossomMIC->SetParentEditorOnly(BlossomMaster);
-			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")),
-				FLinearColor(Params.Foliage.BlossomFruitColor.X, Params.Foliage.BlossomFruitColor.Y, Params.Foliage.BlossomFruitColor.Z, 1.0f));
+			const FLinearColor Slot2Base = bMythicAuraSlot
+				? FLinearColor(Params.Mythic.SpiritAuraColor.X, Params.Mythic.SpiritAuraColor.Y, Params.Mythic.SpiritAuraColor.Z, 1.0f)
+				: FLinearColor(Params.Foliage.BlossomFruitColor.X, Params.Foliage.BlossomFruitColor.Y, Params.Foliage.BlossomFruitColor.Z, 1.0f);
+			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseAlbedoColor")), Slot2Base);
 			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseAlphaTexture")), bUseSingleBlossomTex ? 1.0f : 0.0f);
 			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IsPreTintedCard")), bUseSingleBlossomTex ? 4.0f : 1.0f);
 			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("UseSprigNormalMap")), bUseSingleBlossomTex ? 1.0f : 0.0f);
+			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MythicAlbedoColor")), Slot2Base);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("MythicColorMix")), bMythicAuraSlot ? 1.0f : 0.0f);
+			BlossomMIC->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageEmissiveColor")),
+				FLinearColor(Params.Mythic.SpiritAuraEmissiveColor.X, Params.Mythic.SpiritAuraEmissiveColor.Y, Params.Mythic.SpiritAuraEmissiveColor.Z, 1.0f));
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageEmissiveStrength")),
+				bMythicAuraSlot ? Params.Mythic.SpiritAuraEmissiveStrength : 0.0f);
+			BlossomMIC->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("SpiritPulseSpeed")), Params.Mythic.SpiritPulseSpeed);
 			if (bUseSingleBlossomTex)
 			{
 				BlossomMIC->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("FoliageBaseColorAlphaTex")), BlossomTexSet.BaseColorAlpha);

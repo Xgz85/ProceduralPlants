@@ -55,6 +55,7 @@ namespace PFT
 			const float UVVScale = Params.Trunk.BarkUVTilingPerMeter * 0.01f;
 
 			const bool bIsSurfaceRoot = (Chain.Role == ETreeChainRole::SurfaceRoot);
+			const bool bIsMythicRootArch = (Chain.Role == ETreeChainRole::MythicRootArch);
 			const bool bIsAerialRoot = (Chain.Role == ETreeChainRole::AerialPropRoot);
 			const bool bIsPrimaryTrunk = (Chain.Role == ETreeChainRole::TrunkOrBranch && Chain.BranchLevel == 0 && Chain.ParentNodeId < 0);
 			const bool bIsSecondaryGroundStem = (Chain.Role == ETreeChainRole::TrunkOrBranch && Chain.BranchLevel == 0 && Chain.ParentNodeId >= 0
@@ -96,7 +97,7 @@ namespace PFT
 			const bool bHasCollar = (!bIsTrunk && !bIsAerialRoot && Chain.ParentNodeId >= 0 && Chain.NodeIds.size() >= 2);
 			const float CollarFlareMax = bIsSurfaceRoot
 				? 1.16f
-				: Clamp(Params.Levels[static_cast<size_t>(std::min(3, Chain.BranchLevel))].BranchCollarFlare, 1.0f, 2.0f);
+				: (bIsMythicRootArch ? 1.24f : Clamp(Params.Levels[static_cast<size_t>(std::min(3, Chain.BranchLevel))].BranchCollarFlare, 1.0f, 2.0f));
 
 			float AccumArc = 0.0f;
 			const size_t StartK = (bIsSecondaryGroundStem && Chain.NodeIds.size() > 2) ? 1u : 0u;
@@ -346,10 +347,10 @@ namespace PFT
 				const FRingSample& Ring = Rings[r];
 				const float TwistAngle = bIsTrunk ? (TwistTotalRad * Ring.TreeHeight01) : (TwistTotalRad * 0.35f * Ring.BranchT);
 
-				// Wind weights: surface roots stay bolted to ground, aerial roots sway gently in middle
+				// Wind weights: surface roots & cathedral root arches stay bolted to ground, aerial roots sway gently in middle
 				float TrunkWindW = 0.0f;
 				float BranchWindW = 0.0f;
-				if (bIsSurfaceRoot)
+				if (bIsSurfaceRoot || bIsMythicRootArch)
 				{
 					TrunkWindW = 0.0f;
 					BranchWindW = 0.0f;
@@ -377,6 +378,10 @@ namespace PFT
 				else if (bIsSurfaceRoot)
 				{
 					RootMossMask = (1.0f - SmoothStep(0.0f, 0.85f, Ring.BranchT)) * 0.90f;
+				}
+				else if (bIsMythicRootArch)
+				{
+					RootMossMask = SmoothStep(0.55f, 1.0f, Ring.BranchT) * 0.72f;
 				}
 				else if (Chain.BranchLevel == 1 && Ring.BranchT < 0.45f)
 				{
@@ -486,12 +491,13 @@ namespace PFT
 						const float BarkNoise = Fbm3D(NoiseSamplePos, 2, NoiseSeed + 193u);
 						const float KnotRidge = std::max(0.0f, BarkNoise - 0.10f);
 						LocalRadius *= (1.0f + KnotRidge * Params.Trunk.KnotBumpStrength * 0.92f);
-						if (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine)
+						if (Params.Architecture == ETreeArchitectureModel::ColossalDragonPine
+							|| IsMythicWonderArchitecture(Params.Architecture))
 						{
-							// Sculptural ancient dragon-pine spiraling bark-plate flutes along the entire trunk & primary limbs!
-							const float FluteAmp = (bIsTrunk ? 0.11f : 0.065f) * (1.0f - 0.35f * Ring.TreeHeight01);
-							const float Flute = std::sin(TwistedAngle * 11.0f + Ring.ArcLengthCm * 0.0005f) * 0.65f
-								+ std::cos(TwistedAngle * 17.0f - Ring.ArcLengthCm * 0.0009f) * 0.35f;
+							// Sculptural ancient dragon/cathedral spiraling bark flutes along braided trunks, arches & primary limbs!
+							const float FluteAmp = ((bIsTrunk || bIsMythicRootArch) ? 0.105f : 0.060f) * (1.0f - 0.30f * Ring.TreeHeight01);
+							const float Flute = std::sin(TwistedAngle * 10.0f + Ring.ArcLengthCm * 0.00055f) * 0.65f
+								+ std::cos(TwistedAngle * 16.0f - Ring.ArcLengthCm * 0.00095f) * 0.35f;
 							LocalRadius *= (1.0f + FluteAmp * Flute);
 						}
 					}
@@ -1501,6 +1507,239 @@ namespace PFT
 			return AreaCm2;
 		}
 
+		/** Emit a sleek 3D tapered luminous spirit light-curtain / blossom waterfall ribbon into Slot 2 (BlossomFruit) */
+		void AppendMythicSpiritRibbonMesh(
+			FTreeMeshSection& SpiritSec,
+			const FTreeSkeleton& Skeleton,
+			const FTreeBranchChain& Chain,
+			const FTreeCoreParams& Params,
+			uint64_t Seed)
+		{
+			if (Chain.NodeIds.size() < 3)
+			{
+				return;
+			}
+			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
+			const int32_t Sides = Params.bFastPreview ? 3 : 4;
+			const size_t StartIdx = (Chain.ParentNodeId >= 0) ? 1u : 0u;
+			const size_t Count = Chain.NodeIds.size() - StartIdx;
+			if (Count < 2)
+			{
+				return;
+			}
+
+			const float PhaseOffset = static_cast<float>((Seed + static_cast<uint64_t>(Chain.BranchId) * 73u) % 97u) * 0.064f;
+			const uint32_t BaseV = static_cast<uint32_t>(SpiritSec.Vertices.size());
+
+			for (size_t k = 0; k < Count; ++k)
+			{
+				const FTreeNode& N = Skeleton.Nodes[static_cast<size_t>(Chain.NodeIds[StartIdx + k])];
+				const float Frac = static_cast<float>(k) / static_cast<float>(std::max<size_t>(1, Count - 1));
+				const Vec3 Tan = N.Direction.Normalized(Vec3(0.0f, 0.0f, -1.0f));
+				Vec3 Right, Fwd;
+				BuildOrthonormalBasis(Tan, Right, Fwd);
+
+				// Shimmering silk-and-pearl bead undulation along hanging spirit light streams!
+				const float PearlPulse = 1.0f + 0.42f * std::sin(Frac * Pi * 5.0f + PhaseOffset);
+				const float TipTaper = (k + 1 == Count) ? 0.14f : Lerp(1.05f, 0.42f, Frac);
+				const float LocalR = std::max(3.5f, N.RadiusCm * PearlPulse * TipTaper);
+
+				const float Height01 = Saturate(N.Position.Z / TreeHeight);
+				const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
+				const float BranchWindW = Saturate(N.BranchWindWeight * Params.Wind.BranchBendAmplitude);
+				const float FlutterW = Saturate(Frac * 0.85f * Params.Wind.LeafFlutterAmplitude);
+
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const float Ang = (static_cast<float>(s) / static_cast<float>(Sides)) * TwoPi + Frac * 2.2f;
+					const Vec3 Rad = (Right * std::cos(Ang) + Fwd * std::sin(Ang)).Normalized();
+					FTreeVertex V;
+					V.Position = N.Position + Rad * LocalR;
+					V.Normal = Rad;
+					V.Tangent = Tan;
+					V.UV0 = Vec2(static_cast<float>(s) / static_cast<float>(Sides), Frac);
+					V.UV1 = Vec2(Saturate((N.Position - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm)), Height01);
+					V.UV2 = Vec2(1.0f, Chain.WindPhase01);
+					V.UV3 = Vec2(Frac, 0.96f);
+					V.Color = Vec4(TrunkWindW, BranchWindW, FlutterW, Chain.WindPhase01);
+					SpiritSec.Vertices.push_back(V);
+				}
+			}
+
+			for (size_t k = 0; k + 1 < Count; ++k)
+			{
+				const uint32_t R0 = BaseV + static_cast<uint32_t>(k) * static_cast<uint32_t>(Sides);
+				const uint32_t R1 = BaseV + static_cast<uint32_t>(k + 1) * static_cast<uint32_t>(Sides);
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const uint32_t sn = static_cast<uint32_t>((s + 1) % Sides);
+					SpiritSec.Indices.push_back(R0 + static_cast<uint32_t>(s));
+					SpiritSec.Indices.push_back(R1 + static_cast<uint32_t>(s));
+					SpiritSec.Indices.push_back(R0 + sn);
+
+					SpiritSec.Indices.push_back(R0 + sn);
+					SpiritSec.Indices.push_back(R1 + static_cast<uint32_t>(s));
+					SpiritSec.Indices.push_back(R1 + sn);
+				}
+			}
+		}
+
+		/** Emit a 3D luminous Spirit Orb + Runic Halo, Faceted Jade/Astral Crystal, Immortal Spirit Peach, or Blossom Star */
+		void AppendMythicSpiritAnchorMesh(
+			FTreeMeshSection& SpiritSec,
+			const FMythicSpiritAnchor& Anchor,
+			const FTreeSkeleton& Skeleton,
+			const FTreeCoreParams& Params)
+		{
+			const float R = std::max(8.0f, Anchor.RadiusCm);
+			const float TreeHeight = std::max(100.0f, Skeleton.Bounds.Max.Z - std::min(0.0f, Skeleton.Bounds.Min.Z));
+			const float Height01 = Saturate(Anchor.Position.Z / TreeHeight);
+			const float TrunkWindW = Saturate(std::pow(Height01, 1.45f) * Params.Wind.TrunkSwayAmplitude);
+			const float BranchWindW = Saturate(Anchor.WindWeight * Params.Wind.BranchBendAmplitude);
+			const float FlutterW = Saturate(0.32f * Params.Wind.LeafFlutterAmplitude);
+			const Vec2 UV1Val(
+				Saturate((Anchor.Position - Skeleton.CanopyCenter).Length() / std::max(1.0f, Skeleton.CanopyRadiusCm)),
+				Height01);
+
+			const Vec3 UpAxis = Anchor.Axis.Normalized(Vec3(0.0f, 0.0f, 1.0f));
+			Vec3 AxisX, AxisY;
+			BuildOrthonormalBasis(UpAxis, AxisX, AxisY);
+
+			auto EmitVert = [&](const Vec3& Pos, const Vec3& Norm, const Vec2& UV0, float GlowFrac) -> uint32_t
+			{
+				FTreeVertex V;
+				V.Position = Pos;
+				V.Normal = Norm.Normalized(UpAxis);
+				V.Tangent = AxisX;
+				V.UV0 = UV0;
+				V.UV1 = UV1Val;
+				V.UV2 = Vec2(1.0f, Anchor.Phase01);
+				V.UV3 = Vec2(GlowFrac, 1.0f);
+				V.Color = Vec4(TrunkWindW, BranchWindW, FlutterW, Anchor.Phase01);
+				const uint32_t Idx = static_cast<uint32_t>(SpiritSec.Vertices.size());
+				SpiritSec.Vertices.push_back(V);
+				return Idx;
+			};
+
+			if (Anchor.Kind == 1)
+			{
+				// Faceted Elongated Hexagonal Jade / Astral Floating Crystal Shard (crisp bevels & double spires!)
+				constexpr int32_t Sides = 6;
+				const float HalfLen = R * 2.15f;
+				const float WaistZ = R * 0.52f;
+				const float WaistR = R * 0.78f;
+
+				const uint32_t TopIdx = EmitVert(Anchor.Position + UpAxis * HalfLen, UpAxis, Vec2(0.5f, 1.0f), 1.0f);
+				const uint32_t BotIdx = EmitVert(Anchor.Position - UpAxis * HalfLen, -UpAxis, Vec2(0.5f, 0.0f), 0.75f);
+				uint32_t UpperRing[Sides];
+				uint32_t LowerRing[Sides];
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const float Ang = static_cast<float>(s) * (TwoPi / static_cast<float>(Sides)) + Anchor.Phase01 * TwoPi;
+					const Vec3 Rad = (AxisX * std::cos(Ang) + AxisY * std::sin(Ang)).Normalized();
+					UpperRing[s] = EmitVert(Anchor.Position + UpAxis * WaistZ + Rad * WaistR, (Rad + UpAxis * 0.25f).Normalized(), Vec2(static_cast<float>(s) / 6.0f, 0.68f), 0.94f);
+					LowerRing[s] = EmitVert(Anchor.Position - UpAxis * WaistZ + Rad * (WaistR * 0.92f), (Rad - UpAxis * 0.25f).Normalized(), Vec2(static_cast<float>(s) / 6.0f, 0.32f), 0.85f);
+				}
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const int32_t sn = (s + 1) % Sides;
+					SpiritSec.Indices.push_back(TopIdx); SpiritSec.Indices.push_back(UpperRing[s]); SpiritSec.Indices.push_back(UpperRing[sn]);
+					SpiritSec.Indices.push_back(UpperRing[s]); SpiritSec.Indices.push_back(LowerRing[s]); SpiritSec.Indices.push_back(UpperRing[sn]);
+					SpiritSec.Indices.push_back(UpperRing[sn]); SpiritSec.Indices.push_back(LowerRing[s]); SpiritSec.Indices.push_back(LowerRing[sn]);
+					SpiritSec.Indices.push_back(BotIdx); SpiritSec.Indices.push_back(LowerRing[sn]); SpiritSec.Indices.push_back(LowerRing[s]);
+				}
+				return;
+			}
+
+			if (Anchor.Kind == 2)
+			{
+				// Sculpted Immortal Spirit Peach (千年蟠桃: plump clefted heart-cheeks tapering to a pointed luminous tip!)
+				constexpr int32_t Sides = 8;
+				constexpr int32_t Rings = 4;
+				const float RingZ[Rings] = {-0.75f, -0.15f, 0.45f, 0.95f};
+				const float RingRad[Rings] = {0.72f, 1.08f, 0.88f, 0.44f};
+
+				const uint32_t StemTop = EmitVert(Anchor.Position - UpAxis * (R * 0.92f), -UpAxis, Vec2(0.5f, 0.0f), 0.65f);
+				const uint32_t PointTip = EmitVert(Anchor.Position + UpAxis * (R * 1.38f), UpAxis, Vec2(0.5f, 1.0f), 1.0f);
+				uint32_t Grid[Rings][Sides];
+				for (int32_t r = 0; r < Rings; ++r)
+				{
+					for (int32_t s = 0; s < Sides; ++s)
+					{
+						const float Ang = static_cast<float>(s) * (TwoPi / static_cast<float>(Sides));
+						// Authentic subtle peach cleft indentation along one meridian
+						const float Cleft = 1.0f - 0.14f * std::pow(std::max(0.0f, std::cos(Ang)), 4.0f);
+						const Vec3 Rad = (AxisX * std::cos(Ang) + AxisY * std::sin(Ang)).Normalized();
+						const Vec3 LocalP = Anchor.Position + UpAxis * (RingZ[r] * R) + Rad * (RingRad[r] * R * Cleft);
+						const Vec3 Norm = (Rad + UpAxis * (RingZ[r] * 0.45f)).Normalized();
+						Grid[r][s] = EmitVert(LocalP, Norm, Vec2(static_cast<float>(s) / static_cast<float>(Sides), static_cast<float>(r + 1) / 5.0f), Lerp(0.72f, 0.98f, static_cast<float>(r) / 3.0f));
+					}
+				}
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const int32_t sn = (s + 1) % Sides;
+					SpiritSec.Indices.push_back(StemTop); SpiritSec.Indices.push_back(Grid[0][sn]); SpiritSec.Indices.push_back(Grid[0][s]);
+					for (int32_t r = 0; r + 1 < Rings; ++r)
+					{
+						SpiritSec.Indices.push_back(Grid[r][s]); SpiritSec.Indices.push_back(Grid[r][sn]); SpiritSec.Indices.push_back(Grid[r + 1][s]);
+						SpiritSec.Indices.push_back(Grid[r][sn]); SpiritSec.Indices.push_back(Grid[r + 1][sn]); SpiritSec.Indices.push_back(Grid[r + 1][s]);
+					}
+					SpiritSec.Indices.push_back(PointTip); SpiritSec.Indices.push_back(Grid[Rings - 1][s]); SpiritSec.Indices.push_back(Grid[Rings - 1][sn]);
+				}
+				return;
+			}
+
+			// Default (Kind 0 = Golden Runic Orb + Equatorial Halo Ring; Kind 3 = Luminous Blossom Star)
+			{
+				constexpr int32_t Sides = 8;
+				const uint32_t TopIdx = EmitVert(Anchor.Position + UpAxis * R, UpAxis, Vec2(0.5f, 1.0f), 1.0f);
+				const uint32_t BotIdx = EmitVert(Anchor.Position - UpAxis * R, -UpAxis, Vec2(0.5f, 0.0f), 0.85f);
+				uint32_t UpR[Sides], MidR[Sides], LoR[Sides];
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const float Ang = static_cast<float>(s) * (TwoPi / static_cast<float>(Sides));
+					const float StarMod = (Anchor.Kind == 3) ? ((s % 2 == 0) ? 1.38f : 0.62f) : 1.0f;
+					const Vec3 Rad = (AxisX * std::cos(Ang) + AxisY * std::sin(Ang)).Normalized();
+					UpR[s]  = EmitVert(Anchor.Position + UpAxis * (R * 0.56f) + Rad * (R * 0.82f * StarMod), (Rad * 0.82f + UpAxis * 0.56f).Normalized(), Vec2(0.5f, 0.75f), 0.96f);
+					MidR[s] = EmitVert(Anchor.Position + Rad * (R * StarMod), Rad, Vec2(0.5f, 0.50f), 1.0f);
+					LoR[s]  = EmitVert(Anchor.Position - UpAxis * (R * 0.56f) + Rad * (R * 0.82f * StarMod), (Rad * 0.82f - UpAxis * 0.56f).Normalized(), Vec2(0.5f, 0.25f), 0.92f);
+				}
+				for (int32_t s = 0; s < Sides; ++s)
+				{
+					const int32_t sn = (s + 1) % Sides;
+					SpiritSec.Indices.push_back(TopIdx); SpiritSec.Indices.push_back(UpR[s]); SpiritSec.Indices.push_back(UpR[sn]);
+					SpiritSec.Indices.push_back(UpR[s]); SpiritSec.Indices.push_back(MidR[s]); SpiritSec.Indices.push_back(UpR[sn]);
+					SpiritSec.Indices.push_back(UpR[sn]); SpiritSec.Indices.push_back(MidR[s]); SpiritSec.Indices.push_back(MidR[sn]);
+					SpiritSec.Indices.push_back(MidR[s]); SpiritSec.Indices.push_back(LoR[s]); SpiritSec.Indices.push_back(MidR[sn]);
+					SpiritSec.Indices.push_back(MidR[sn]); SpiritSec.Indices.push_back(LoR[s]); SpiritSec.Indices.push_back(LoR[sn]);
+					SpiritSec.Indices.push_back(BotIdx); SpiritSec.Indices.push_back(LoR[sn]); SpiritSec.Indices.push_back(LoR[s]);
+				}
+
+				// Delicate tilted luminous equatorial runic halo around Golden Orbs!
+				if (Anchor.Kind == 0)
+				{
+					const Vec3 RingN = (UpAxis * 0.88f + AxisX * 0.47f).Normalized();
+					Vec3 RX, RY;
+					BuildOrthonormalBasis(RingN, RX, RY);
+					constexpr int32_t HaloSegs = 10;
+					uint32_t Inner[HaloSegs], Outer[HaloSegs];
+					for (int32_t h = 0; h < HaloSegs; ++h)
+					{
+						const float Ang = static_cast<float>(h) * (TwoPi / static_cast<float>(HaloSegs));
+						const Vec3 D = (RX * std::cos(Ang) + RY * std::sin(Ang)).Normalized();
+						Inner[h] = EmitVert(Anchor.Position + D * (R * 1.38f), RingN, Vec2(0.0f, 0.5f), 0.90f);
+						Outer[h] = EmitVert(Anchor.Position + D * (R * 1.68f), RingN, Vec2(1.0f, 0.5f), 1.0f);
+					}
+					for (int32_t h = 0; h < HaloSegs; ++h)
+					{
+						const int32_t hn = (h + 1) % HaloSegs;
+						SpiritSec.Indices.push_back(Inner[h]); SpiritSec.Indices.push_back(Outer[h]); SpiritSec.Indices.push_back(Outer[hn]);
+						SpiritSec.Indices.push_back(Inner[h]); SpiritSec.Indices.push_back(Outer[hn]); SpiritSec.Indices.push_back(Inner[hn]);
+					}
+				}
+			}
+		}
+
 		/** Emit all phyllotaxis botanical sprigs, curtains, Nanite 3D micro-clusters & optional blossoms for LOD0 or LOD1 */
 		void PopulatePhyllotaxisFoliage(
 			FTreeMeshData& OutMesh,
@@ -1518,7 +1757,9 @@ namespace PFT
 
 			const bool bIsNanite3D = (Params.Foliage.GeometryMode == ELeafGeometryMode::Nanite3DMicroCluster);
 			const bool bIsSakura3D = bIsNanite3D && (Params.Foliage.SprigStyle == EFoliageSprigStyle::SakuraBlossomSprig);
-			const bool bWantBlossoms = (Params.Foliage.BlossomFruitRatio > 0.005f) || bIsSakura3D;
+			const bool bIsMythicWonder = IsMythicWonderArchitecture(Params.Architecture);
+			const bool bWantBlossoms = (Params.Foliage.BlossomFruitRatio > 0.005f) || bIsSakura3D
+				|| (bIsMythicWonder && Params.Mythic.bEnableMythicWonder);
 			// Pre-create ALL sections BEFORE taking references so vector reallocation never invalidates them!
 			OutMesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::Bark));
 			OutMesh.FindOrAddSection(static_cast<int32_t>(ETreeMaterialSlot::Foliage));
@@ -1548,10 +1789,21 @@ namespace PFT
 			int32_t GlobalLeafCounter = 0;
 			float TotalLeafArea = 0.0f;
 
-			// 1. Emit cascading 3D Weeping Willow curtains (individual 3D leaves under Nanite3D!) & arched Coconut Palm fronds
+			// 1. Emit cascading 3D Weeping Willow curtains, arched Coconut Palm fronds & Mythic Spirit Ribbons/Orbs
 			int32_t CurtainIdx = 0;
+			int32_t SpiritRibbonIdx = 0;
 			for (const FTreeBranchChain& Chain : Skeleton.Chains)
 			{
+				if (Chain.Role == ETreeChainRole::MythicSpiritRibbon)
+				{
+					++SpiritRibbonIdx;
+					if (BlossomSec && (Stride <= 1 || (SpiritRibbonIdx % Stride == 0)))
+					{
+						AppendMythicSpiritRibbonMesh(*BlossomSec, Skeleton, Chain, Params, Seed);
+						++OutMesh.BlossomInstanceCount;
+					}
+					continue;
+				}
 				if (Chain.Role == ETreeChainRole::PalmFrond)
 				{
 					TotalLeafArea += AppendPalmFrondRibbon(FoliageSec, Skeleton, Chain, Params, LeafAreaScaleMultiplier, bSkipLOD1Pruned ? 2 : 1, bIsNanite3D);
@@ -1592,6 +1844,20 @@ namespace PFT
 				}
 			}
 
+			// 1b. Emit 3D floating & hanging Mythic Spirit Orbs, Faceted Jade/Astral Crystals & Immortal Spirit Peaches (Slot 2)
+			if (BlossomSec && !Skeleton.SpiritAnchors.empty())
+			{
+				for (size_t a = 0; a < Skeleton.SpiritAnchors.size(); ++a)
+				{
+					if (Stride > 1 && (static_cast<int32_t>(a) % Stride != 0))
+					{
+						continue;
+					}
+					AppendMythicSpiritAnchorMesh(*BlossomSec, Skeleton.SpiritAnchors[a], Skeleton, Params);
+					++OutMesh.BlossomInstanceCount;
+				}
+			}
+
 			// 2. Emit phyllotaxis botanical sprigs along eligible TrunkOrBranch shoots
 			if (Params.Architecture == ETreeArchitectureModel::PalmRosette)
 			{
@@ -1616,7 +1882,8 @@ namespace PFT
 					|| Params.Architecture == ETreeArchitectureModel::TieredGiantConifer
 					|| Params.Architecture == ETreeArchitectureModel::FastigiateColumnar);
 				const bool bIsCloudPine = (Params.Architecture == ETreeArchitectureModel::TieredCloudPine
-					|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine);
+					|| Params.Architecture == ETreeArchitectureModel::ColossalDragonPine
+					|| Params.Architecture == ETreeArchitectureModel::XianxiaJianmuSpire);
 
 				const bool bEligible = ((Node.BranchLevel >= MinLvl) && (Node.BranchLevel >= 2 || Node.BranchNormalizedT > 0.30f))
 					|| (Node.bIsTerminalTip && Node.BranchLevel >= 1);
@@ -1625,7 +1892,7 @@ namespace PFT
 					continue;
 				}
 				// Prevent broadleaf foliage sprigs from sprouting awkwardly directly out of thick bare trunks & primary limbs!
-				if (!bIsConifer)
+				if (!bIsConifer && !bIsMythicWonder)
 				{
 					const float MaxLeafAttachR = std::max(3.2f, Params.Trunk.BaseRadiusCm * 0.13f);
 					const float HorizDistFromTrunk = std::sqrt(Node.Position.X * Node.Position.X + Node.Position.Y * Node.Position.Y);
@@ -1639,6 +1906,13 @@ namespace PFT
 						continue;
 					}
 					if (HorizDistFromTrunk < Params.Trunk.BaseRadiusCm * 1.90f && Node.Position.Z < CrownBaseZ * 1.28f)
+					{
+						continue;
+					}
+				}
+				else if (bIsMythicWonder)
+				{
+					if (Node.BranchLevel < 2)
 					{
 						continue;
 					}
@@ -1828,9 +2102,20 @@ namespace PFT
 						}
 						LeafFwd = (HorizOut.Normalized() * 0.80f + Vec3(0.0f, 0.0f, Random.NextRange(-0.52f, -0.10f))).Normalized();
 					}
+					else if (Params.Architecture == ETreeArchitectureModel::AstralCrystalWorldTree
+						|| Params.Architecture == ETreeArchitectureModel::ImmortalSpiritPeach)
+					{
+						// Ethereal sweeping & softly draping blossom / astral starlight clouds!
+						Vec3 HorizOut = Vec3(AttachPos.X - Skeleton.CanopyCenter.X, AttachPos.Y - Skeleton.CanopyCenter.Y, 0.0f);
+						if (HorizOut.LengthSq() < 100.0f)
+						{
+							HorizOut = Vec3(std::cos(Azimuth), std::sin(Azimuth), 0.0f);
+						}
+						LeafFwd = (HorizOut.Normalized() * 0.82f + LeafFwd * 0.35f + Vec3(0.0f, 0.0f, Random.NextRange(-0.22f, 0.28f))).Normalized();
+					}
 					else
 					{
-						// Broadleaf / Birch / Maple / Sakura: gentle phototropic lift toward sky
+						// Broadleaf / Birch / Maple / Sakura / Golden Erdtree: gentle phototropic lift toward sky
 						LeafFwd = (LeafFwd + Vec3(0.0f, 0.0f, 0.24f)).Normalized();
 					}
 
@@ -2141,7 +2426,7 @@ namespace PFT
 
 		for (const FTreeBranchChain& Chain : Skeleton.Chains)
 		{
-			if (Chain.Role == ETreeChainRole::PalmFrond)
+			if (Chain.Role == ETreeChainRole::PalmFrond || Chain.Role == ETreeChainRole::MythicSpiritRibbon)
 			{
 				continue;
 			}
@@ -2159,6 +2444,10 @@ namespace PFT
 			if (Chain.Role == ETreeChainRole::SurfaceRoot)
 			{
 				BaseSegs = Params.bFastPreview ? 6 : 12;
+			}
+			else if (Chain.Role == ETreeChainRole::MythicRootArch)
+			{
+				BaseSegs = Params.bFastPreview ? 7 : 14;
 			}
 			else if (Chain.Role == ETreeChainRole::AerialPropRoot)
 			{
@@ -2202,7 +2491,8 @@ namespace PFT
 		// 1. Topology-aware bark reduction
 		for (const FTreeBranchChain& Chain : Skeleton.Chains)
 		{
-			if (Chain.bPrunedForLOD1 || Chain.Role == ETreeChainRole::WeepingCurtain || Chain.Role == ETreeChainRole::PalmFrond)
+			if (Chain.bPrunedForLOD1 || Chain.Role == ETreeChainRole::WeepingCurtain
+				|| Chain.Role == ETreeChainRole::PalmFrond || Chain.Role == ETreeChainRole::MythicSpiritRibbon)
 			{
 				continue;
 			}
@@ -2212,6 +2502,11 @@ namespace PFT
 			if (Chain.Role == ETreeChainRole::SurfaceRoot)
 			{
 				LOD1Segs = 5;
+				AxialStride = 2;
+			}
+			else if (Chain.Role == ETreeChainRole::MythicRootArch)
+			{
+				LOD1Segs = 7;
 				AxialStride = 2;
 			}
 			else if (Chain.Role == ETreeChainRole::AerialPropRoot)
@@ -2297,13 +2592,14 @@ namespace PFT
 		int32_t AerialCounter = 0;
 		for (const FTreeBranchChain& Chain : Skeleton.Chains)
 		{
-			if (Chain.Role == ETreeChainRole::WeepingCurtain || Chain.Role == ETreeChainRole::PalmFrond)
+			if (Chain.Role == ETreeChainRole::WeepingCurtain || Chain.Role == ETreeChainRole::PalmFrond
+				|| Chain.Role == ETreeChainRole::MythicSpiritRibbon)
 			{
 				continue;
 			}
-			if (Chain.Role == ETreeChainRole::SurfaceRoot)
+			if (Chain.Role == ETreeChainRole::SurfaceRoot || Chain.Role == ETreeChainRole::MythicRootArch)
 			{
-				AppendBranchChainMesh(BarkSec, Skeleton, Chain, Params, 4, 2, NoiseSeed + static_cast<uint32_t>(Chain.BranchId) * 37u);
+				AppendBranchChainMesh(BarkSec, Skeleton, Chain, Params, 5, 2, NoiseSeed + static_cast<uint32_t>(Chain.BranchId) * 37u);
 				continue;
 			}
 			if (Chain.Role == ETreeChainRole::AerialPropRoot)

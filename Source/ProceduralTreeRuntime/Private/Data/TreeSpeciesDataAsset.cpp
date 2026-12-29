@@ -156,6 +156,32 @@ void UTreeSpeciesDataAsset::ApplyPreset(ETreeSpeciesPresetBP InPreset)
 	Wind.BranchBendAmplitude = Core.Wind.BranchBendAmplitude;
 	Wind.LeafFlutterAmplitude = Core.Wind.LeafFlutterAmplitude;
 	Wind.WPODisableDistanceCm = Core.Wind.WPODisableDistanceCm;
+
+	MythicWonder.bEnableMythicWonder = Core.Mythic.bEnableMythicWonder;
+	MythicWonder.BraidedTrunkStrandCount = Core.Mythic.BraidedTrunkStrandCount;
+	MythicWonder.BraidHelixDegrees = Core.Mythic.BraidHelixDegrees;
+	MythicWonder.bRandomizeTwistChirality = Core.Mythic.bRandomizeTwistChirality;
+	MythicWonder.HollowCoreRadiusRatio = Core.Mythic.HollowCoreRadiusRatio;
+	MythicWonder.RootArchCount = Core.Mythic.RootArchCount;
+	MythicWonder.RootArchHeightRatio = Core.Mythic.RootArchHeightRatio;
+	MythicWonder.CloudTierCount = Core.Mythic.CloudTierCount;
+	MythicWonder.BarkEmissiveColor = FLinearColor(Core.Mythic.BarkEmissiveColor.X, Core.Mythic.BarkEmissiveColor.Y, Core.Mythic.BarkEmissiveColor.Z, 1.0f);
+	MythicWonder.BarkEmissiveStrength = Core.Mythic.BarkEmissiveStrength;
+	MythicWonder.BarkMetallic = Core.Mythic.BarkMetallic;
+	MythicWonder.SpiritVeinScale = Core.Mythic.SpiritVeinScale;
+	MythicWonder.FoliageMythicAlbedoColor = FLinearColor(Core.Mythic.FoliageMythicAlbedoColor.X, Core.Mythic.FoliageMythicAlbedoColor.Y, Core.Mythic.FoliageMythicAlbedoColor.Z, 1.0f);
+	MythicWonder.FoliageMythicColorMix = Core.Mythic.FoliageMythicColorMix;
+	MythicWonder.FoliageEmissiveColor = FLinearColor(Core.Mythic.FoliageEmissiveColor.X, Core.Mythic.FoliageEmissiveColor.Y, Core.Mythic.FoliageEmissiveColor.Z, 1.0f);
+	MythicWonder.FoliageEmissiveStrength = Core.Mythic.FoliageEmissiveStrength;
+	MythicWonder.HangingSpiritRibbonCount = Core.Mythic.HangingSpiritRibbonCount;
+	MythicWonder.HangingSpiritRibbonLengthCm = Core.Mythic.HangingSpiritRibbonLengthCm;
+	MythicWonder.SpiritOrbCount = Core.Mythic.SpiritOrbCount;
+	MythicWonder.SpiritOrbRadiusCm = Core.Mythic.SpiritOrbRadiusCm;
+	MythicWonder.SpiritOrbStyle = Core.Mythic.SpiritOrbStyle;
+	MythicWonder.SpiritAuraColor = FLinearColor(Core.Mythic.SpiritAuraColor.X, Core.Mythic.SpiritAuraColor.Y, Core.Mythic.SpiritAuraColor.Z, 1.0f);
+	MythicWonder.SpiritAuraEmissiveColor = FLinearColor(Core.Mythic.SpiritAuraEmissiveColor.X, Core.Mythic.SpiritAuraEmissiveColor.Y, Core.Mythic.SpiritAuraEmissiveColor.Z, 1.0f);
+	MythicWonder.SpiritAuraEmissiveStrength = Core.Mythic.SpiritAuraEmissiveStrength;
+	MythicWonder.SpiritPulseSpeed = Core.Mythic.SpiritPulseSpeed;
 }
 
 PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool bFastPreview) const
@@ -285,6 +311,32 @@ PFT::FTreeCoreParams UTreeSpeciesDataAsset::ToCoreParams(float AgeOverride, bool
 	Out.Wind.BranchBendAmplitude = Wind.BranchBendAmplitude;
 	Out.Wind.LeafFlutterAmplitude = Wind.LeafFlutterAmplitude;
 	Out.Wind.WPODisableDistanceCm = Wind.WPODisableDistanceCm;
+
+	Out.Mythic.bEnableMythicWonder = MythicWonder.bEnableMythicWonder;
+	Out.Mythic.BraidedTrunkStrandCount = MythicWonder.BraidedTrunkStrandCount;
+	Out.Mythic.BraidHelixDegrees = MythicWonder.BraidHelixDegrees;
+	Out.Mythic.bRandomizeTwistChirality = MythicWonder.bRandomizeTwistChirality;
+	Out.Mythic.HollowCoreRadiusRatio = MythicWonder.HollowCoreRadiusRatio;
+	Out.Mythic.RootArchCount = MythicWonder.RootArchCount;
+	Out.Mythic.RootArchHeightRatio = MythicWonder.RootArchHeightRatio;
+	Out.Mythic.CloudTierCount = MythicWonder.CloudTierCount;
+	Out.Mythic.BarkEmissiveColor = {MythicWonder.BarkEmissiveColor.R, MythicWonder.BarkEmissiveColor.G, MythicWonder.BarkEmissiveColor.B};
+	Out.Mythic.BarkEmissiveStrength = MythicWonder.BarkEmissiveStrength;
+	Out.Mythic.BarkMetallic = MythicWonder.BarkMetallic;
+	Out.Mythic.SpiritVeinScale = MythicWonder.SpiritVeinScale;
+	Out.Mythic.FoliageMythicAlbedoColor = {MythicWonder.FoliageMythicAlbedoColor.R, MythicWonder.FoliageMythicAlbedoColor.G, MythicWonder.FoliageMythicAlbedoColor.B};
+	Out.Mythic.FoliageMythicColorMix = MythicWonder.FoliageMythicColorMix;
+	Out.Mythic.FoliageEmissiveColor = {MythicWonder.FoliageEmissiveColor.R, MythicWonder.FoliageEmissiveColor.G, MythicWonder.FoliageEmissiveColor.B};
+	Out.Mythic.FoliageEmissiveStrength = MythicWonder.FoliageEmissiveStrength;
+	Out.Mythic.HangingSpiritRibbonCount = MythicWonder.HangingSpiritRibbonCount;
+	Out.Mythic.HangingSpiritRibbonLengthCm = MythicWonder.HangingSpiritRibbonLengthCm;
+	Out.Mythic.SpiritOrbCount = MythicWonder.SpiritOrbCount;
+	Out.Mythic.SpiritOrbRadiusCm = MythicWonder.SpiritOrbRadiusCm;
+	Out.Mythic.SpiritOrbStyle = MythicWonder.SpiritOrbStyle;
+	Out.Mythic.SpiritAuraColor = {MythicWonder.SpiritAuraColor.R, MythicWonder.SpiritAuraColor.G, MythicWonder.SpiritAuraColor.B};
+	Out.Mythic.SpiritAuraEmissiveColor = {MythicWonder.SpiritAuraEmissiveColor.R, MythicWonder.SpiritAuraEmissiveColor.G, MythicWonder.SpiritAuraEmissiveColor.B};
+	Out.Mythic.SpiritAuraEmissiveStrength = MythicWonder.SpiritAuraEmissiveStrength;
+	Out.Mythic.SpiritPulseSpeed = MythicWonder.SpiritPulseSpeed;
 
 	if (AgeOverride >= 0.0f)
 	{

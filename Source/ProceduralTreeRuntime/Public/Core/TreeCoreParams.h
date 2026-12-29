@@ -23,8 +23,20 @@ namespace PFT
 		PalmRosette = 11,        // Tropical Coconut Palm: curved slender ringed stem + terminal rosette of arching 3D feathered fronds
 		SwollenCandelabra = 12,  // Ancient Baobab: massive barrel-swollen bottle trunk + thick stubby candelabra limbs
 		TieredGiantConifer = 13, // Coast Redwood / Cedar: towering fluted straight column + airy horizontal tiered boughs
-		AiryFanDeciduous = 14    // Ginkgo Biloba: open airy irregular pyramidal crown with sparse fan-leaf spur twigs
+		AiryFanDeciduous = 14,   // Ginkgo Biloba: open airy irregular pyramidal crown with sparse fan-leaf spur twigs
+		GoldenErdtreeWonder = 15,    // Mythic Golden Sacred Tree (黄金圣树/Erdtree): braided cathedral trunk, walkable root arches, radiant golden canopy & light-curtains
+		XianxiaJianmuSpire = 16,     // Xianxia Celestial Jianmu (太古建木通天神树): towering coiled jade-veined dragon spire + layered immortal cloud-pavilion tiers
+		ImmortalSpiritPeach = 17,    // Yaochi Immortal Spirit Peach / Moon Sakura (瑶池仙桃/灵樱神树): sweeping arched twin trunk, glowing blossom waterfalls & spirit peaches
+		AstralCrystalWorldTree = 18  // Astral Spirit World Tree (苍穹星灵圣树): hollow silver lantern-cage braided trunk, weeping starlight veil & floating astral crystals
 	};
+
+	inline bool IsMythicWonderArchitecture(ETreeArchitectureModel Arch)
+	{
+		return Arch == ETreeArchitectureModel::GoldenErdtreeWonder
+			|| Arch == ETreeArchitectureModel::XianxiaJianmuSpire
+			|| Arch == ETreeArchitectureModel::ImmortalSpiritPeach
+			|| Arch == ETreeArchitectureModel::AstralCrystalWorldTree;
+	}
 
 	enum class ETrunkProfileStyle : uint8_t
 	{
@@ -127,7 +139,7 @@ namespace PFT
 		None = 2
 	};
 
-	/** 16 real-world botanical species archetypes (0..9 preserve exact v1/v2 enum indices) */
+	/** 20 built-in species archetypes: 0..15 real-world botanical species (preserving exact enum indices) + 16..19 Mythic/Xianxia Colossal Wonders */
 	enum class ETreeSpeciesPreset : uint8_t
 	{
 		BroadleafOak = 0,
@@ -145,7 +157,11 @@ namespace PFT
 		SavannaAcacia = 12,
 		TropicalCoconutPalm = 13,
 		AncientBaobab = 14,
-		CoastRedwood = 15
+		CoastRedwood = 15,
+		GoldenSacredErdtree = 16,     // 黄金圣树 (Erdtree-inspired colossal luminous world wonder)
+		XianxiaJianmuWorldTree = 17,  // 太古建木神树 (Xianxia sky-piercing cloud-pavilion world tree)
+		ImmortalSpiritPeachTree = 18, // 瑶池仙灵神树 (Immortal Peach / Moon-Blossom sacred tree)
+		AstralSpiritWorldTree = 19    // 苍穹星灵圣树 (Bioluminescent silver-cyan astral world tree)
 	};
 
 	struct FRootFlareCoreParams
@@ -307,6 +323,52 @@ namespace PFT
 		int32_t WPODisableDistanceCm = 4000;
 	};
 
+	/** Mythic / Xianxia / Fantasy Colossal Wonder Tree parameters (zero cost & disabled by default on realistic botanical species) */
+	struct FMythicWonderCoreParams
+	{
+		bool bEnableMythicWonder = false;
+		/** Number of intertwined colossal helical trunk strands (2..6) */
+		int32_t BraidedTrunkStrandCount = 4;
+		/** Total helical revolution along braided trunk (degrees) */
+		float BraidHelixDegrees = 290.0f;
+		/** Randomize clockwise vs counter-clockwise braid chirality per seed */
+		bool bRandomizeTwistChirality = true;
+		/** Hollow cathedral shrine opening radius at base as multiple of BaseRadiusCm (0 = solid core) */
+		float HollowCoreRadiusRatio = 1.55f;
+		/** Number of walkable vaulted root cathedral arches around base (0..8) */
+		int32_t RootArchCount = 4;
+		/** Height of root cathedral arches as fraction of TreeHeightCm */
+		float RootArchHeightRatio = 0.21f;
+		/** Number of distinct cloud-pavilion canopy tiers (for Jianmu & layered wonders) */
+		int32_t CloudTierCount = 5;
+
+		/** Glowing spirit-meridian veins in bark crevices + optional gilded metallic ridge sheen */
+		Vec3 BarkEmissiveColor{3.6f, 2.0f, 0.35f};
+		float BarkEmissiveStrength = 0.0f;
+		float BarkMetallic = 0.0f;
+		float SpiritVeinScale = 1.0f;
+
+		/** Mythic foliage recolor (preserves photographic leaf alpha & vein detail) + radiant canopy HDR glow */
+		Vec3 FoliageMythicAlbedoColor{0.92f, 0.64f, 0.14f};
+		float FoliageMythicColorMix = 0.0f;
+		Vec3 FoliageEmissiveColor{2.1f, 1.35f, 0.24f};
+		float FoliageEmissiveStrength = 0.0f;
+
+		/** Hanging luminous spirit ribbons / blossom waterfalls & floating 3D orbs/crystals/immortal fruits (Slot 2) */
+		int32_t HangingSpiritRibbonCount = 48;
+		float HangingSpiritRibbonLengthCm = 2400.0f;
+		int32_t SpiritOrbCount = 96;
+		float SpiritOrbRadiusCm = 55.0f;
+		/** 0 = Golden Runic Orb, 1 = Faceted Jade/Astral Crystal, 2 = Immortal Spirit Peach, 3 = Luminous Blossom Star */
+		int32_t SpiritOrbStyle = 0;
+		Vec3 SpiritAuraColor{1.0f, 0.84f, 0.36f};
+		Vec3 SpiritAuraEmissiveColor{3.4f, 2.15f, 0.48f};
+		float SpiritAuraEmissiveStrength = 0.0f;
+
+		/** Ethereal animated energy pulse frequency */
+		float SpiritPulseSpeed = 0.65f;
+	};
+
 	struct PFT_CORE_API FTreeCoreParams
 	{
 		ETreeSpeciesPreset Preset = ETreeSpeciesPreset::BroadleafOak;
@@ -324,13 +386,17 @@ namespace PFT
 		FPhenologyCoreParams Phenology;
 		FLODCoreParams LOD;
 		FWindCoreParams Wind;
+		FMythicWonderCoreParams Mythic;
 
 		FTreeCoreParams();
 	};
 
-	/** Build one of the 16 realistic built-in real-world botanical species presets */
+	/** Build one of the 20 built-in presets (16 realistic botanical species + 4 Mythic/Xianxia Colossal Wonders) */
 	PFT_CORE_API FTreeCoreParams MakePresetParams(ETreeSpeciesPreset Preset);
 
 	/** Apply smooth age scaling (sapling -> mature -> ancient) */
 	PFT_CORE_API FTreeCoreParams ApplyAgeModulation(const FTreeCoreParams& Base, float AgeNormalized);
+
+	/** Proportionally rescale an entire tree recipe (including colossal wonder proportions) to a target height in cm */
+	PFT_CORE_API FTreeCoreParams ScaleTreeParamsToHeight(const FTreeCoreParams& Base, float TargetHeightCm);
 } // namespace PFT

@@ -106,6 +106,25 @@ UStaticMesh* UProceduralTreeEditorLibrary::BakeSingleSpeciesTree(
 	return Res.bSuccess ? Res.BakedStaticMesh.Get() : nullptr;
 }
 
+UStaticMesh* UProceduralTreeEditorLibrary::GenerateAndBakeMythicWonderTree(
+	ETreeSpeciesPresetBP WonderPreset,
+	int32 Seed,
+	float TargetHeightMeters,
+	const FString& OutputPackageFolder,
+	const FString& BaseAssetName)
+{
+	PFT::FTreeCoreParams Params = PFT::MakePresetParams(static_cast<PFT::ETreeSpeciesPreset>(WonderPreset));
+	if (TargetHeightMeters > 1.0f)
+	{
+		Params = PFT::ScaleTreeParamsToHeight(Params, TargetHeightMeters * 100.0f);
+	}
+	const FString ResolvedName = BaseAssetName.IsEmpty()
+		? FString::Printf(TEXT("MythicWonder_P%d_S%d"), static_cast<int32>(WonderPreset), Seed)
+		: BaseAssetName;
+	const FTreeBakeResult Res = FTreeStaticMeshExporter::BakeSingleTreeAsset(nullptr, Params, Seed, OutputPackageFolder, ResolvedName);
+	return Res.bSuccess ? Res.BakedStaticMesh.Get() : nullptr;
+}
+
 UTreeVariantPoolAsset* UProceduralTreeEditorLibrary::BakeSpeciesVariantPool(
 	UTreeSpeciesDataAsset* SpeciesAsset,
 	int32 VariantCount,

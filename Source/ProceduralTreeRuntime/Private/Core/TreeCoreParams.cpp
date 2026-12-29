@@ -1304,6 +1304,478 @@ namespace PFT
 			P.Phenology.SnowRetentionFactor = 1.25f;
 			break;
 		}
+		case ETreeSpeciesPreset::GoldenSacredErdtree:
+		{
+			// Golden Sacred Erdtree (黄金圣树 / 奇观世界树):
+			// 135m-tall colossal braided cathedral trunk with walkable hollow golden root-arches,
+			// burnished bronze-gold fluted bark glowing with molten solar spirit veins, sweeping vaulted boughs,
+			// billowing luminous golden foliage clouds, hanging golden light-curtains & orbiting golden runic orbs!
+			P.Architecture = ETreeArchitectureModel::GoldenErdtreeWonder;
+			P.AgeNormalized = 0.98f;
+			P.SelfPruningStrength = 0.0f;
+
+			P.Trunk.TreeHeightCm = 13500.0f; // 135m default world-wonder landmark (scalable up to 1000m!)
+			P.Trunk.BaseRadiusCm = 820.0f;   // 8.2m monument base radius (~16.4m braided cathedral base)
+			P.Trunk.CrownBaseRatio = 0.44f;
+			P.Trunk.MainStemCount = 4;
+			P.Trunk.PipeModelExponent = 2.15f;
+			P.Trunk.MinTipRadiusCm = 14.0f;
+			P.Trunk.TrunkTwistDeg = 110.0f;
+			P.Trunk.TrunkGnarliness = 0.24f;
+			P.Trunk.KnotBumpStrength = 0.28f;
+			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::NaturalForking;
+			P.Trunk.BarkStyle = EBarkTextureStyle::FibrousAncient;
+			P.Trunk.BarkUVTilingPerMeter = 0.22f;
+			P.Trunk.BarkBaseColor = {0.34f, 0.23f, 0.095f}; // Warm burnished antique bronze-gold bark
+			P.Trunk.MossColor = {0.26f, 0.19f, 0.05f};
+			P.Trunk.BarkMossHeightRatio = 0.08f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 8;
+			P.Root.FlareHeightRatio = 0.20f;
+			P.Root.FlareRadiusMultiplier = 1.75f;
+			P.Root.ButtressRidgeSharpness = 0.80f;
+			P.Root.RootNoiseAmplitude = 0.18f;
+			P.Root.SurfaceRootCount = 10;
+			P.Root.SurfaceRootReachMultiplier = 4.2f;
+			P.Root.TerrainRootExtensionCm = 650.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 7400.0f; // ~148m dramatic golden crown diameter
+			P.Crown.CrownHeightCm = 8200.0f;
+			P.Crown.SubCrownLobeCount = 9;
+			P.Crown.WhorlTierCount = 5;
+			P.Crown.StepLengthCm = 420.0f;
+
+			P.Levels[0].LOD0RadialSegments = 22;
+			P.Levels[1].BranchDensity = 1.0f;
+			P.Levels[1].SplitAngleDeg = 46.0f;
+			P.Levels[1].LOD0RadialSegments = 14;
+			P.Levels[2].BranchDensity = 1.0f;
+			P.Levels[2].LOD0RadialSegments = 9;
+			P.Levels[3].BranchDensity = 1.0f;
+			P.Levels[3].LOD0RadialSegments = 6;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::GinkgoFanSprig;
+			P.Foliage.LeavesPerNode = 7;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 780.0f;
+			P.Foliage.LeafWidthCm = 720.0f;
+			P.Foliage.LeafCurlAmount = 0.24f;
+			P.Foliage.LeafMidribFold = 0.18f;
+			P.Foliage.CanopyNormalTransferWeight = 0.72f;
+			P.Foliage.FoliageDensity = 1.18f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.88f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.18f;
+			P.Foliage.CrownAiriness = 0.08f;
+			P.Foliage.MinLightExposureForLeaves = 0.05f;
+			P.Foliage.BlossomFruitRatio = 0.0f;
+			P.Foliage.BlossomSizeCm = 110.0f;
+			P.Foliage.SummerLeafColor = {0.96f, 0.64f, 0.10f};
+			P.Foliage.SpringLeafColor = {1.00f, 0.76f, 0.18f};
+			P.Foliage.AutumnLeafColor = {0.98f, 0.54f, 0.07f};
+			P.Foliage.BlossomFruitColor = {1.00f, 0.84f, 0.34f};
+
+			P.LOD.PipelineMode = ETreeRenderPipelineMode::NaniteFoliage;
+			P.LOD.NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
+
+			P.Wind.TrunkSwayAmplitude = 0.08f;
+			P.Wind.BranchBendAmplitude = 0.24f;
+			P.Wind.LeafFlutterAmplitude = 0.92f;
+			P.Wind.WPODisableDistanceCm = 18000;
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = -40.0f;
+			P.Phenology.AutumnStartTempC = -40.0f;
+			P.Phenology.LeafDropTempC = -90.0f;
+			P.Phenology.SnowRetentionFactor = 0.12f;
+
+			P.Mythic.bEnableMythicWonder = true;
+			P.Mythic.BraidedTrunkStrandCount = 4;
+			P.Mythic.BraidHelixDegrees = 310.0f;
+			P.Mythic.bRandomizeTwistChirality = true;
+			P.Mythic.HollowCoreRadiusRatio = 1.55f;
+			P.Mythic.RootArchCount = 4;
+			P.Mythic.RootArchHeightRatio = 0.21f;
+			P.Mythic.CloudTierCount = 4;
+			P.Mythic.BarkEmissiveColor = {3.2f, 1.65f, 0.22f};
+			P.Mythic.BarkEmissiveStrength = 1.15f;
+			P.Mythic.BarkMetallic = 0.34f;
+			P.Mythic.SpiritVeinScale = 1.0f;
+			P.Mythic.FoliageMythicAlbedoColor = {0.92f, 0.56f, 0.09f};
+			P.Mythic.FoliageMythicColorMix = 0.95f;
+			P.Mythic.FoliageEmissiveColor = {2.10f, 1.18f, 0.16f};
+			P.Mythic.FoliageEmissiveStrength = 0.62f;
+			P.Mythic.HangingSpiritRibbonCount = 56;
+			P.Mythic.HangingSpiritRibbonLengthCm = 2700.0f;
+			P.Mythic.SpiritOrbCount = 120;
+			P.Mythic.SpiritOrbRadiusCm = 52.0f;
+			P.Mythic.SpiritOrbStyle = 0; // Golden runic orbs
+			P.Mythic.SpiritAuraColor = {1.00f, 0.84f, 0.36f};
+			P.Mythic.SpiritAuraEmissiveColor = {3.6f, 2.25f, 0.45f};
+			P.Mythic.SpiritAuraEmissiveStrength = 2.6f;
+			P.Mythic.SpiritPulseSpeed = 0.65f;
+			break;
+		}
+		case ETreeSpeciesPreset::XianxiaJianmuWorldTree:
+		{
+			// Xianxia Celestial Jianmu (太古建木通天神树):
+			// 155m soaring dragon-coiled jade-bronze world pillar rising into the heavens with 5 dramatic
+			// horizontal immortal cloud-pavilion bough tiers (凌云仙枝), glowing emerald-jade spirit meridians,
+			// serpentine dragon-claw buttress roots, hanging jade-gold spirit curtains & floating jade crystals!
+			P.Architecture = ETreeArchitectureModel::XianxiaJianmuSpire;
+			P.AgeNormalized = 1.0f;
+			P.SelfPruningStrength = 0.0f;
+
+			P.Trunk.TreeHeightCm = 15500.0f; // 155m sky-piercing Xianxia world-pillar!
+			P.Trunk.BaseRadiusCm = 760.0f;
+			P.Trunk.CrownBaseRatio = 0.32f;
+			P.Trunk.MainStemCount = 3;
+			P.Trunk.PipeModelExponent = 2.12f;
+			P.Trunk.MinTipRadiusCm = 14.0f;
+			P.Trunk.TrunkTwistDeg = 145.0f;
+			P.Trunk.TrunkGnarliness = 0.32f;
+			P.Trunk.KnotBumpStrength = 0.30f;
+			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::SweepingHorizontal;
+			P.Trunk.BarkStyle = EBarkTextureStyle::PlatedConifer;
+			P.Trunk.BarkUVTilingPerMeter = 0.22f;
+			P.Trunk.BarkBaseColor = {0.11f, 0.14f, 0.13f}; // Ancient weathered dark bronze-jade bark
+			P.Trunk.MossColor = {0.06f, 0.22f, 0.14f};
+			P.Trunk.BarkMossHeightRatio = 0.32f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 9;
+			P.Root.FlareHeightRatio = 0.19f;
+			P.Root.FlareRadiusMultiplier = 1.85f;
+			P.Root.ButtressRidgeSharpness = 0.86f;
+			P.Root.RootNoiseAmplitude = 0.20f;
+			P.Root.SurfaceRootCount = 12;
+			P.Root.SurfaceRootReachMultiplier = 4.6f;
+			P.Root.TerrainRootExtensionCm = 700.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Conical;
+			P.Crown.CrownRadiusCm = 6800.0f;
+			P.Crown.CrownHeightCm = 10800.0f;
+			P.Crown.SubCrownLobeCount = 8;
+			P.Crown.WhorlTierCount = 5;
+			P.Crown.StepLengthCm = 440.0f;
+
+			P.Levels[0].LOD0RadialSegments = 22;
+			P.Levels[1].BranchDensity = 1.0f;
+			P.Levels[1].SplitAngleDeg = 76.0f;
+			P.Levels[1].LOD0RadialSegments = 14;
+			P.Levels[2].BranchDensity = 1.0f;
+			P.Levels[2].LOD0RadialSegments = 9;
+			P.Levels[3].BranchDensity = 1.0f;
+			P.Levels[3].LOD0RadialSegments = 6;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::ConiferNeedleCluster;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::PineNeedleFan;
+			P.Foliage.LeavesPerNode = 7;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 860.0f;
+			P.Foliage.LeafWidthCm = 800.0f;
+			P.Foliage.LeafCurlAmount = 0.18f;
+			P.Foliage.LeafMidribFold = 0.16f;
+			P.Foliage.CanopyNormalTransferWeight = 0.72f;
+			P.Foliage.FoliageDensity = 1.24f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.90f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.18f;
+			P.Foliage.CrownAiriness = 0.06f;
+			P.Foliage.MinLightExposureForLeaves = 0.04f;
+			P.Foliage.BlossomFruitRatio = 0.0f;
+			P.Foliage.BlossomSizeCm = 120.0f;
+			P.Foliage.SummerLeafColor = {0.06f, 0.42f, 0.30f}; // Deep immortal celadon-emerald jade
+			P.Foliage.SpringLeafColor = {0.10f, 0.52f, 0.36f};
+			P.Foliage.AutumnLeafColor = {0.08f, 0.44f, 0.32f};
+			P.Foliage.BlossomFruitColor = {0.42f, 0.98f, 0.78f};
+
+			P.LOD.PipelineMode = ETreeRenderPipelineMode::NaniteFoliage;
+			P.LOD.NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
+
+			P.Wind.TrunkSwayAmplitude = 0.06f;
+			P.Wind.BranchBendAmplitude = 0.22f;
+			P.Wind.LeafFlutterAmplitude = 0.85f;
+			P.Wind.WPODisableDistanceCm = 20000;
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = -40.0f;
+			P.Phenology.AutumnStartTempC = -40.0f;
+			P.Phenology.LeafDropTempC = -90.0f;
+			P.Phenology.SnowRetentionFactor = 0.45f;
+
+			P.Mythic.bEnableMythicWonder = true;
+			P.Mythic.BraidedTrunkStrandCount = 3;
+			P.Mythic.BraidHelixDegrees = 380.0f;
+			P.Mythic.bRandomizeTwistChirality = true;
+			P.Mythic.HollowCoreRadiusRatio = 1.35f;
+			P.Mythic.RootArchCount = 3;
+			P.Mythic.RootArchHeightRatio = 0.17f;
+			P.Mythic.CloudTierCount = 5;
+			P.Mythic.BarkEmissiveColor = {0.22f, 2.55f, 1.75f}; // Flowing celestial jade-turquoise spirit veins!
+			P.Mythic.BarkEmissiveStrength = 1.25f;
+			P.Mythic.BarkMetallic = 0.16f;
+			P.Mythic.SpiritVeinScale = 1.15f;
+			P.Mythic.FoliageMythicAlbedoColor = {0.07f, 0.42f, 0.30f};
+			P.Mythic.FoliageMythicColorMix = 0.88f;
+			P.Mythic.FoliageEmissiveColor = {0.18f, 1.40f, 0.98f};
+			P.Mythic.FoliageEmissiveStrength = 0.38f;
+			P.Mythic.HangingSpiritRibbonCount = 60;
+			P.Mythic.HangingSpiritRibbonLengthCm = 2900.0f;
+			P.Mythic.SpiritOrbCount = 128;
+			P.Mythic.SpiritOrbRadiusCm = 62.0f;
+			P.Mythic.SpiritOrbStyle = 1; // Faceted celestial jade crystals
+			P.Mythic.SpiritAuraColor = {0.58f, 1.00f, 0.82f};
+			P.Mythic.SpiritAuraEmissiveColor = {0.72f, 3.10f, 2.35f};
+			P.Mythic.SpiritAuraEmissiveStrength = 2.45f;
+			P.Mythic.SpiritPulseSpeed = 0.55f;
+			break;
+		}
+		case ETreeSpeciesPreset::ImmortalSpiritPeachTree:
+		{
+			// Yaochi Immortal Spirit Peach / Moon-Blossom Sacred Tree (瑶池仙桃/灵樱神树):
+			// 98m romantic sculptural arching twin/triple gnarled mahogany-silver trunk over a shrine arch,
+			// billowing luminous pearlescent peach-pink blossom clouds, cascading blossom-curtain waterfalls
+			// & glowing warm amber-gold Immortal Spirit Peaches (千年蟠桃)!
+			P.Architecture = ETreeArchitectureModel::ImmortalSpiritPeach;
+			P.AgeNormalized = 0.96f;
+			P.SelfPruningStrength = 0.0f;
+
+			P.Trunk.TreeHeightCm = 9800.0f; // 98m monumental immortal peach sanctuary tree
+			P.Trunk.BaseRadiusCm = 680.0f;
+			P.Trunk.CrownBaseRatio = 0.38f;
+			P.Trunk.MainStemCount = 3;
+			P.Trunk.PipeModelExponent = 2.16f;
+			P.Trunk.MinTipRadiusCm = 12.0f;
+			P.Trunk.TrunkTwistDeg = 95.0f;
+			P.Trunk.TrunkGnarliness = 0.36f;
+			P.Trunk.KnotBumpStrength = 0.24f;
+			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::TwistedGnarled;
+			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
+			P.Trunk.BarkStyle = EBarkTextureStyle::CherryLenticel;
+			P.Trunk.BarkUVTilingPerMeter = 0.26f;
+			P.Trunk.BarkBaseColor = {0.16f, 0.085f, 0.095f}; // Deep ancient rose-mahogany / obsidian-plum bark
+			P.Trunk.MossColor = {0.22f, 0.12f, 0.16f};
+			P.Trunk.BarkMossHeightRatio = 0.14f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 7;
+			P.Root.FlareHeightRatio = 0.18f;
+			P.Root.FlareRadiusMultiplier = 1.72f;
+			P.Root.ButtressRidgeSharpness = 0.72f;
+			P.Root.RootNoiseAmplitude = 0.18f;
+			P.Root.SurfaceRootCount = 9;
+			P.Root.SurfaceRootReachMultiplier = 4.0f;
+			P.Root.TerrainRootExtensionCm = 550.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 6900.0f; // Wide ~138m sweeping immortal blossom dome
+			P.Crown.CrownHeightCm = 6200.0f;
+			P.Crown.SubCrownLobeCount = 8;
+			P.Crown.WhorlTierCount = 4;
+			P.Crown.StepLengthCm = 360.0f;
+
+			P.Levels[0].LOD0RadialSegments = 22;
+			P.Levels[1].BranchDensity = 1.0f;
+			P.Levels[1].SplitAngleDeg = 56.0f;
+			P.Levels[1].LOD0RadialSegments = 14;
+			P.Levels[2].BranchDensity = 1.0f;
+			P.Levels[2].LOD0RadialSegments = 9;
+			P.Levels[3].BranchDensity = 1.0f;
+			P.Levels[3].LOD0RadialSegments = 6;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::SakuraBlossomSprig;
+			P.Foliage.LeavesPerNode = 7;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 740.0f;
+			P.Foliage.LeafWidthCm = 680.0f;
+			P.Foliage.LeafCurlAmount = 0.24f;
+			P.Foliage.LeafMidribFold = 0.16f;
+			P.Foliage.CanopyNormalTransferWeight = 0.76f;
+			P.Foliage.FoliageDensity = 1.24f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.90f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.18f;
+			P.Foliage.CrownAiriness = 0.06f;
+			P.Foliage.MinLightExposureForLeaves = 0.04f;
+			P.Foliage.BlossomFruitRatio = 0.0f;
+			P.Foliage.BlossomSizeCm = 110.0f;
+			P.Foliage.SummerLeafColor = {0.98f, 0.56f, 0.70f};
+			P.Foliage.SpringLeafColor = {1.00f, 0.68f, 0.78f};
+			P.Foliage.AutumnLeafColor = {0.96f, 0.52f, 0.64f};
+			P.Foliage.BlossomFruitColor = {1.00f, 0.72f, 0.42f};
+
+			P.LOD.PipelineMode = ETreeRenderPipelineMode::NaniteFoliage;
+			P.LOD.NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
+
+			P.Wind.TrunkSwayAmplitude = 0.09f;
+			P.Wind.BranchBendAmplitude = 0.28f;
+			P.Wind.LeafFlutterAmplitude = 1.05f;
+			P.Wind.WPODisableDistanceCm = 16000;
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = -40.0f;
+			P.Phenology.AutumnStartTempC = -40.0f;
+			P.Phenology.LeafDropTempC = -90.0f;
+			P.Phenology.SnowRetentionFactor = 0.15f;
+
+			P.Mythic.bEnableMythicWonder = true;
+			P.Mythic.BraidedTrunkStrandCount = 3;
+			P.Mythic.BraidHelixDegrees = 240.0f;
+			P.Mythic.bRandomizeTwistChirality = true;
+			P.Mythic.HollowCoreRadiusRatio = 1.48f;
+			P.Mythic.RootArchCount = 3;
+			P.Mythic.RootArchHeightRatio = 0.22f;
+			P.Mythic.CloudTierCount = 3;
+			P.Mythic.BarkEmissiveColor = {2.6f, 0.78f, 1.18f}; // Warm rose-gold spirit veins
+			P.Mythic.BarkEmissiveStrength = 0.95f;
+			P.Mythic.BarkMetallic = 0.12f;
+			P.Mythic.SpiritVeinScale = 1.05f;
+			P.Mythic.FoliageMythicAlbedoColor = {0.96f, 0.50f, 0.66f};
+			P.Mythic.FoliageMythicColorMix = 0.82f;
+			P.Mythic.FoliageEmissiveColor = {1.75f, 0.72f, 1.05f};
+			P.Mythic.FoliageEmissiveStrength = 0.42f;
+			P.Mythic.HangingSpiritRibbonCount = 64;
+			P.Mythic.HangingSpiritRibbonLengthCm = 2400.0f;
+			P.Mythic.SpiritOrbCount = 110;
+			P.Mythic.SpiritOrbRadiusCm = 54.0f;
+			P.Mythic.SpiritOrbStyle = 2; // Glowing Immortal Spirit Peaches!
+			P.Mythic.SpiritAuraColor = {1.00f, 0.76f, 0.56f};
+			P.Mythic.SpiritAuraEmissiveColor = {3.2f, 1.55f, 1.25f};
+			P.Mythic.SpiritAuraEmissiveStrength = 2.35f;
+			P.Mythic.SpiritPulseSpeed = 0.60f;
+			break;
+		}
+		case ETreeSpeciesPreset::AstralSpiritWorldTree:
+		{
+			// Astral Spirit World Tree (苍穹星灵圣树 / 幽冥碧晶古树):
+			// 122m moonlight-silver hollow lantern-cage braided trunk (5 sweeping strands), vivid cyan-sapphire
+			// bioluminescent spirit veins, sweeping weeping starlight fountain arches, ethereal cerulean canopy,
+			// cascading glowing starlight curtains & hovering faceted astral spirit crystals!
+			P.Architecture = ETreeArchitectureModel::AstralCrystalWorldTree;
+			P.AgeNormalized = 0.98f;
+			P.SelfPruningStrength = 0.0f;
+
+			P.Trunk.TreeHeightCm = 12200.0f; // 122m ethereal astral sanctuary world tree
+			P.Trunk.BaseRadiusCm = 790.0f;
+			P.Trunk.CrownBaseRatio = 0.42f;
+			P.Trunk.MainStemCount = 5;
+			P.Trunk.PipeModelExponent = 2.15f;
+			P.Trunk.MinTipRadiusCm = 13.0f;
+			P.Trunk.TrunkTwistDeg = 135.0f;
+			P.Trunk.TrunkGnarliness = 0.28f;
+			P.Trunk.KnotBumpStrength = 0.22f;
+			P.Trunk.LOD0RadialSegments = 22;
+			P.Trunk.TrunkProfile = ETrunkProfileStyle::FlutedColumnar;
+			P.Trunk.BranchForm = EBranchFormStyle::DroopingArch;
+			P.Trunk.BarkStyle = EBarkTextureStyle::WeatheredDeadwood;
+			P.Trunk.BarkUVTilingPerMeter = 0.24f;
+			P.Trunk.BarkBaseColor = {0.42f, 0.48f, 0.62f}; // Pale moonlit silver-alabaster & starlight indigo bark
+			P.Trunk.MossColor = {0.08f, 0.24f, 0.34f};
+			P.Trunk.BarkMossHeightRatio = 0.16f;
+
+			P.Root.bEnableRootFlare = true;
+			P.Root.ButtressCount = 8;
+			P.Root.FlareHeightRatio = 0.20f;
+			P.Root.FlareRadiusMultiplier = 1.75f;
+			P.Root.ButtressRidgeSharpness = 0.78f;
+			P.Root.RootNoiseAmplitude = 0.16f;
+			P.Root.SurfaceRootCount = 10;
+			P.Root.SurfaceRootReachMultiplier = 4.3f;
+			P.Root.TerrainRootExtensionCm = 620.0f;
+
+			P.Crown.Shape = ECrownEnvelopeShape::Umbrella;
+			P.Crown.CrownRadiusCm = 7200.0f;
+			P.Crown.CrownHeightCm = 7400.0f;
+			P.Crown.SubCrownLobeCount = 9;
+			P.Crown.WhorlTierCount = 5;
+			P.Crown.StepLengthCm = 390.0f;
+
+			P.Levels[0].LOD0RadialSegments = 22;
+			P.Levels[1].BranchDensity = 1.0f;
+			P.Levels[1].SplitAngleDeg = 58.0f;
+			P.Levels[1].LOD0RadialSegments = 14;
+			P.Levels[2].BranchDensity = 1.0f;
+			P.Levels[2].LOD0RadialSegments = 9;
+			P.Levels[3].BranchDensity = 1.0f;
+			P.Levels[3].LOD0RadialSegments = 6;
+
+			P.Foliage.bGenerateFoliage = true;
+			P.Foliage.Phyllotaxis = EPhyllotaxisMode::SpiralGoldenAngle;
+			P.Foliage.GeometryMode = ELeafGeometryMode::BotanicalSprigCluster;
+			P.Foliage.SprigStyle = EFoliageSprigStyle::BanyanLaurelSprig;
+			P.Foliage.LeavesPerNode = 7;
+			P.Foliage.MinFoliageBranchLevel = 2;
+			P.Foliage.LeafLengthCm = 760.0f;
+			P.Foliage.LeafWidthCm = 690.0f;
+			P.Foliage.LeafCurlAmount = 0.28f;
+			P.Foliage.LeafMidribFold = 0.18f;
+			P.Foliage.CanopyNormalTransferWeight = 0.74f;
+			P.Foliage.FoliageDensity = 1.20f;
+			P.Foliage.FoliageDensityMinMultiplier = 0.88f;
+			P.Foliage.FoliageDensityMaxMultiplier = 1.18f;
+			P.Foliage.CrownAiriness = 0.08f;
+			P.Foliage.MinLightExposureForLeaves = 0.05f;
+			P.Foliage.BlossomFruitRatio = 0.0f;
+			P.Foliage.BlossomSizeCm = 115.0f;
+			P.Foliage.SummerLeafColor = {0.14f, 0.56f, 0.92f};
+			P.Foliage.SpringLeafColor = {0.24f, 0.72f, 0.98f};
+			P.Foliage.AutumnLeafColor = {0.32f, 0.44f, 0.96f};
+			P.Foliage.BlossomFruitColor = {0.58f, 0.94f, 1.00f};
+
+			P.LOD.PipelineMode = ETreeRenderPipelineMode::NaniteFoliage;
+			P.LOD.NaniteShapePreservation = ENanitePreservationChoice::Voxelize;
+
+			P.Wind.TrunkSwayAmplitude = 0.08f;
+			P.Wind.BranchBendAmplitude = 0.26f;
+			P.Wind.LeafFlutterAmplitude = 1.00f;
+			P.Wind.WPODisableDistanceCm = 18000;
+
+			P.Phenology.bIsEvergreen = true;
+			P.Phenology.BudburstTempC = -40.0f;
+			P.Phenology.AutumnStartTempC = -40.0f;
+			P.Phenology.LeafDropTempC = -90.0f;
+			P.Phenology.SnowRetentionFactor = 0.25f;
+
+			P.Mythic.bEnableMythicWonder = true;
+			P.Mythic.BraidedTrunkStrandCount = 5;
+			P.Mythic.BraidHelixDegrees = 330.0f;
+			P.Mythic.bRandomizeTwistChirality = true;
+			P.Mythic.HollowCoreRadiusRatio = 1.85f; // Wide dramatic luminous lantern-cage cathedral hollow!
+			P.Mythic.RootArchCount = 5;
+			P.Mythic.RootArchHeightRatio = 0.24f;
+			P.Mythic.CloudTierCount = 4;
+			P.Mythic.BarkEmissiveColor = {0.26f, 1.95f, 3.85f}; // Radiant astral sapphire-cyan veins!
+			P.Mythic.BarkEmissiveStrength = 1.30f;
+			P.Mythic.BarkMetallic = 0.24f;
+			P.Mythic.SpiritVeinScale = 1.10f;
+			P.Mythic.FoliageMythicAlbedoColor = {0.12f, 0.54f, 0.92f};
+			P.Mythic.FoliageMythicColorMix = 0.94f;
+			P.Mythic.FoliageEmissiveColor = {0.26f, 1.38f, 2.55f};
+			P.Mythic.FoliageEmissiveStrength = 0.56f;
+			P.Mythic.HangingSpiritRibbonCount = 78; // Dense glowing starlight veil draping the entire perimeter!
+			P.Mythic.HangingSpiritRibbonLengthCm = 3200.0f;
+			P.Mythic.SpiritOrbCount = 140;
+			P.Mythic.SpiritOrbRadiusCm = 58.0f;
+			P.Mythic.SpiritOrbStyle = 1; // Faceted luminous astral crystals
+			P.Mythic.SpiritAuraColor = {0.62f, 0.95f, 1.00f};
+			P.Mythic.SpiritAuraEmissiveColor = {0.72f, 2.70f, 4.20f};
+			P.Mythic.SpiritAuraEmissiveStrength = 2.85f;
+			P.Mythic.SpiritPulseSpeed = 0.72f;
+			break;
+		}
 		}
 
 		return P;
@@ -1341,6 +1813,35 @@ namespace PFT
 				Base.Levels[static_cast<size_t>(L)].GravitropismDroop * Lerp(0.48f, 1.32f, Age),
 				0.0f, 0.85f);
 		}
+		return Out;
+	}
+
+	FTreeCoreParams ScaleTreeParamsToHeight(const FTreeCoreParams& Base, float TargetHeightCm)
+	{
+		if (TargetHeightCm <= 100.0f || Base.Trunk.TreeHeightCm <= 10.0f)
+		{
+			return Base;
+		}
+		FTreeCoreParams Out = Base;
+		const float S = Clamp(TargetHeightCm / Base.Trunk.TreeHeightCm, 0.15f, 12.0f);
+		Out.Trunk.TreeHeightCm = Base.Trunk.TreeHeightCm * S;
+		Out.Trunk.BaseRadiusCm = Base.Trunk.BaseRadiusCm * S;
+		Out.Trunk.MinTipRadiusCm = std::max(0.45f, Base.Trunk.MinTipRadiusCm * S);
+		Out.Trunk.BarkUVTilingPerMeter = Clamp(Base.Trunk.BarkUVTilingPerMeter / std::pow(S, 0.45f), 0.06f, 2.5f);
+		Out.Root.TerrainRootExtensionCm = Base.Root.TerrainRootExtensionCm * S;
+		Out.Crown.CrownRadiusCm = Base.Crown.CrownRadiusCm * S;
+		Out.Crown.CrownHeightCm = Base.Crown.CrownHeightCm * S;
+		Out.Crown.StepLengthCm = std::max(14.0f, Base.Crown.StepLengthCm * S);
+		Out.Crown.AttractionRadiusCm = Base.Crown.AttractionRadiusCm * S;
+		Out.Crown.KillRadiusCm = Base.Crown.KillRadiusCm * S;
+		Out.Foliage.LeafLengthCm = Base.Foliage.LeafLengthCm * S;
+		Out.Foliage.LeafWidthCm = Base.Foliage.LeafWidthCm * S;
+		Out.Foliage.WeepingCurtainLengthCm = Base.Foliage.WeepingCurtainLengthCm * S;
+		Out.Foliage.BlossomSizeCm = Base.Foliage.BlossomSizeCm * S;
+		Out.Mythic.HangingSpiritRibbonLengthCm = Base.Mythic.HangingSpiritRibbonLengthCm * S;
+		Out.Mythic.SpiritOrbRadiusCm = Base.Mythic.SpiritOrbRadiusCm * S;
+		Out.Mythic.SpiritVeinScale = Clamp(Base.Mythic.SpiritVeinScale / std::pow(S, 0.45f), 0.18f, 4.0f);
+		Out.Wind.WPODisableDistanceCm = static_cast<int32_t>(std::round(static_cast<float>(Base.Wind.WPODisableDistanceCm) * std::max(1.0f, S)));
 		return Out;
 	}
 } // namespace PFT

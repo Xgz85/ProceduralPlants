@@ -705,6 +705,100 @@ static void TestNanite3DMicroClusterOakAndSakura()
 	}
 }
 
+static void TestMythicColossalWonderTrees()
+{
+	struct FWonderSpec
+	{
+		PFT::ETreeSpeciesPreset Preset;
+		const char* Name;
+		float MinHeightM;
+	};
+	const FWonderSpec Wonders[] = {
+		{PFT::ETreeSpeciesPreset::GoldenSacredErdtree,     "GoldenSacredErdtree",     110.0f},
+		{PFT::ETreeSpeciesPreset::XianxiaJianmuWorldTree,  "XianxiaJianmuWorldTree",  130.0f},
+		{PFT::ETreeSpeciesPreset::ImmortalSpiritPeachTree, "ImmortalSpiritPeachTree",  80.0f},
+		{PFT::ETreeSpeciesPreset::AstralSpiritWorldTree,   "AstralSpiritWorldTree",   100.0f},
+	};
+
+	for (const FWonderSpec& W : Wonders)
+	{
+		const PFT::FTreeCoreParams Params = PFT::MakePresetParams(W.Preset);
+		assert(PFT::IsMythicWonderArchitecture(Params.Architecture));
+		assert(Params.Mythic.bEnableMythicWonder);
+		assert(Params.Phenology.bIsEvergreen);
+		assert(Params.Mythic.BarkEmissiveStrength > 0.5f);
+		assert(Params.Mythic.FoliageEmissiveStrength > 0.2f);
+		assert(Params.Mythic.SpiritAuraEmissiveStrength > 1.0f);
+
+		const PFT::FTreeSkeleton SkelA = PFT::FTreeSkeletonGenerator::Generate(Params, 7777ULL);
+		const PFT::FTreeMeshData MeshA = PFT::FTreeMeshBuilder::BuildLOD0(SkelA, Params, 7777ULL);
+
+		assert(SkelA.GetNodeCount() > 300);
+		assert(SkelA.MythicRootArchChainCount >= 3);
+		assert(SkelA.MythicSpiritRibbonChainCount >= 16);
+		assert(SkelA.SpiritAnchors.size() >= 60);
+		assert(MeshA.Bounds.Max.Z >= W.MinHeightM * 100.0f);
+		assert(MeshA.LeafInstanceCount > 600);
+		assert(MeshA.BlossomInstanceCount > 80);
+
+		bool bHasBark = false, bHasFoliage = false, bHasSpirit = false;
+		for (const PFT::FTreeMeshSection& Sec : MeshA.Sections)
+		{
+			if (Sec.MaterialSlot == static_cast<int32_t>(PFT::ETreeMaterialSlot::Bark) && !Sec.Indices.empty()) bHasBark = true;
+			if (Sec.MaterialSlot == static_cast<int32_t>(PFT::ETreeMaterialSlot::Foliage) && !Sec.Indices.empty()) bHasFoliage = true;
+			if (Sec.MaterialSlot == static_cast<int32_t>(PFT::ETreeMaterialSlot::BlossomFruit) && !Sec.Indices.empty()) bHasSpirit = true;
+			assert(Sec.Indices.size() % 3 == 0);
+			for (const PFT::FTreeVertex& V : Sec.Vertices)
+			{
+				assert(V.Position.IsFinite());
+				assert(V.Normal.IsFinite());
+				assert(std::fabs(V.Normal.Length() - 1.0f) < 2e-2f);
+			}
+			for (uint32_t Idx : Sec.Indices)
+			{
+				assert(Idx < Sec.Vertices.size());
+			}
+		}
+		assert(bHasBark && bHasFoliage && bHasSpirit);
+
+		// Verify 100% determinism for identical seed
+		const PFT::FTreeSkeleton SkelA2 = PFT::FTreeSkeletonGenerator::Generate(Params, 7777ULL);
+		const PFT::FTreeMeshData MeshA2 = PFT::FTreeMeshBuilder::BuildLOD0(SkelA2, Params, 7777ULL);
+		assert(MeshA.GetTotalVertexCount() == MeshA2.GetTotalVertexCount());
+		assert(MeshA.GetTotalTriangleCount() == MeshA2.GetTotalTriangleCount());
+		assert((MeshA.Bounds.Max - MeshA2.Bounds.Max).Length() < 1e-3f);
+
+		// Verify genuine structural & silhouette variation for a different seed
+		const PFT::FTreeSkeleton SkelB = PFT::FTreeSkeletonGenerator::Generate(Params, 9901ULL);
+		const PFT::FTreeMeshData MeshB = PFT::FTreeMeshBuilder::BuildLOD0(SkelB, Params, 9901ULL);
+		const float CanopyCenterDelta = (SkelA.CanopyCenter - SkelB.CanopyCenter).Length();
+		const float BoundsDelta = (MeshA.Bounds.Max - MeshB.Bounds.Max).Length() + (MeshA.Bounds.Min - MeshB.Bounds.Min).Length();
+		assert(CanopyCenterDelta > 15.0f || BoundsDelta > 150.0f);
+
+		std::cout << "  MythicWonder [" << W.Name << "]: height=" << (MeshA.Bounds.Max.Z * 0.01f)
+		          << "m, span=" << (std::max(MeshA.Bounds.Max.X - MeshA.Bounds.Min.X, MeshA.Bounds.Max.Y - MeshA.Bounds.Min.Y) * 0.01f)
+		          << "m, tris=" << MeshA.GetTotalTriangleCount()
+		          << ", arches=" << SkelA.MythicRootArchChainCount
+		          << ", ribbons=" << SkelA.MythicSpiritRibbonChainCount
+		          << ", orbs=" << SkelA.SpiritAnchors.size()
+		          << ", seedDelta=" << (BoundsDelta * 0.01f) << "m\n";
+	}
+
+	// Verify ScaleTreeParamsToHeight scales cleanly (e.g. 260m titan Golden Erdtree)
+	const PFT::FTreeCoreParams BaseErdtree = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::GoldenSacredErdtree);
+	const PFT::FTreeCoreParams TitanErdtree = PFT::ScaleTreeParamsToHeight(BaseErdtree, 26000.0f);
+	const PFT::FTreeSkeleton TitanSkel = PFT::FTreeSkeletonGenerator::Generate(TitanErdtree, 7777ULL);
+	assert(TitanSkel.Bounds.Max.Z > 22000.0f && TitanSkel.Bounds.Max.Z < 34000.0f);
+
+	// Verify realistic species remain 100% untouched (zero mythic emissive/recolor leakage)
+	const PFT::FTreeCoreParams RealisticOak = PFT::MakePresetParams(PFT::ETreeSpeciesPreset::BroadleafOak);
+	assert(!RealisticOak.Mythic.bEnableMythicWonder);
+	assert(RealisticOak.Mythic.BarkEmissiveStrength == 0.0f);
+	assert(RealisticOak.Mythic.FoliageEmissiveStrength == 0.0f);
+	assert(RealisticOak.Mythic.FoliageMythicColorMix == 0.0f);
+	assert(RealisticOak.Mythic.BarkMetallic == 0.0f);
+}
+
 int main()
 {
 	TestMathAndRng();
@@ -717,6 +811,7 @@ int main()
 	TestLargeScaleForestScatter50k();
 	TestRandomLeafDensityTwigsAndWindCoherence();
 	TestNanite3DMicroClusterOakAndSakura();
-	std::cout << "[PASS] v6.0 Nanite3DMicroCluster + ALL TreeCoreTests passed!\n";
+	TestMythicColossalWonderTrees();
+	std::cout << "[PASS] v6.1 MythicColossalWonders + Nanite3DMicroCluster + ALL TreeCoreTests passed!\n";
 	return 0;
 }

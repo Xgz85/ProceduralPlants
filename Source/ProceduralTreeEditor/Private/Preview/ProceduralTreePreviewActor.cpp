@@ -390,18 +390,29 @@ void AProceduralTreePreviewActor::ApplyGeneratedMeshOnGameThread(
 					if (bIsBarkSlot)
 					{
 						const PFT::Vec3 RefCol = PFT::FBotanicalTextureSynthesizer::GetBarkStyleReferenceColor(LiveParams.Trunk.BarkStyle);
+						const float TintMin = LiveParams.Mythic.bEnableMythicWonder ? 0.22f : 0.45f;
+						const float TintMax = LiveParams.Mythic.bEnableMythicWonder ? 2.60f : 1.75f;
 						MID->SetVectorParameterValue(TEXT("BaseAlbedoColor"), FLinearColor(
-							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), 0.45f, 1.75f),
-							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), 0.45f, 1.75f),
-							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), 0.45f, 1.75f),
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.X / FMath::Max(0.02f, RefCol.X), TintMin, TintMax),
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Y / FMath::Max(0.02f, RefCol.Y), TintMin, TintMax),
+							FMath::Clamp(LiveParams.Trunk.BarkBaseColor.Z / FMath::Max(0.02f, RefCol.Z), TintMin, TintMax),
 							1.0f));
 						FLinearColor YoungTwigCol;
 						float YoungTwigRgh = 0.58f;
 						float YoungTwigStr = 0.45f;
 						FTreeAssetFactory::GetYoungTwigBarkParams(LiveParams.Trunk.BarkStyle, YoungTwigCol, YoungTwigRgh, YoungTwigStr);
+						if (LiveParams.Mythic.bEnableMythicWonder) YoungTwigStr = 0.0f;
 						MID->SetVectorParameterValue(TEXT("YoungTwigColor"), YoungTwigCol);
 						MID->SetScalarParameterValue(TEXT("YoungTwigRoughness"), YoungTwigRgh);
 						MID->SetScalarParameterValue(TEXT("YoungTwigStrength"), YoungTwigStr);
+						MID->SetVectorParameterValue(TEXT("BarkEmissiveColor"),
+							FLinearColor(LiveParams.Mythic.BarkEmissiveColor.X, LiveParams.Mythic.BarkEmissiveColor.Y, LiveParams.Mythic.BarkEmissiveColor.Z, 1.0f));
+						MID->SetScalarParameterValue(TEXT("BarkEmissiveStrength"),
+							LiveParams.Mythic.bEnableMythicWonder ? LiveParams.Mythic.BarkEmissiveStrength : 0.0f);
+						MID->SetScalarParameterValue(TEXT("BarkMetallic"),
+							LiveParams.Mythic.bEnableMythicWonder ? LiveParams.Mythic.BarkMetallic : 0.0f);
+						MID->SetScalarParameterValue(TEXT("SpiritVeinScale"), LiveParams.Mythic.SpiritVeinScale);
+						MID->SetScalarParameterValue(TEXT("SpiritPulseSpeed"), LiveParams.Mythic.SpiritPulseSpeed);
 						if (UTexture2D* T = SpeciesAsset->BarkAlbedoTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkAlbedoTex"), T);
 						if (UTexture2D* T = SpeciesAsset->BarkNormalTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("BarkNormalTex"), T);
 						if (UTexture2D* T = SpeciesAsset->BarkORMTex.LoadSynchronous())    MID->SetTextureParameterValue(TEXT("BarkORMTex"), T);
@@ -413,9 +424,32 @@ void AProceduralTreePreviewActor::ApplyGeneratedMeshOnGameThread(
 						MID->SetScalarParameterValue(TEXT("UseAlphaTexture"), bUsesSprig ? 1.0f : 0.0f);
 						MID->SetScalarParameterValue(TEXT("IsPreTintedCard"), PhotoMode);
 						MID->SetScalarParameterValue(TEXT("UseSprigNormalMap"), bUsesSprig ? 1.0f : 0.0f);
+						MID->SetVectorParameterValue(TEXT("MythicAlbedoColor"),
+							FLinearColor(LiveParams.Mythic.FoliageMythicAlbedoColor.X, LiveParams.Mythic.FoliageMythicAlbedoColor.Y, LiveParams.Mythic.FoliageMythicAlbedoColor.Z, 1.0f));
+						MID->SetScalarParameterValue(TEXT("MythicColorMix"),
+							LiveParams.Mythic.bEnableMythicWonder ? LiveParams.Mythic.FoliageMythicColorMix : 0.0f);
+						MID->SetVectorParameterValue(TEXT("FoliageEmissiveColor"),
+							FLinearColor(LiveParams.Mythic.FoliageEmissiveColor.X, LiveParams.Mythic.FoliageEmissiveColor.Y, LiveParams.Mythic.FoliageEmissiveColor.Z, 1.0f));
+						MID->SetScalarParameterValue(TEXT("FoliageEmissiveStrength"),
+							LiveParams.Mythic.bEnableMythicWonder ? LiveParams.Mythic.FoliageEmissiveStrength : 0.0f);
+						MID->SetScalarParameterValue(TEXT("SpiritPulseSpeed"), LiveParams.Mythic.SpiritPulseSpeed);
 						if (UTexture2D* T = SpeciesAsset->FoliageBaseColorAlphaTex.LoadSynchronous()) MID->SetTextureParameterValue(TEXT("FoliageBaseColorAlphaTex"), T);
 						if (UTexture2D* T = SpeciesAsset->FoliageNormalSSSTex.LoadSynchronous())      MID->SetTextureParameterValue(TEXT("FoliageNormalSSSTex"), T);
 						if (UTexture2D* T = SpeciesAsset->FoliageRoughAOTex.LoadSynchronous())        MID->SetTextureParameterValue(TEXT("FoliageRoughAOTex"), T);
+					}
+					else if (bIsBlossomSlot && LiveParams.Mythic.bEnableMythicWonder)
+					{
+						const FLinearColor AuraCol(LiveParams.Mythic.SpiritAuraColor.X, LiveParams.Mythic.SpiritAuraColor.Y, LiveParams.Mythic.SpiritAuraColor.Z, 1.0f);
+						MID->SetVectorParameterValue(TEXT("BaseAlbedoColor"), AuraCol);
+						MID->SetScalarParameterValue(TEXT("UseAlphaTexture"), 0.0f);
+						MID->SetScalarParameterValue(TEXT("IsPreTintedCard"), 1.0f);
+						MID->SetScalarParameterValue(TEXT("UseSprigNormalMap"), 0.0f);
+						MID->SetVectorParameterValue(TEXT("MythicAlbedoColor"), AuraCol);
+						MID->SetScalarParameterValue(TEXT("MythicColorMix"), 1.0f);
+						MID->SetVectorParameterValue(TEXT("FoliageEmissiveColor"),
+							FLinearColor(LiveParams.Mythic.SpiritAuraEmissiveColor.X, LiveParams.Mythic.SpiritAuraEmissiveColor.Y, LiveParams.Mythic.SpiritAuraEmissiveColor.Z, 1.0f));
+						MID->SetScalarParameterValue(TEXT("FoliageEmissiveStrength"), LiveParams.Mythic.SpiritAuraEmissiveStrength);
+						MID->SetScalarParameterValue(TEXT("SpiritPulseSpeed"), LiveParams.Mythic.SpiritPulseSpeed);
 					}
 					PreviewMeshComponent->SetMaterial(SecIdx, MID);
 				}

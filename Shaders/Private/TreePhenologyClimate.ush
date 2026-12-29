@@ -79,8 +79,11 @@ float PFT_ComputePhenologyRetentionMask(
 
 	float BlossomDist = abs(YearPhase - 0.288f);
 	BlossomDist = min(BlossomDist, 1.0f - BlossomDist);
-	float BlossomRetain = saturate(exp(-(BlossomDist * BlossomDist) / (2.0f * 0.055f * 0.055f))
+	float SeasonalBlossomRetain = saturate(exp(-(BlossomDist * BlossomDist) / (2.0f * 0.055f * 0.055f))
 		* smoothstep(BudburstTempC - 4.0f, BudburstTempC + 2.0f, EffectiveTempC) * Vitality);
+	// Evergreen wonders keep Slot-2 spirit ribbons, orbs, crystals & immortal peaches visible year-round;
+	// deciduous species (e.g. SakuraCherry, bIsEvergreen=0) remain strictly spring-blooming!
+	float BlossomRetain = lerp(SeasonalBlossomRetain, lerp(0.35f, 1.0f, saturate(HealthVitality)), bIsEvergreen);
 
 	// Remap threshold to [0.02..0.98] so LeafRetention == 0.0 ALWAYS drops 100% of leaves (even when VertexPhenologyOrder == 0)
 	float Threshold = 0.02f + saturate(VertexPhenologyOrder) * 0.96f;

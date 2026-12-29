@@ -19,6 +19,7 @@
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -374,8 +375,10 @@ namespace
 	{
 		UMaterialEditorOnlyData* Ed = Mat->GetEditorOnlyData();
 		Ed->BaseColor.Expression = nullptr;
+		Ed->Metallic.Expression = nullptr;
 		Ed->Specular.Expression = nullptr;
 		Ed->Roughness.Expression = nullptr;
+		Ed->EmissiveColor.Expression = nullptr;
 		Ed->OpacityMask.Expression = nullptr;
 		Ed->SubsurfaceColor.Expression = nullptr;
 		Ed->Normal.Expression = nullptr;
@@ -828,9 +831,16 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	UMaterialExpressionScalarParameter* P_SnowRet      = AddScalarParam(Mat, TEXT("SnowRetentionFactor"), 0.90f, -740, 90);
 	UMaterialExpressionScalarParameter* P_NormStr      = AddScalarParam(Mat, TEXT("NormalStrength"), 1.18f, -740, 160);
 	UMaterialExpressionScalarParameter* P_Spec         = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.34f, -740, 230);
+	// Optional Mythic Wonder glowing spirit-vein & gilded metallic ridge parameters (0.0 on all realistic botanical trees!)
+	UMaterialExpressionVectorParameter* P_BarkEmissCol = AddVectorParam(Mat, TEXT("BarkEmissiveColor"), FLinearColor(0.0f, 0.0f, 0.0f, 1.0f), -740, 310);
+	UMaterialExpressionScalarParameter* P_BarkEmissStr = AddScalarParam(Mat, TEXT("BarkEmissiveStrength"), 0.0f, -740, 410);
+	UMaterialExpressionScalarParameter* P_BarkMetal    = AddScalarParam(Mat, TEXT("BarkMetallic"), 0.0f, -740, 470);
+	UMaterialExpressionScalarParameter* P_VeinScale    = AddScalarParam(Mat, TEXT("SpiritVeinScale"), 1.0f, -740, 530);
+	UMaterialExpressionScalarParameter* P_PulseSpeed   = AddScalarParam(Mat, TEXT("SpiritPulseSpeed"), 0.65f, -740, 590);
+	UMaterialExpressionTime* TimeExpr                  = AddExpr<UMaterialExpressionTime>(Mat, -740, 660);
 
 	UMaterialExpressionCustom* BarkCustom = AddExpr<UMaterialExpressionCustom>(Mat, -360, -160);
-	BarkCustom->Description = TEXT("PFT_PBRBark_DualMicro_Twig_ContactAO");
+	BarkCustom->Description = TEXT("PFT_PBRBark_DualMicro_Twig_ContactAO_MythicVeins");
 	BarkCustom->OutputType = CMOT_Float3;
 	BarkCustom->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/TreePhenologyClimate.ush"));
 	BarkCustom->Inputs.Empty();
@@ -845,6 +855,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	AddOut(TEXT("OutRoughness"), CMOT_Float1);
 	AddOut(TEXT("OutTangentNormal"), CMOT_Float3);
 	AddOut(TEXT("OutAO"), CMOT_Float1);
+	AddOut(TEXT("OutEmissive"), CMOT_Float3);
+	AddOut(TEXT("OutMetallic"), CMOT_Float1);
 
 	AddCustomInput(BarkCustom, TEXT("BarkAlbedoSample"), SampBarkAlbedo, 0);
 	AddCustomInput(BarkCustom, TEXT("BarkNormalBase"), SampBarkNormalBase, 0);
@@ -881,6 +893,12 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	AddCustomInput(BarkCustom, TEXT("SnowRet"), P_SnowRet);
 	AddCustomInput(BarkCustom, TEXT("MossCol"), P_MossCol);
 	AddCustomInput(BarkCustom, TEXT("NormStr"), P_NormStr);
+	AddCustomInput(BarkCustom, TEXT("BarkEmissCol"), P_BarkEmissCol);
+	AddCustomInput(BarkCustom, TEXT("BarkEmissStr"), P_BarkEmissStr);
+	AddCustomInput(BarkCustom, TEXT("BarkMetal"), P_BarkMetal);
+	AddCustomInput(BarkCustom, TEXT("VeinScale"), P_VeinScale);
+	AddCustomInput(BarkCustom, TEXT("PulseSpeed"), P_PulseSpeed);
+	AddCustomInput(BarkCustom, TEXT("TimeSec"), TimeExpr);
 
 	BarkCustom->Code = TEXT(
 		"float HeightBase  = BarkORMBase.b;\n"
@@ -914,9 +932,29 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 		"float3 NBase  = float3(BarkNormalBase.xy * ActiveNormStr, max(0.20f, BarkNormalBase.z));\n"
 		"float3 NMicro = float3(BarkNormalMicro.xy * (ActiveNormStr * 0.40f * MicroFade), 1.0f);\n"
 		"float3 DetailN = normalize(float3(NBase.xy + NMicro.xy, NBase.z));\n"
-		"OutRoughness = R.Roughness;\n"
+		"// Optional Mythic Wonder glowing bark-crevice spirit meridians + gilded metallic ridge sheen (exact 0 when disabled!)\n"
+		"float3 EmissOut = float3(0.0f, 0.0f, 0.0f);\n"
+		"float  MetalOut = 0.0f;\n"
+		"if (BarkEmissStr > 0.001f || BarkMetal > 0.001f)\n"
+		"{\n"
+		"    float RelZ = max(0.0f, WorldPos.z - ObjPos.z);\n"
+		"    float3 VeinCoord = (WorldPos - ObjPos) * (0.0026f * max(0.2f, VeinScale));\n"
+		"    float VeinN1 = PFT_Fbm3D(float3(VeinCoord.x * 1.65f, VeinCoord.y * 1.65f, VeinCoord.z * 0.48f));\n"
+		"    float VeinN2 = PFT_Fbm3D(float3(VeinCoord.x * 3.8f + 7.1f, VeinCoord.y * 3.8f - 3.7f, VeinCoord.z * 0.95f));\n"
+		"    // Crisp, narrow glowing spirit-meridian veins concentrated ONLY in deep fissures so 80%+ of ancient bark stays rich & 3D!\n"
+		"    float NarrowVein = pow(1.0f - smoothstep(0.015f, 0.135f, abs(VeinN1 - 0.50f)), 2.2f);\n"
+		"    float FineFilament = pow(1.0f - smoothstep(0.015f, 0.11f, abs(VeinN2 - 0.50f)), 2.4f);\n"
+		"    float DeepCrevice = pow(1.0f - smoothstep(0.06f, 0.36f, HeightComb), 1.85f);\n"
+		"    float RisingWave = 0.65f + 0.35f * sin(RelZ * 0.0016f * max(0.2f, VeinScale) - TimeSec * PulseSpeed * 2.1f + VeinN2 * 6.28318f);\n"
+		"    float VeinIntensity = saturate(DeepCrevice * 0.14f + NarrowVein * (0.38f + 0.62f * DeepCrevice) + FineFilament * DeepCrevice * 0.55f) * RisingWave;\n"
+		"    EmissOut = BarkEmissCol.rgb * (BarkEmissStr * VeinIntensity * (1.0f - R.SnowAmount * 0.75f));\n"
+		"    MetalOut = saturate(BarkMetal * smoothstep(0.36f, 0.84f, HeightComb) * (1.0f - R.SnowAmount));\n"
+		"}\n"
+		"OutRoughness = lerp(R.Roughness, clamp(R.Roughness * 0.62f, 0.26f, 0.72f), MetalOut);\n"
 		"OutTangentNormal = normalize(lerp(float3(0.0f, 0.0f, 1.0f), DetailN, R.DetailNormalWeight * (1.0f - R.SnowAmount * 0.65f)));\n"
 		"OutAO = CavityAO;\n"
+		"OutEmissive = EmissOut;\n"
+		"OutMetallic = MetalOut;\n"
 		"return R.Albedo;\n");
 	BarkCustom->RebuildOutputs();
 
@@ -926,6 +964,8 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateBarkMasterMaterial(
 	Ed->Roughness.Connect(1, BarkCustom);
 	Ed->Normal.Connect(2, BarkCustom);
 	Ed->AmbientOcclusion.Connect(3, BarkCustom);
+	Ed->EmissiveColor.Connect(4, BarkCustom);
+	Ed->Metallic.Connect(5, BarkCustom);
 
 	WireWindWPOGraph(Mat, MPC, 0.0f, WorldPos, CamPos, VertNorm, VertCol, PID1, PID6);
 
@@ -1016,6 +1056,13 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	UMaterialExpressionScalarParameter* P_IsPreTinted    = AddScalarParam(Mat, TEXT("IsPreTintedCard"), 0.0f, -780, 430);
 	UMaterialExpressionScalarParameter* P_UseSprigNormal = AddScalarParam(Mat, TEXT("UseSprigNormalMap"), bIsBlossomVariant ? 0.0f : 1.0f, -780, 490);
 	UMaterialExpressionScalarParameter* P_Spec           = AddScalarParam(Mat, TEXT("SpecularAmount"), 0.36f, -780, 550);
+	// Optional Mythic Wonder foliage recolor & HDR emissive aura parameters (exact 0.0 on all realistic botanical trees!)
+	UMaterialExpressionVectorParameter* P_MythicAlbedo   = AddVectorParam(Mat, TEXT("MythicAlbedoColor"), FLinearColor(1.0f, 1.0f, 1.0f, 1.0f), -780, 620);
+	UMaterialExpressionScalarParameter* P_MythicMix      = AddScalarParam(Mat, TEXT("MythicColorMix"), 0.0f, -780, 720);
+	UMaterialExpressionVectorParameter* P_FolEmissCol    = AddVectorParam(Mat, TEXT("FoliageEmissiveColor"), FLinearColor(0.0f, 0.0f, 0.0f, 1.0f), -780, 790);
+	UMaterialExpressionScalarParameter* P_FolEmissStr    = AddScalarParam(Mat, TEXT("FoliageEmissiveStrength"), 0.0f, -780, 890);
+	UMaterialExpressionScalarParameter* P_FolPulseSpeed  = AddScalarParam(Mat, TEXT("SpiritPulseSpeed"), 0.65f, -780, 950);
+	UMaterialExpressionTime* FolTimeExpr                 = AddExpr<UMaterialExpressionTime>(Mat, -780, 1020);
 
 	const float DefaultRole = bIsBlossomVariant ? 1.0f : 0.5f;
 
@@ -1090,6 +1137,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	};
 	AddOut(TEXT("OutRoughness"), CMOT_Float1);
 	AddOut(TEXT("OutSSS"), CMOT_Float3);
+	AddOut(TEXT("OutEmissive"), CMOT_Float3);
 
 	AddCustomInput(FoliageCustom, TEXT("SprigBCRGB"), TexSprigBC, 0);
 	AddCustomInput(FoliageCustom, TEXT("SprigSSSA"), TexSprigNormSSS, 4);
@@ -1127,6 +1175,12 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	AddCustomInput(FoliageCustom, TEXT("SummerCol"), P_SummerCol);
 	AddCustomInput(FoliageCustom, TEXT("AutumnCol"), P_AutumnCol);
 	AddCustomInput(FoliageCustom, TEXT("MossCol"), P_MossCol);
+	AddCustomInput(FoliageCustom, TEXT("MythicAlbedo"), P_MythicAlbedo);
+	AddCustomInput(FoliageCustom, TEXT("MythicMix"), P_MythicMix);
+	AddCustomInput(FoliageCustom, TEXT("FolEmissCol"), P_FolEmissCol);
+	AddCustomInput(FoliageCustom, TEXT("FolEmissStr"), P_FolEmissStr);
+	AddCustomInput(FoliageCustom, TEXT("PulseSpeed"), P_FolPulseSpeed);
+	AddCustomInput(FoliageCustom, TEXT("TimeSec"), FolTimeExpr);
 
 	FoliageCustom->Code = FString::Printf(TEXT(
 		"float CanopyExposure = saturate(UV3.y * 0.62f + UV1.x * 0.22f + UV1.y * 0.20f);\n"
@@ -1166,9 +1220,33 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 		"    SeasonDay, BaseTempC, LapseRate, SeaLevelZ, GlobalSnow, SSSDist, DetailNormDist,\n"
 		"    IsEvergreen, BudTemp, AutumnTemp, DropTemp, SnowRet,\n"
 		"    SpringCol.rgb, SummerCol.rgb, AutumnCol.rgb, MossCol.rgb);\n"
+		"float3 FinalAlbedo = R.Albedo;\n"
+		"float3 FinalSSS    = R.SubsurfaceColor;\n"
+		"float3 EmissOut    = float3(0.0f, 0.0f, 0.0f);\n"
+		"float LeafOnlyMask = (UseAlphaTex > 0.5f) ? smoothstep(0.22f, 0.62f, EffectiveRole) : 1.0f;\n"
+		"if (MythicMix > 0.001f)\n"
+		"{\n"
+		"    float BakedLuma = dot(FinalAlbedo, float3(0.299f, 0.587f, 0.114f));\n"
+		"    float LumaRelief = (UseAlphaTex > 0.5f) ? clamp(BakedLuma / 0.16f, 0.36f, 1.48f) : lerp(0.84f, 1.24f, saturate(UV3.x));\n"
+		"    float LeafSparkle = lerp(0.76f, 1.24f, VertColA) * lerp(0.42f, 1.18f, pow(CanopyExposure, 1.35f));\n"
+		"    float3 MythicLit = MythicAlbedo.rgb * (LumaRelief * LeafSparkle);\n"
+		"    float ApplyMix = saturate(MythicMix) * LeafOnlyMask;\n"
+		"    FinalAlbedo = lerp(FinalAlbedo, MythicLit, ApplyMix);\n"
+		"    FinalSSS = lerp(FinalSSS, MythicAlbedo.rgb * (0.95f * lerp(0.45f, 1.25f, CanopyExposure)), ApplyMix);\n"
+		"}\n"
+		"if (FolEmissStr > 0.001f)\n"
+		"{\n"
+		"    float EtherealPulse = 0.80f + 0.20f * sin(TimeSec * PulseSpeed * 2.0f + VertColA * 6.28318f + WorldPos.z * 0.0007f);\n"
+		"    float OuterRimGlow = pow(saturate(CanopyExposure), 2.1f) * lerp(0.55f, 1.40f, VertColA);\n"
+		"    float GlowWeight = (UseAlphaTex > 0.5f)\n"
+		"        ? (LeafOnlyMask * (0.08f + 0.92f * OuterRimGlow))\n"
+		"        : lerp(0.72f, 1.38f, saturate(UV3.x));\n"
+		"    EmissOut = FolEmissCol.rgb * (FolEmissStr * GlowWeight * EtherealPulse);\n"
+		"}\n"
 		"OutRoughness = R.Roughness;\n"
-		"OutSSS = R.SubsurfaceColor;\n"
-		"return R.Albedo;\n"),
+		"OutSSS = FinalSSS;\n"
+		"OutEmissive = EmissOut;\n"
+		"return FinalAlbedo;\n"),
 		DefaultRole, DefaultRole);
 	FoliageCustom->RebuildOutputs();
 
@@ -1177,6 +1255,7 @@ UMaterial* FTreeAssetFactory::CreateOrUpdateFoliageMasterMaterial(
 	Ed->Specular.Connect(0, P_Spec);
 	Ed->Roughness.Connect(1, FoliageCustom);
 	Ed->SubsurfaceColor.Connect(2, FoliageCustom);
+	Ed->EmissiveColor.Connect(3, FoliageCustom);
 	Ed->OpacityMask.Connect(0, OpacityCustom);
 	Ed->Normal.Connect(0, NormalCustom);
 
@@ -1480,13 +1559,13 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	Bundle.ImpostorMasterMaterial = CreateOrUpdateImpostorMasterMaterial(
 		MatFolder, Bundle.ClimateMPC, SprigLibrary[PFT::EFoliageSprigStyle::OakLobedSprig]);
 
-	// 3. Build all 15 Real-World Botanical Species Presets (0..3 preserve v1.0 indices!)
+	// 3. Build all 15 Real-World Botanical Species Presets + 4 Mythic / Xianxia Colossal Wonder Presets
 	struct FPresetSpec
 	{
 		const TCHAR* AssetName;
 		ETreeSpeciesPresetBP Preset;
 	};
-	const FPresetSpec Specs[15] = {
+	const FPresetSpec Specs[19] = {
 		{TEXT("DA_Tree_BroadleafOak"),         ETreeSpeciesPresetBP::BroadleafOak},
 		{TEXT("DA_Tree_AncientPine"),          ETreeSpeciesPresetBP::AncientPine},
 		{TEXT("DA_Tree_AncientBanyan"),        ETreeSpeciesPresetBP::AncientBanyan},
@@ -1501,7 +1580,11 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 		{TEXT("DA_Tree_SavannaAcacia"),        ETreeSpeciesPresetBP::SavannaAcacia},
 		{TEXT("DA_Tree_TropicalCoconutPalm"),  ETreeSpeciesPresetBP::TropicalCoconutPalm},
 		{TEXT("DA_Tree_AncientBaobab"),        ETreeSpeciesPresetBP::AncientBaobab},
-		{TEXT("DA_Tree_CoastRedwood"),         ETreeSpeciesPresetBP::CoastRedwood}
+		{TEXT("DA_Tree_CoastRedwood"),         ETreeSpeciesPresetBP::CoastRedwood},
+		{TEXT("DA_Tree_GoldenSacredErdtree"),  ETreeSpeciesPresetBP::GoldenSacredErdtree},
+		{TEXT("DA_Tree_XianxiaJianmu"),        ETreeSpeciesPresetBP::XianxiaJianmuWorldTree},
+		{TEXT("DA_Tree_ImmortalSpiritPeach"),  ETreeSpeciesPresetBP::ImmortalSpiritPeachTree},
+		{TEXT("DA_Tree_AstralSpiritWorldTree"),ETreeSpeciesPresetBP::AstralSpiritWorldTree}
 	};
 
 	for (const FPresetSpec& Spec : Specs)
@@ -1536,7 +1619,7 @@ FTreeCoreAssetBundle FTreeAssetFactory::InitializeOrRebuildCoreAssets(const FStr
 	}
 
 	UE_LOG(LogProceduralTreeEditor, Log,
-		TEXT("Initialized ProceduralFoliageTree v4.0 Core Assets under '%s' (MPC + 15 Dedicated PBR Bark Sets + 14 Dedicated Botanical Sprig Sets + 4 Master Materials + 15 Species Presets)."),
+		TEXT("Initialized ProceduralFoliageTree v5.0 Core Assets under '%s' (MPC + 15 PBR Bark Sets + 14 Botanical Sprig Sets + 4 Master Materials + 15 Botanical Presets + 4 Mythic Colossal Wonder Presets)."),
 		*RootPackageFolder);
 	return Bundle;
 }

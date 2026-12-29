@@ -32,6 +32,20 @@ public:
 		const FString& OutputPackageFolder = TEXT("/Game/ProceduralTrees/Baked"),
 		const FString& BaseAssetName = TEXT("Tree_Baked"));
 
+	/**
+	 * Seed-driven generator & Nanite baker for Mythic / Xianxia / Fantasy Colossal Wonder Trees
+	 * (GoldenSacredErdtree, XianxiaJianmuWorldTree, ImmortalSpiritPeachTree, AstralSpiritWorldTree).
+	 * Pass TargetHeightMeters <= 0 to use the archetype's monumental default height (98m - 155m),
+	 * or any custom scale (e.g. 60m - 1000m) for world-scale landmarks!
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Mythic Wonders")
+	static UStaticMesh* GenerateAndBakeMythicWonderTree(
+		ETreeSpeciesPresetBP WonderPreset = ETreeSpeciesPresetBP::GoldenSacredErdtree,
+		int32 Seed = 7777,
+		float TargetHeightMeters = 0.0f,
+		const FString& OutputPackageFolder = TEXT("/Game/ProceduralTrees/Baked/MythicWonders"),
+		const FString& BaseAssetName = TEXT("Wonder_GoldenErdtree_S7777"));
+
 	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation")
 	static UTreeVariantPoolAsset* BakeSpeciesVariantPool(
 		UTreeSpeciesDataAsset* SpeciesAsset,

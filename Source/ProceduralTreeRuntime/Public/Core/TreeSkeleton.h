@@ -21,10 +21,23 @@ namespace PFT
 	enum class ETreeChainRole : uint8_t
 	{
 		TrunkOrBranch = 0,
-		SurfaceRoot = 1,    // Sprawling 3D buttress root limbs gripping the soil
-		AerialPropRoot = 2, // Vertical hanging Banyan aerial prop roots descending from boughs
-		WeepingCurtain = 3, // Long vertical cascading Willow foliage shoots
-		PalmFrond = 4       // Curved arching pinnate palm frond rib chain
+		SurfaceRoot = 1,      // Sprawling 3D buttress root limbs gripping the soil
+		AerialPropRoot = 2,   // Vertical hanging Banyan aerial prop roots descending from boughs
+		WeepingCurtain = 3,   // Long vertical cascading Willow foliage shoots
+		PalmFrond = 4,        // Curved arching pinnate palm frond rib chain
+		MythicRootArch = 5,   // Walkable vaulted cathedral root arches connecting ground to braided trunk
+		MythicSpiritRibbon = 6 // Luminous hanging spirit-light curtains / blossom waterfalls (Slot 2)
+	};
+
+	/** Anchor point for procedural 3D luminous spirit orbs, faceted astral/jade crystals, or immortal spirit peaches */
+	struct FMythicSpiritAnchor
+	{
+		Vec3 Position{0.0f, 0.0f, 0.0f};
+		Vec3 Axis{0.0f, 0.0f, 1.0f};
+		float RadiusCm = 50.0f;
+		float Phase01 = 0.0f;
+		float WindWeight = 0.25f;
+		uint8_t Kind = 0; // 0 = Runic Orb, 1 = Faceted Crystal, 2 = Immortal Spirit Peach, 3 = Luminous Blossom Star
 	};
 
 	struct FTreeNode
@@ -88,6 +101,9 @@ namespace PFT
 		int32_t AerialRootChainCount = 0;
 		int32_t WeepingCurtainChainCount = 0;
 		int32_t PalmFrondChainCount = 0;
+		int32_t MythicRootArchChainCount = 0;
+		int32_t MythicSpiritRibbonChainCount = 0;
+		std::vector<FMythicSpiritAnchor> SpiritAnchors;
 
 		int32_t GetNodeCount() const { return static_cast<int32_t>(Nodes.size()); }
 		int32_t GetChainCount() const { return static_cast<int32_t>(Chains.size()); }
