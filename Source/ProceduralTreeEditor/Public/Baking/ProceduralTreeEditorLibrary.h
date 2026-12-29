@@ -102,4 +102,12 @@ public:
 	static bool BuildAndPopulateGroundEcology(
 		UObject* WorldContextObject,
 		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
+
+	/** Replace legacy procedural terrain in L_Benchmark_20kForest with a real UE 5.9 ALandscape + 4-biome photo-PBR material + GPU-streamed LandscapeGrass */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Tree|Editor Automation", meta = (WorldContext = "WorldContextObject"))
+	static bool BuildBenchmarkLandscapeAndGrass(
+		UObject* WorldContextObject,
+		float AreaSizeMeters = 1600.0f,
+		float MaxElevationMeters = 450.0f,
+		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
 };

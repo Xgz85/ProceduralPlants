@@ -16,7 +16,11 @@
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Interfaces/IPluginManager.h"
+#include "Landscape.h"
 #include "LandscapeGrassType.h"
+#include "LandscapeInfo.h"
+#include "Materials/MaterialExpressionLandscapeGrassOutput.h"
+#include "ProceduralMeshComponent.h"
 #include "VT/RuntimeVirtualTexture.h"
 #include "Materials/MaterialExpressionRuntimeVirtualTextureSample.h"
 #include "Materials/MaterialExpressionRuntimeVirtualTextureOutput.h"
@@ -1313,5 +1317,385 @@ EcoActor->MarkPackageDirty();
 		H_Wildflower ? H_Wildflower->GetInstanceCount() : 0,
 		(H_BldA ? H_BldA->GetInstanceCount() : 0) + (H_BldB ? H_BldB->GetInstanceCount() : 0),
 		H_Steps ? H_Steps->GetInstanceCount() : 0);
+	return true;
+}
+
+namespace
+{
+	float SampleBenchmarkLandscapeHeightCm(double XCm, double YCm, double AreaHalfCm, double MaxElevCm)
+	{
+		const double NX = XCm / FMath::Max(1.0, AreaHalfCm);
+		const double NY = YCm / FMath::Max(1.0, AreaHalfCm);
+		const double Dist = FMath::Sqrt(NX * NX + NY * NY);
+		const double T = FMath::Clamp(((NY * 0.65 + Dist * 0.45) - (-0.6)) / (0.95 - (-0.6)), 0.0, 1.0);
+		const double Ridge = T * T * (3.0 - 2.0 * T);
+		const double Hills = 0.5 + 0.5 * FMath::Sin(NX * 4.2) * FMath::Cos(NY * 3.8);
+		const double SubHills = 0.5 + 0.5 * FMath::Sin(NX * 9.5 + 1.2) * FMath::Sin(NY * 8.7 - 0.8);
+		return static_cast<float>(MaxElevCm * FMath::Clamp(Ridge * 0.78 + Hills * 0.16 + SubHills * 0.06, 0.0, 1.0));
+	}
+
+	UMaterial* CreateBenchmarkLandscapeGrassMaterial(
+		const FString& MatFolder,
+		UMaterialParameterCollection* MPC,
+		UTexture2D* GrassAlb, UTexture2D* GrassNrm, UTexture2D* GrassORM,
+		UTexture2D* MulchAlb, UTexture2D* MulchNrm, UTexture2D* MulchORM,
+		UTexture2D* RockAlb,  UTexture2D* RockNrm,  UTexture2D* RockORM,
+		ULandscapeGrassType* GrassType,
+		float MaxElevCm)
+	{
+		UMaterial* Mat = FindOrCreateGroundAsset<UMaterial>(MatFolder, TEXT("M_PFT_BenchmarkLandscape_Grass"));
+		if (!Mat) return nullptr;
+		ClearMatPins(Mat);
+		Mat->BlendMode = BLEND_Opaque;
+		Mat->SetShadingModel(MSM_DefaultLit);
+		Mat->bTangentSpaceNormal = true;
+
+		auto* WP = AddMExpr<UMaterialExpressionWorldPosition>(Mat, -1450, -140);
+		auto* VN = AddMExpr<UMaterialExpressionVertexNormalWS>(Mat, -1450, -40);
+
+		auto* TexGrassA = AddTexObjP(Mat, TEXT("MeadowGrassAlbedo"), GrassAlb, SAMPLERTYPE_Color,  -1450, -680);
+		auto* TexGrassN = AddTexObjP(Mat, TEXT("MeadowGrassNormal"), GrassNrm, SAMPLERTYPE_Normal, -1450, -540);
+		auto* TexGrassO = AddTexObjP(Mat, TEXT("MeadowGrassORM"),    GrassORM, SAMPLERTYPE_Masks,  -1450, -400);
+		auto* TexMulchA = AddTexObjP(Mat, TEXT("ForestMulchAlbedo"), MulchAlb, SAMPLERTYPE_Color,  -1450,  120);
+		auto* TexMulchN = AddTexObjP(Mat, TEXT("ForestMulchNormal"), MulchNrm, SAMPLERTYPE_Normal, -1450,  260);
+		auto* TexMulchO = AddTexObjP(Mat, TEXT("ForestMulchORM"),    MulchORM, SAMPLERTYPE_Masks,  -1450,  400);
+		auto* TexRockA  = AddTexObjP(Mat, TEXT("MossRockAlbedo"),    RockAlb,  SAMPLERTYPE_Color,  -1450,  560);
+		auto* TexRockN  = AddTexObjP(Mat, TEXT("MossRockNormal"),    RockNrm,  SAMPLERTYPE_Normal, -1450,  700);
+		auto* TexRockO  = AddTexObjP(Mat, TEXT("MossRockORM"),       RockORM,  SAMPLERTYPE_Masks,  -1450,  840);
+
+		auto* P_MaxElev = AddScalarP(Mat, TEXT("MaxElevationCm"), MaxElevCm, -1040, -340);
+		auto* P_Spec    = AddScalarP(Mat, TEXT("SpecularAmount"), 0.18f, -380, -340);
+		auto* MPC_Day   = AddMPC(Mat, MPC, UClimateSeasonSubsystem::Param_SeasonDayNormalized, -1040, -240);
+		auto* MPC_Temp  = AddMPC(Mat, MPC, UClimateSeasonSubsystem::Param_GlobalBaseTempC, -1040, -170);
+		auto* MPC_Snow  = AddMPC(Mat, MPC, UClimateSeasonSubsystem::Param_SnowAccumulation, -1040, -100);
+
+		// 1. Main 4-Biome Photo-PBR Landscape Surface (Meadow Grass -> Woodland Mulch -> Mossy Granite -> Alpine Snow)
+		auto* C = AddMExpr<UMaterialExpressionCustom>(Mat, -380, -80);
+		C->Description = TEXT("PFT_BenchmarkLandscape_4BiomePBR");
+		C->OutputType = CMOT_Float3;
+		C->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/GroundEcology.ush"));
+		C->Inputs.Empty();
+		C->AdditionalOutputs.Empty();
+		auto AddOut = [&](const TCHAR* Name, ECustomMaterialOutputType T)
+		{
+			auto& O = C->AdditionalOutputs.AddDefaulted_GetRef();
+			O.OutputName = Name;
+			O.OutputType = T;
+		};
+		AddOut(TEXT("OutRough"), CMOT_Float1);
+		AddOut(TEXT("OutNorm"),  CMOT_Float3);
+
+		AddCIn(C, TEXT("WorldPos"), WP);
+		AddCIn(C, TEXT("WorldNorm"), VN);
+		AddCIn(C, TEXT("GrassA"), TexGrassA);
+		AddCIn(C, TEXT("GrassN"), TexGrassN);
+		AddCIn(C, TEXT("GrassO"), TexGrassO);
+		AddCIn(C, TEXT("MulchA"), TexMulchA);
+		AddCIn(C, TEXT("MulchN"), TexMulchN);
+		AddCIn(C, TEXT("MulchO"), TexMulchO);
+		AddCIn(C, TEXT("RockA"),  TexRockA);
+		AddCIn(C, TEXT("RockN"),  TexRockN);
+		AddCIn(C, TEXT("RockO"),  TexRockO);
+		AddCIn(C, TEXT("MaxElev"), P_MaxElev);
+		AddCIn(C, TEXT("SeasonDay"), MPC_Day);
+		AddCIn(C, TEXT("BaseTempC"), MPC_Temp);
+		AddCIn(C, TEXT("GlobalSnow"), MPC_Snow);
+
+		C->Code = TEXT(
+			"float H01 = saturate(WorldPos.z / max(1000.0f, MaxElev));\n"
+			"float Steep = saturate(1.0f - WorldNorm.z);\n"
+			"float MacroN = PFT_Fbm3D(WorldPos * 0.00028f + float3(3.7f, 1.9f, 5.1f));\n"
+			"float MidN   = PFT_Fbm3D(WorldPos * 0.0018f + float3(11.3f, 5.7f, 2.1f));\n"
+			"float2 UVClose = WorldPos.xy * 0.0036f;\n"
+			"float2 UVFar   = PFT_RotateUV(WorldPos.xy * 0.00085f, 0.645f);\n"
+			"float3 GA1 = Texture2DSample(GrassA, GrassASampler, UVClose).rgb;\n"
+			"float3 GA2 = Texture2DSample(GrassA, GrassASampler, UVFar).rgb;\n"
+			"float3 MA1 = Texture2DSample(MulchA, MulchASampler, UVClose * 1.12f).rgb;\n"
+			"float3 MA2 = Texture2DSample(MulchA, MulchASampler, UVFar * 1.20f).rgb;\n"
+			"float3 RA1 = Texture2DSample(RockA,  RockASampler,  UVClose * 0.65f).rgb;\n"
+			"float3 RA2 = Texture2DSample(RockA,  RockASampler,  UVFar * 0.72f).rgb;\n"
+			"float2 GN1xy = Texture2DSample(GrassN, GrassNSampler, UVClose).rg * 2.0f - 1.0f;\n"
+			"float2 GN2xy = Texture2DSample(GrassN, GrassNSampler, UVFar).rg * 2.0f - 1.0f;\n"
+			"float2 MN1xy = Texture2DSample(MulchN, MulchNSampler, UVClose * 1.12f).rg * 2.0f - 1.0f;\n"
+			"float2 MN2xy = Texture2DSample(MulchN, MulchNSampler, UVFar * 1.20f).rg * 2.0f - 1.0f;\n"
+			"float2 RNxy  = Texture2DSample(RockN,  RockNSampler,  UVClose * 0.65f).rg * 2.0f - 1.0f;\n"
+			"float3 GN1 = float3(GN1xy, sqrt(saturate(1.0f - dot(GN1xy, GN1xy))));\n"
+			"float3 GN2 = float3(GN2xy, sqrt(saturate(1.0f - dot(GN2xy, GN2xy))));\n"
+			"float3 MN1 = float3(MN1xy, sqrt(saturate(1.0f - dot(MN1xy, MN1xy))));\n"
+			"float3 MN2 = float3(MN2xy, sqrt(saturate(1.0f - dot(MN2xy, MN2xy))));\n"
+			"float3 RN  = float3(RNxy,  sqrt(saturate(1.0f - dot(RNxy,  RNxy))));\n"
+			"float GR = Texture2DSample(GrassO, GrassOSampler, UVClose).g;\n"
+			"float MR = Texture2DSample(MulchO, MulchOSampler, UVClose * 1.12f).g;\n"
+			"float RR = Texture2DSample(RockO,  RockOSampler,  UVClose * 0.65f).g;\n"
+			"// Lush meadow turf dominates valleys & sunlit clearings; warm mulch patches blend naturally in mid forest!\n"
+			"float MulchMask = saturate(smoothstep(0.20f, 0.56f, H01 + (MacroN - 0.5f) * 0.34f) * (0.45f + 0.55f * MidN));\n"
+			"FPFTGroundSurfaceResult MeadowR = PFT_EvaluateGroundMeadow(GA1, GA2, MA1, MA2, GN1, GN2, MN1, MN2, GR, MR, MulchMask * 0.68f, WorldPos, SeasonDay, BaseTempC, 0.0f);\n"
+			"// Crisp mossy granite on steep mountain slopes\n"
+			"float RockMask = smoothstep(0.11f, 0.28f, Steep + (MidN - 0.5f) * 0.08f);\n"
+			"float3 RockCol = lerp(RA1, RA2, 0.42f) * lerp(0.84f, 1.14f, MidN);\n"
+			"float3 SurfCol = lerp(MeadowR.Albedo, RockCol, RockMask);\n"
+			"float  SurfRgh = lerp(MeadowR.Roughness, clamp(RR * 1.05f, 0.72f, 0.94f), RockMask);\n"
+			"float3 SurfNrm = normalize(lerp(MeadowR.NormalTS, RN, RockMask));\n"
+			"// Alpine snowline across upper spruce ridges (modulated cleanly by GlobalSnow!)\n"
+			"float SnowEff = saturate(smoothstep(0.56f, 0.82f, H01 + (MacroN - 0.48f) * 0.22f) * (1.0f - smoothstep(0.18f, 0.38f, Steep)) * max(0.35f, GlobalSnow));\n"
+			"float3 SnowCol = float3(0.64f, 0.70f, 0.78f) * lerp(0.88f, 1.04f, MidN);\n"
+			"SurfCol = lerp(SurfCol, SnowCol, SnowEff);\n"
+			"SurfRgh = lerp(SurfRgh, 0.48f, SnowEff);\n"
+			"SurfNrm = normalize(lerp(SurfNrm, float3(0.0f, 0.0f, 1.0f), SnowEff * 0.75f));\n"
+			"OutRough = SurfRgh;\n"
+			"OutNorm  = SurfNrm;\n"
+			"return SurfCol;\n");
+		C->RebuildOutputs();
+
+		auto* Ed = Mat->GetEditorOnlyData();
+		Ed->BaseColor.Connect(0, C);
+		Ed->Specular.Connect(0, P_Spec);
+		Ed->Roughness.Connect(1, C);
+		Ed->Normal.Connect(2, C);
+
+		// 2. Native UE 5.9 LandscapeGrassOutput: GPU-streamed grass, ferns & wildflowers across the full 1.7km valley!
+		if (GrassType)
+		{
+			auto* GrassMaskNode = AddMExpr<UMaterialExpressionCustom>(Mat, -380, 320);
+			GrassMaskNode->Description = TEXT("PFT_BenchmarkLandscape_GrassWeight");
+			GrassMaskNode->OutputType = CMOT_Float1;
+			GrassMaskNode->IncludeFilePaths.Add(TEXT("/Plugin/ProceduralFoliageTree/Private/GroundEcology.ush"));
+			GrassMaskNode->Inputs.Empty();
+			AddCIn(GrassMaskNode, TEXT("WorldPos"), WP);
+			AddCIn(GrassMaskNode, TEXT("WorldNorm"), VN);
+			AddCIn(GrassMaskNode, TEXT("MaxElev"), P_MaxElev);
+			GrassMaskNode->Code = TEXT(
+				"float H01 = saturate(WorldPos.z / max(1000.0f, MaxElev));\n"
+				"float Steep = saturate(1.0f - WorldNorm.z);\n"
+				"float MacroN = PFT_Fbm3D(WorldPos * 0.00032f + float3(2.1f, 7.3f, 4.5f));\n"
+				"float ElevFade = 1.0f - smoothstep(0.46f, 0.66f, H01 + (MacroN - 0.5f) * 0.16f);\n"
+				"float SlopeFade = 1.0f - smoothstep(0.10f, 0.24f, Steep);\n"
+				"float PatchDensity = lerp(0.45f, 1.0f, smoothstep(0.22f, 0.78f, MacroN));\n"
+				"return saturate(ElevFade * SlopeFade * PatchDensity);\n");
+			GrassMaskNode->RebuildOutputs();
+
+			auto* GrassOut = AddMExpr<UMaterialExpressionLandscapeGrassOutput>(Mat, -40, 320);
+			GrassOut->GrassTypes.Empty();
+			FGrassInput& GIn = GrassOut->GrassTypes.AddDefaulted_GetRef();
+			GIn.Name = TEXT("MeadowGrass");
+			GIn.GrassType = GrassType;
+			GIn.Input.Connect(0, GrassMaskNode);
+		}
+
+		Mat->PreEditChange(nullptr);
+		Mat->PostEditChange();
+		SaveGroundAsset(Mat);
+		return Mat;
+	}
+} // namespace
+
+bool FGroundEcologyBuilder::BuildBenchmarkLandscapeAndGrass(
+	UWorld* World,
+	float AreaSizeMeters,
+	float MaxElevationMeters,
+	const FString& RootPackageFolder)
+{
+	if (!World)
+	{
+		UE_LOG(LogProceduralTreeEditor, Error, TEXT("BuildBenchmarkLandscapeAndGrass: null UWorld."));
+		return false;
+	}
+
+	const FString GRoot = RootPackageFolder / TEXT("GroundEcology");
+	const FString GTex  = GRoot / TEXT("Textures");
+	const FString GMat  = GRoot / TEXT("Materials");
+	const FString GMesh = GRoot / TEXT("Meshes");
+
+	// 1. Load Climate MPC + studio-photo ground textures & grass meshes (generate if missing)
+	UMaterialParameterCollection* MPC = LoadObject<UMaterialParameterCollection>(
+		nullptr, *(RootPackageFolder / TEXT("Core/MPC_ClimateSeason.MPC_ClimateSeason")));
+	if (!MPC)
+	{
+		MPC = FTreeAssetFactory::CreateOrUpdateClimateMPC(RootPackageFolder / TEXT("Core"));
+	}
+
+	auto LoadOrBakeTex = [&](const TCHAR* Name, const TCHAR* RelPng, bool bSRGB, TextureCompressionSettings Comp, TextureAddress Addr) -> UTexture2D*
+	{
+		const FString FullPath = GTex / Name + TEXT(".") + Name;
+		if (UTexture2D* Existing = LoadObject<UTexture2D>(nullptr, *FullPath))
+		{
+			return Existing;
+		}
+		return LoadAndSaveGroundTex(GTex, Name, RelPng, bSRGB, Comp, Addr);
+	};
+
+	UTexture2D* GrassAlb = LoadOrBakeTex(TEXT("T_Ground_MeadowGrass_Albedo"), TEXT("Textures/Ground/T_Ground_MeadowGrass_Albedo.png"), true,  TC_Default,   TA_Wrap);
+	UTexture2D* GrassNrm = LoadOrBakeTex(TEXT("T_Ground_MeadowGrass_Normal"), TEXT("Textures/Ground/T_Ground_MeadowGrass_Normal.png"), false, TC_Normalmap, TA_Wrap);
+	UTexture2D* GrassORM = LoadOrBakeTex(TEXT("T_Ground_MeadowGrass_ORM"),    TEXT("Textures/Ground/T_Ground_MeadowGrass_ORM.png"),    false, TC_Masks,     TA_Wrap);
+	UTexture2D* MulchAlb = LoadOrBakeTex(TEXT("T_Ground_ForestMulch_Albedo"), TEXT("Textures/Ground/T_Ground_ForestMulch_Albedo.png"), true,  TC_Default,   TA_Wrap);
+	UTexture2D* MulchNrm = LoadOrBakeTex(TEXT("T_Ground_ForestMulch_Normal"), TEXT("Textures/Ground/T_Ground_ForestMulch_Normal.png"), false, TC_Normalmap, TA_Wrap);
+	UTexture2D* MulchORM = LoadOrBakeTex(TEXT("T_Ground_ForestMulch_ORM"),    TEXT("Textures/Ground/T_Ground_ForestMulch_ORM.png"),    false, TC_Masks,     TA_Wrap);
+	UTexture2D* RockAlb  = LoadOrBakeTex(TEXT("T_Ground_MossGranite_Albedo"), TEXT("Textures/Ground/T_Ground_MossGranite_Albedo.png"), true,  TC_Default,   TA_Wrap);
+	UTexture2D* RockNrm  = LoadOrBakeTex(TEXT("T_Ground_MossGranite_Normal"), TEXT("Textures/Ground/T_Ground_MossGranite_Normal.png"), false, TC_Normalmap, TA_Wrap);
+	UTexture2D* RockORM  = LoadOrBakeTex(TEXT("T_Ground_MossGranite_ORM"),    TEXT("Textures/Ground/T_Ground_MossGranite_ORM.png"),    false, TC_Masks,     TA_Wrap);
+
+	auto LoadMesh = [&](const TCHAR* Name) -> UStaticMesh*
+	{
+		return LoadObject<UStaticMesh>(nullptr, *(GMesh / Name + TEXT(".") + Name));
+	};
+	UStaticMesh* SM_ShortGrass = LoadMesh(TEXT("SM_GrassClump_Short"));
+	UStaticMesh* SM_LushGrass  = LoadMesh(TEXT("SM_GrassClump_Lush"));
+	UStaticMesh* SM_TallSedge  = LoadMesh(TEXT("SM_GrassClump_Tall"));
+	UStaticMesh* SM_Fern       = LoadMesh(TEXT("SM_WoodlandFern"));
+	UStaticMesh* SM_Wildflower = LoadMesh(TEXT("SM_Wildflower_Clump"));
+
+	if (!GrassAlb || !MulchAlb || !RockAlb || !SM_ShortGrass || !SM_LushGrass)
+	{
+		UE_LOG(LogProceduralTreeEditor, Error, TEXT("BuildBenchmarkLandscapeAndGrass: missing GroundEcology textures or grass meshes! Run BuildAndPopulateGroundEcology first."));
+		return false;
+	}
+
+	// 2. Create/update open-world ULandscapeGrassType (smooth streaming & distance culling for 60+ FPS across 1.7km!)
+	ULandscapeGrassType* GrassType = FindOrCreateGroundAsset<ULandscapeGrassType>(GRoot, TEXT("LG_PFT_BenchmarkMeadow"));
+	if (GrassType)
+	{
+		GrassType->GrassVarieties.Empty();
+		auto AddVar = [&](UStaticMesh* InMesh, float Density, int32 StartC, int32 EndC, float MinS, float MaxS, bool bShadow)
+		{
+			if (!InMesh) return;
+			FGrassVariety V;
+			V.GrassMesh = InMesh;
+			V.GrassDensity.Default = Density;
+			V.bUseGrid = true;
+			V.PlacementJitter = 1.0f;
+			V.StartCullDistance.Default = StartC;
+			V.EndCullDistance.Default = EndC;
+			V.Scaling = EGrassScaling::Uniform;
+			V.ScaleX.Min = MinS;
+			V.ScaleX.Max = MaxS;
+			V.RandomRotation = true;
+			V.AlignToSurface = true;
+			V.bCastDynamicShadow = bShadow;
+			V.bKeepInstanceBufferCPUCopy = false;
+			GrassType->GrassVarieties.Add(V);
+		};
+		AddVar(SM_ShortGrass, 240.0f, 4800,  8600, 0.90f, 1.55f, false);
+		AddVar(SM_LushGrass,  165.0f, 5400,  9800, 0.95f, 1.50f, false);
+		AddVar(SM_TallSedge,   26.0f, 3800,  7200, 0.85f, 1.40f, true);
+		AddVar(SM_Fern,        16.0f, 4200,  7800, 0.85f, 1.45f, true);
+		AddVar(SM_Wildflower,  34.0f, 3600,  6800, 0.85f, 1.35f, false);
+		GrassType->PostEditChange();
+		SaveGroundAsset(GrassType);
+	}
+
+	// 3. Build 4-biome photo-PBR Landscape Material with LandscapeGrassOutput wired to LG_PFT_BenchmarkMeadow
+	const double AreaHalfCm = static_cast<double>(AreaSizeMeters) * 50.0;
+	const double MaxElevCm  = static_cast<double>(MaxElevationMeters) * 100.0;
+	UMaterial* LandscapeMat = CreateBenchmarkLandscapeGrassMaterial(
+		GMat, MPC,
+		GrassAlb, GrassNrm, GrassORM,
+		MulchAlb, MulchNrm, MulchORM,
+		RockAlb,  RockNrm,  RockORM,
+		GrassType,
+		static_cast<float>(MaxElevCm));
+	if (!LandscapeMat)
+	{
+		return false;
+	}
+
+	// 4. Remove old coarse ProceduralMeshComponent terrain on BenchmarkForest actor & any prior ALandscape
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* A = *It;
+		if (Cast<ALandscape>(A))
+		{
+			World->DestroyActor(A);
+			continue;
+		}
+		TArray<UProceduralMeshComponent*> ProcComps;
+		A->GetComponents<UProceduralMeshComponent>(ProcComps);
+		for (UProceduralMeshComponent* PC : ProcComps)
+		{
+			if (PC && PC->GetName().Contains(TEXT("Terrain")))
+			{
+				PC->ClearAllMeshSections();
+				PC->UnregisterComponent();
+				PC->DestroyComponent();
+				A->MarkPackageDirty();
+				UE_LOG(LogProceduralTreeEditor, Log, TEXT("Removed legacy ProceduralMesh terrain '%s' from '%s'."), *PC->GetName(), *A->GetActorLabel());
+			}
+		}
+	}
+
+	// 5. Spawn crisp 505x505 ALandscape (8x8 components x 63 quads) matching the exact 20k-tree elevation formula!
+	constexpr int32 ComponentsXY = 8;
+	constexpr int32 SectionsPerComp = 1;
+	constexpr int32 QuadsPerSection = 63;
+	constexpr int32 QuadsTotal = ComponentsXY * SectionsPerComp * QuadsPerSection; // 504
+	constexpr int32 VertsTotal = QuadsTotal + 1;                                   // 505
+
+	const double SpanCm = AreaHalfCm * 2.16; // 1728m span covering the full 1600m forest with clean border
+	const double HalfSpanCm = SpanCm * 0.5;
+	const double ScaleXY = SpanCm / static_cast<double>(QuadsTotal);
+	const double MidZCm = MaxElevCm * 0.5;
+	// UE Landscape height encoding: WorldZ = ActorZ + (uint16 - 32768) * (ScaleZ / 128.0)
+	const double ScaleZ = (MaxElevCm * 1.06) / 512.0; // Covers [-3% .. +103%] of MaxElevCm with sub-cm precision!
+	const double InvStepZ = 128.0 / FMath::Max(1e-4, ScaleZ);
+
+	TArray<uint16> Heights;
+	Heights.SetNumUninitialized(VertsTotal * VertsTotal);
+	for (int32 iy = 0; iy < VertsTotal; ++iy)
+	{
+		const double WY = -HalfSpanCm + static_cast<double>(iy) * ScaleXY;
+		for (int32 ix = 0; ix < VertsTotal; ++ix)
+		{
+			const double WX = -HalfSpanCm + static_cast<double>(ix) * ScaleXY;
+			// Match the original -18cm offset so all 20,000 tree root flares embed solidly with zero floating trunks!
+			const double TargetZ = static_cast<double>(SampleBenchmarkLandscapeHeightCm(WX, WY, AreaHalfCm, MaxElevCm)) - 18.0;
+			const int32 Encoded = FMath::Clamp(FMath::RoundToInt(32768.0 + (TargetZ - MidZCm) * InvStepZ), 0, 65535);
+			Heights[iy * VertsTotal + ix] = static_cast<uint16>(Encoded);
+		}
+	}
+
+	TMap<FGuid, TArray<uint16>> HeightDataPerLayer;
+	HeightDataPerLayer.Add(FGuid(), MoveTemp(Heights));
+	TMap<FGuid, TArray<FLandscapeImportLayerInfo>> MaterialLayerDataPerLayer;
+	MaterialLayerDataPerLayer.Add(FGuid(), TArray<FLandscapeImportLayerInfo>());
+
+	FActorSpawnParameters SpawnP;
+	SpawnP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ALandscape* Landscape = World->SpawnActor<ALandscape>(
+		FVector(-HalfSpanCm, -HalfSpanCm, MidZCm),
+		FRotator::ZeroRotator,
+		SpawnP);
+	if (!Landscape)
+	{
+		UE_LOG(LogProceduralTreeEditor, Error, TEXT("BuildBenchmarkLandscapeAndGrass: failed to spawn ALandscape."));
+		return false;
+	}
+
+	Landscape->SetActorLabel(TEXT("BenchmarkForest_Landscape"));
+	Landscape->LandscapeMaterial = LandscapeMat;
+	Landscape->SetActorRelativeScale3D(FVector(ScaleXY, ScaleXY, ScaleZ));
+	Landscape->StaticLightingLOD = 0;
+	Landscape->Import(
+		FGuid::NewGuid(),
+		0, 0,
+		VertsTotal - 1, VertsTotal - 1,
+		SectionsPerComp,
+		QuadsPerSection,
+		HeightDataPerLayer,
+		TEXT(""),
+		MaterialLayerDataPerLayer,
+		ELandscapeImportAlphamapType::Additive,
+		TArrayView<const FLandscapeLayer>());
+
+	if (ULandscapeInfo* Info = Landscape->GetLandscapeInfo())
+	{
+		Info->UpdateLayerInfoMap(Landscape);
+	}
+	Landscape->UpdateAllComponentMaterialInstances(true);
+	Landscape->RecreateCollisionComponents();
+	Landscape->FlushGrassComponents();
+	Landscape->MarkPackageDirty();
+
+	UE_LOG(LogProceduralTreeEditor, Log,
+		TEXT("Built Benchmark ALandscape '%s' (%dx%d verts, %.1fm x %.1fm, MaxElev=%.1fm) with M_PFT_BenchmarkLandscape_Grass + LG_PFT_BenchmarkMeadow!"),
+		*Landscape->GetActorLabel(), VertsTotal, VertsTotal, SpanCm * 0.01, SpanCm * 0.01, MaxElevationMeters);
 	return true;
 }

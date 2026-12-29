@@ -342,3 +342,13 @@ bool UProceduralTreeEditorLibrary::BuildAndPopulateGroundEcology(UObject* WorldC
 {
 	return FGroundEcologyBuilder::BuildAndPopulateGroundEcology(ResolveEditorWorld(WorldContextObject), RootPackageFolder);
 }
+
+bool UProceduralTreeEditorLibrary::BuildBenchmarkLandscapeAndGrass(
+	UObject* WorldContextObject,
+	float AreaSizeMeters,
+	float MaxElevationMeters,
+	const FString& RootPackageFolder)
+{
+	return FGroundEcologyBuilder::BuildBenchmarkLandscapeAndGrass(
+		ResolveEditorWorld(WorldContextObject), AreaSizeMeters, MaxElevationMeters, RootPackageFolder);
+}

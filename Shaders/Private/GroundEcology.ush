@@ -140,11 +140,14 @@ FPFTGroundSurfaceResult PFT_EvaluateGroundMeadow(
 	float FrostLuma = dot(BaseCol, float3(0.299f, 0.587f, 0.114f));
 	BaseCol = lerp(BaseCol, float3(FrostLuma * 1.12f, FrostLuma * 1.04f, FrostLuma * 0.82f), ColdFactor * 0.42f * (1.0f - MulchBlend * 0.4f));
 
-	// Clumpy accumulating snow blanket matching overhead tree snow coverage!
+	// Clumpy accumulating snow blanket gated by altitude-aware freezing temperature (warm valleys stay lush green/golden!)
+	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.045f;
+	float SnowTempGate = 1.0f - smoothstep(0.0f, 5.5f, EffectiveTempC);
+	float EffectiveSnow = SnowAccumulation * SnowTempGate;
 	float SnowNoise = PFT_Fbm3D(WorldPos * 0.0022f + float3(5.2f, 12.7f, 0.0f));
 	float SnowShelter = lerp(1.0f, 0.45f, smoothstep(0.55f, 0.95f, RootMulchMask)); // Slightly less snow tucked tight under dense canopies
-	float SnowCover = saturate(smoothstep(0.18f, 0.82f, SnowAccumulation * 1.25f * SnowShelter + (SnowNoise - 0.5f) * 0.40f)
-		* smoothstep(0.02f, 0.14f, SnowAccumulation));
+	float SnowCover = saturate(smoothstep(0.18f, 0.82f, EffectiveSnow * 1.25f * SnowShelter + (SnowNoise - 0.5f) * 0.40f)
+		* smoothstep(0.02f, 0.14f, EffectiveSnow));
 	float3 SnowCol = float3(0.64f, 0.70f, 0.78f) * lerp(0.88f, 1.04f, MicroN);
 	BaseCol = lerp(BaseCol, SnowCol, SnowCover);
 	BaseRough = lerp(BaseRough, 0.62f, SnowCover);
@@ -196,10 +199,13 @@ void PFT_EvaluateGroundFoliagePhenology(
 	float ShiftW = AutumnAmt * GrassMask * 0.78f;
 	Col = lerp(Col, StrawCol, ShiftW);
 
-	// Soft frosted snow blanketing matching GroundMeadow SnowCol=(0.64, 0.70, 0.78)
+	// Soft frosted snow blanketing gated by altitude-aware freezing temperature (warm autumn valleys stay lush meadow grass!)
+	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.045f;
+	float SnowTempGate = 1.0f - smoothstep(0.0f, 5.5f, EffectiveTempC);
+	float EffectiveSnow = SnowAccumulation * SnowTempGate;
 	float SnowNoise = PFT_ValueNoise3D(WorldPos * 0.008f);
-	float SnowAmt = saturate(SnowAccumulation * 1.25f * lerp(0.50f, 1.0f, HeightWeight01)
-		* smoothstep(0.04f, 0.58f, SnowNoise + SnowAccumulation * 0.62f));
+	float SnowAmt = saturate(EffectiveSnow * 1.25f * lerp(0.50f, 1.0f, HeightWeight01)
+		* smoothstep(0.04f, 0.58f, SnowNoise + EffectiveSnow * 0.62f));
 	Col = lerp(Col, float3(Luma * 1.10f, Luma * 1.04f, Luma * 0.84f), ColdFactor * 0.34f * (1.0f - SnowAmt));
 	Col = lerp(Col, float3(0.64f, 0.70f, 0.78f), SnowAmt * 0.86f);
 
