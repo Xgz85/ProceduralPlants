@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/FlowerSpeciesDataAsset.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Data/TreeSpeciesDataAsset.h"
 #include "ProceduralTreeEditorLibrary.generated.h"
@@ -109,5 +110,21 @@ public:
 		UObject* WorldContextObject,
 		float AreaSizeMeters = 1600.0f,
 		float MaxElevationMeters = 450.0f,
+		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
+
+	/** Bake any of the 17 procedural flower presets (14 botanical/Eastern + 3 Xianxia Spirit Flowers) into a multi-LOD pure-3D StaticMesh */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Flower|Baking")
+	static UStaticMesh* BakeFlowerPresetMesh(
+		EFlowerSpeciesPresetBP SpeciesPreset,
+		int32 Seed = 5001,
+		bool bBuildClump = false,
+		float BloomOpenness = -1.0f,
+		const FString& OutputPackageFolder = TEXT("/Game/ProceduralTrees/Flowers"),
+		const FString& AssetBaseName = TEXT(""));
+
+	/** Bake all 17 flower species and build the permanent Botanical & Spirit Flower Showcase Garden in the active world */
+	UFUNCTION(BlueprintCallable, Category = "Procedural Flower|Editor Automation", meta = (WorldContext = "WorldContextObject"))
+	static bool BuildFlowersShowcaseLevel(
+		UObject* WorldContextObject,
 		const FString& RootPackageFolder = TEXT("/Game/ProceduralTrees"));
 };

@@ -1,5 +1,6 @@
 #include "Baking/ProceduralTreeEditorLibrary.h"
 
+#include "Baking/FlowerAssetBuilder.h"
 #include "Baking/TreeAssetFactory.h"
 #include "Baking/TreeStaticMeshExporter.h"
 #include "Benchmark/GroundEcologyBuilder.h"
@@ -353,4 +354,34 @@ bool UProceduralTreeEditorLibrary::BuildBenchmarkLandscapeAndGrass(
 {
 	return FGroundEcologyBuilder::BuildBenchmarkLandscapeAndGrass(
 		ResolveEditorWorld(WorldContextObject), AreaSizeMeters, MaxElevationMeters, RootPackageFolder);
+}
+
+UStaticMesh* UProceduralTreeEditorLibrary::BakeFlowerPresetMesh(
+	EFlowerSpeciesPresetBP SpeciesPreset,
+	int32 Seed,
+	bool bBuildClump,
+	float BloomOpenness,
+	const FString& OutputPackageFolder,
+	const FString& AssetBaseName)
+{
+	const PFT::EFlowerSpeciesPreset CorePreset = static_cast<PFT::EFlowerSpeciesPreset>(SpeciesPreset);
+	PFT::FFlowerCoreParams Params = PFT::MakeFlowerPresetParams(CorePreset);
+	if (BloomOpenness >= 0.0f)
+	{
+		Params.BloomOpenness = PFT::Clamp(BloomOpenness, 0.08f, 1.0f);
+	}
+	const FString ResolvedName = AssetBaseName.IsEmpty()
+		? FString::Printf(TEXT("Flower_%s_%s"), ANSI_TO_TCHAR(PFT::GetFlowerPresetName(CorePreset)), bBuildClump ? TEXT("Clump") : TEXT("Hero"))
+		: AssetBaseName;
+	const FFlowerBakeResult Res = FFlowerAssetBuilder::BakeFlowerStaticMesh(
+		Params, Seed, bBuildClump, 4, 18.0f, OutputPackageFolder, ResolvedName);
+	return Res.StaticMesh;
+}
+
+bool UProceduralTreeEditorLibrary::BuildFlowersShowcaseLevel(
+	UObject* WorldContextObject,
+	const FString& RootPackageFolder)
+{
+	return FFlowerAssetBuilder::BuildFlowersShowcaseLevel(
+		ResolveEditorWorld(WorldContextObject), RootPackageFolder);
 }

@@ -1,0 +1,312 @@
+// FlowerShading.ush
+// Procedural multi-method flower petal, stem/leaf, stamen & Xianxia Spirit Flower shading + VSM-safe wind WPO
+// Virtual shader include path: /Plugin/ProceduralFoliageTree/Private/FlowerShading.ush
+
+#pragma once
+
+#include "/Plugin/ProceduralFoliageTree/Private/ProceduralFoliageTreeCommon.ush"
+
+float PFT_FlowerHash21(float2 P)
+{
+	P = frac(P * float2(123.34f, 456.21f));
+	P += dot(P, P + 45.32f);
+	return frac(P.x * P.y);
+}
+
+float PFT_FlowerNoise2D(float2 P)
+{
+	float2 I = floor(P);
+	float2 F = frac(P);
+	float2 U = F * F * (3.0f - 2.0f * F);
+	float a = PFT_FlowerHash21(I + float2(0.0f, 0.0f));
+	float b = PFT_FlowerHash21(I + float2(1.0f, 0.0f));
+	float c = PFT_FlowerHash21(I + float2(0.0f, 1.0f));
+	float d = PFT_FlowerHash21(I + float2(1.0f, 1.0f));
+	return lerp(lerp(a, b, U.x), lerp(c, d, U.x), U.y);
+}
+
+struct FPFTFlowerPetalResult
+{
+	float3 Albedo;
+	float3 TangentNormal;
+	float  Roughness;
+	float3 SubsurfaceColor;
+	float3 Emissive;
+};
+
+/**
+ * Evaluates procedural botanical petal micro-optics:
+ *  - 3-stop smooth gradient (BaseColor -> MidColor -> EdgeColor) + organic longitudinal petal streaks
+ *  - Bilateral orchid Labellum lip contrast (SubPartRole ~ 0.5)
+ *  - Procedural radiating petal veins (tangent-space normal + micro-crease shading)
+ *  - Procedural nectar-guide speckles (Lily, Orchid) & dark velvet throat blotch (Poppy)
+ *  - Micro-velvet Fresnel sheen + thin-lamina Two-Sided backlit SSS
+ *  - Ethereal glowing spirit-meridian veins & breathing pulse for Xianxia Spirit Flowers
+ */
+FPFTFlowerPetalResult PFT_EvaluateFlowerPetalShading(
+	float2 UV0,               // x = u (0 base -> 1 tip), y = v (0.5 midrib, 0/1 outer edges)
+	float2 UV1,               // x = Layer01 (0 inner -> 1 outer), y = PerFloretHueHash
+	float2 UV3,               // x = SubPartRole (0 petal, 0.5 orchid lip), y = CreviceAO
+	float4 VertCol,           // a = PerPetalHash, b = AO
+	float3 WorldPos,
+	float3 CamPos,
+	float3 WorldNorm,
+	float  InstRand,
+	float  TimeSec,
+	// Climate MPC
+	float  GlobalBaseTempC,
+	float  GlobalSnowAccum,
+	// Species parameters
+	float3 BaseColor,
+	float3 MidColor,
+	float3 EdgeColor,
+	float3 LabellumColor,
+	float3 AltHueColor,
+	float  HueVarStrength,
+	float  PetalRoughness,
+	float  VelvetSheen,
+	float  Translucency,
+	float  VeinStrength,
+	float  SpeckleStrength,
+	float  ThroatBlotchStrength,
+	float3 SpiritEmissiveColor,
+	float  SpiritEmissiveStrength,
+	float  SpiritPulseSpeed)
+{
+	FPFTFlowerPetalResult Out;
+
+	float U = saturate(UV0.x);
+	float V = UV0.y;
+	float VCentered = (V - 0.5f) * 2.0f; // [-1 .. +1]
+	float AbsV = abs(VCentered);
+
+	// 1. Radiating botanical petal veins (fanned along u, denser near midrib & outer margin)
+	float FanCoord = VCentered * (1.0f + 0.85f * U);
+	float MainRib = exp(-AbsV * AbsV * 28.0f) * (1.0f - U * 0.45f);
+	float FineVeinPhase = FanCoord * 22.0f + sin(U * 6.0f + AbsV * 4.0f) * 0.35f;
+	float FineVeins = pow(0.5f + 0.5f * cos(FineVeinPhase), 4.0f) * smoothstep(0.04f, 0.25f, U) * (1.0f - smoothstep(0.88f, 1.0f, U) * 0.4f);
+	float VeinMask = saturate(MainRib * 0.72f + FineVeins * 0.55f) * VeinStrength;
+
+	// Analytical tangent-space normal perturbation for tactile silk/vein micro-relief
+	float VeinSlopeV = -sin(FineVeinPhase) * 0.32f * VeinStrength * (1.0f - U * 0.35f);
+	float MidribSlopeV = -sign(VCentered) * exp(-AbsV * AbsV * 24.0f) * AbsV * 1.4f * VeinStrength;
+	float MicroCell = (PFT_FlowerNoise2D(float2(U * 18.0f, V * 18.0f) + InstRand * 13.7f) - 0.5f) * 0.14f;
+	Out.TangentNormal = normalize(float3(MicroCell, (VeinSlopeV + MidribSlopeV) * 0.65f, 1.0f));
+
+	// 2. Three-stop botanical pigment gradient with subtle organic longitudinal streaks
+	float Streak = PFT_FlowerNoise2D(float2(U * 3.5f, V * 14.0f + UV1.y * 7.3f));
+	float UWarped = saturate(U + (Streak - 0.5f) * 0.14f);
+	float3 GradLow  = lerp(BaseColor, MidColor, smoothstep(0.04f, 0.46f, UWarped));
+	float3 GradFull = lerp(GradLow, EdgeColor, smoothstep(0.42f, 0.96f, UWarped));
+
+	// Per-floret & per-instance organic hue diversity (critical for Hydrangea blue->violet->pink & meadow color richness!)
+	float HueSel = saturate(frac(UV1.y * 0.72f + InstRand * 0.58f));
+	float3 PetalCol = lerp(GradFull, lerp(AltHueColor * 0.72f, AltHueColor * 1.18f, UWarped), HueSel * HueVarStrength);
+
+	// Bilateral Orchid Labellum (lip) contrast coloring (SubPartRole ~ 0.5)
+	float IsLabellum = smoothstep(0.32f, 0.62f, UV3.x) * (1.0f - smoothstep(0.68f, 0.92f, UV3.x));
+	float3 LipCol = lerp(LabellumColor * 1.25f + float3(0.18f, 0.12f, 0.01f) * (1.0f - U), LabellumColor, smoothstep(0.15f, 0.78f, U));
+	PetalCol = lerp(PetalCol, LipCol, IsLabellum);
+
+	// Poppy dark velvet throat blotch (u < 0.30)
+	if (ThroatBlotchStrength > 0.01f)
+	{
+		float BlotchEdge = 0.27f + (Streak - 0.5f) * 0.09f;
+		float BlotchMask = (1.0f - smoothstep(BlotchEdge - 0.05f, BlotchEdge + 0.04f, U)) * ThroatBlotchStrength;
+		PetalCol = lerp(PetalCol, BaseColor * 0.42f, BlotchMask);
+	}
+
+	// Oriental Lily & Orchid nectar-guide speckles in lower-mid petal zone
+	if (SpeckleStrength > 0.01f)
+	{
+		float2 DotGrid = float2(U * 20.0f, VCentered * 13.0f);
+		float2 CellI = floor(DotGrid);
+		float2 CellF = frac(DotGrid) - 0.5f;
+		float CellRnd = PFT_FlowerHash21(CellI + floor(InstRand * 19.0f));
+		float DotDist = length(CellF + (float2(CellRnd, frac(CellRnd * 7.3f)) - 0.5f) * 0.45f);
+		float DotSpot = (1.0f - smoothstep(0.10f, 0.24f, DotDist)) * step(0.46f, CellRnd);
+		float Zone = smoothstep(0.10f, 0.24f, U) * (1.0f - smoothstep(0.56f, 0.76f, U)) * (1.0f - smoothstep(0.45f, 0.85f, AbsV));
+		float3 SpeckleCol = (SpiritEmissiveStrength > 0.01f) ? (EdgeColor * 1.35f) : float3(0.32f, 0.015f, 0.06f);
+		PetalCol = lerp(PetalCol, SpeckleCol, DotSpot * Zone * SpeckleStrength);
+	}
+
+	// Subtle vein shading & deep heart crevice AO
+	float CreviceAO = lerp(0.52f, 1.04f, saturate(UV3.y));
+	PetalCol *= lerp(1.0f, 0.86f, FineVeins * VeinStrength * 0.65f) * CreviceAO;
+
+	// Velvet / Silk grazing Fresnel sheen (gives roses, peonies & poppies tactile soft bloom!)
+	float3 ViewDir = normalize(CamPos - WorldPos);
+	float NdotV = abs(dot(normalize(WorldNorm), ViewDir));
+	float Fresnel = pow(1.0f - saturate(NdotV), 2.8f);
+	float3 VelvetLift = lerp(PetalCol, EdgeColor * 1.15f + float3(0.06f, 0.05f, 0.06f), 0.55f);
+	PetalCol = lerp(PetalCol, VelvetLift, Fresnel * VelvetSheen * 0.42f);
+
+	// Altitude-aware snow dusting ONLY when genuinely cold (< 1.5C)
+	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.0065f;
+	float ColdGate = 1.0f - smoothstep(-3.0f, 1.5f, EffectiveTempC);
+	float SnowMask = saturate(GlobalSnowAccum * ColdGate * smoothstep(0.30f, 0.78f, WorldNorm.z) * 0.72f);
+	PetalCol = lerp(PetalCol, float3(0.76f, 0.81f, 0.88f), SnowMask);
+
+	Out.Albedo = PetalCol;
+	Out.Roughness = clamp(lerp(PetalRoughness + FineVeins * 0.08f, 0.45f, SnowMask), 0.16f, 0.92f);
+
+	// Physically thin-lamina backlit Subsurface Scattering (stronger toward delicate tips & edges!)
+	float ThinMask = lerp(0.46f, 1.0f, smoothstep(0.08f, 0.85f, U) * (0.68f + 0.32f * AbsV));
+	Out.SubsurfaceColor = PetalCol * (Translucency * ThinMask * 1.10f) * (1.0f - SnowMask * 0.85f);
+
+	// Xianxia Spirit Flower radiant meridian veins + translucent luminous aura rim (calibrated to preserve full 3D petal folds!)
+	float3 Emiss = float3(0.0f, 0.0f, 0.0f);
+	if (SpiritEmissiveStrength > 0.001f)
+	{
+		float PulseWave = 0.78f + 0.22f * sin(TimeSec * SpiritPulseSpeed * 2.2f - U * 4.2f + InstRand * 6.28318f);
+		float MeridianGlow = saturate(pow(MainRib, 1.4f) * 0.95f + pow(FineVeins, 1.6f) * 0.75f);
+		float TipRimGlow = pow(smoothstep(0.45f, 1.0f, U), 1.6f) * (0.35f + 0.65f * Fresnel) + Fresnel * 0.38f;
+		float ThroatCore = (1.0f - smoothstep(0.0f, 0.32f, U)) * 0.36f;
+		float GlowWeight = saturate(0.08f + MeridianGlow * 0.48f + TipRimGlow * 0.52f + ThroatCore);
+		Emiss = SpiritEmissiveColor * (SpiritEmissiveStrength * GlowWeight * PulseWave);
+	}
+	Out.Emissive = Emiss;
+	return Out;
+}
+
+/**
+ * Evaluates botanical stem, calyx & 3D leaf shading (slot 0) with parallel/pinnate leaf veins, radial lotus pad veins & soft SSS.
+ */
+FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
+	float2 UV0,
+	float2 UV3,              // x: 0.0 = tubular stem, 0.5 = leaf blade, 0.68 = peltate lotus pad, 0.85 = calyx sepal
+	float3 WorldPos,
+	float3 WorldNorm,
+	float  InstRand,
+	float  GlobalBaseTempC,
+	float  GlobalSnowAccum,
+	float3 StemLeafColor,
+	float3 SpiritEmissiveColor,
+	float  SpiritEmissiveStrength,
+	float  TimeSec,
+	float  SpiritPulseSpeed)
+{
+	FPFTFlowerPetalResult Out;
+	float U = saturate(UV0.x);
+	float V = UV0.y;
+	float VCentered = (V - 0.5f) * 2.0f;
+	float AbsV = abs(VCentered);
+	float IsLeaf = smoothstep(0.25f, 0.50f, UV3.x);
+	float IsLotusPad = smoothstep(0.58f, 0.66f, UV3.x) * (1.0f - smoothstep(0.73f, 0.80f, UV3.x));
+
+	// Standard blade: midrib + chevron side veins; Peltate lotus pad: radiating 18-spoke palmate veins from center navel!
+	float Midrib = exp(-AbsV * AbsV * 35.0f) * IsLeaf * (1.0f - IsLotusPad);
+	float Chevron = pow(0.5f + 0.5f * cos((U * 14.0f - AbsV * 5.0f) * 3.14159f), 4.0f) * IsLeaf * (1.0f - IsLotusPad) * smoothstep(0.05f, 0.25f, AbsV);
+	float RadialSpokes = pow(0.5f + 0.5f * cos(V * 18.0f * 6.28318f + sin(U * 3.5f) * 0.14f), 6.0f) * IsLotusPad * smoothstep(0.06f, 0.25f, U) * (1.0f - smoothstep(0.88f, 1.0f, U) * 0.35f);
+	float PadNavel = (1.0f - smoothstep(0.02f, 0.18f, U)) * IsLotusPad;
+	float StemFibers = (0.5f + 0.5f * sin(V * 38.0f)) * (1.0f - IsLeaf);
+	float Detail = saturate(Midrib * 0.65f + Chevron * 0.35f + RadialSpokes * 0.72f + PadNavel * 0.55f);
+
+	float Var = lerp(0.86f, 1.18f, InstRand);
+	float3 BaseCol = StemLeafColor * Var * lerp(0.82f, 1.12f, saturate(UV3.y));
+	// Lighter fresh chlorophyll midrib/radial ribs & sunlit tips
+	float3 LeafCol = BaseCol * lerp(0.94f, 1.18f, U) + BaseCol * (Detail * 0.26f) - BaseCol * (StemFibers * 0.08f);
+
+	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.0065f;
+	float ColdGate = 1.0f - smoothstep(-3.0f, 1.5f, EffectiveTempC);
+	float SnowMask = saturate(GlobalSnowAccum * ColdGate * smoothstep(0.32f, 0.78f, WorldNorm.z) * 0.75f);
+	LeafCol = lerp(LeafCol, float3(0.75f, 0.80f, 0.87f), SnowMask);
+
+	Out.Albedo = LeafCol;
+	float NormalV = (-sign(VCentered) * Midrib * 0.34f + sin((U * 14.0f - AbsV * 5.0f) * 3.14159f) * 0.12f * IsLeaf * (1.0f - IsLotusPad))
+		+ sin(V * 18.0f * 6.28318f) * 0.12f * IsLotusPad;
+	Out.TangentNormal = normalize(float3(0.0f, NormalV, 1.0f));
+	Out.Roughness = lerp(lerp(0.52f, 0.38f, IsLeaf), 0.44f, SnowMask);
+	Out.SubsurfaceColor = LeafCol * lerp(0.24f, 0.68f, IsLeaf) * (1.0f - SnowMask * 0.85f);
+
+	float3 Emiss = float3(0.0f, 0.0f, 0.0f);
+	if (SpiritEmissiveStrength > 0.001f)
+	{
+		float Pulse = 0.78f + 0.22f * sin(TimeSec * SpiritPulseSpeed * 1.8f + U * 3.0f);
+		float VeinGlow = IsLotusPad > 0.5f ? (RadialSpokes * 0.65f + PadNavel * 0.50f + smoothstep(0.82f, 1.0f, U) * 0.28f)
+		                                   : (Detail * 0.65f + smoothstep(0.78f, 1.0f, U) * 0.18f);
+		Emiss = SpiritEmissiveColor * (SpiritEmissiveStrength * 0.24f * VeinGlow * Pulse);
+	}
+	Out.Emissive = Emiss;
+	return Out;
+}
+
+/**
+ * Evaluates Vogel Fibonacci seed discs, pollen anthers, orchid column & hovering HDR Spirit Orbs (slot 2).
+ */
+FPFTFlowerPetalResult PFT_EvaluateFlowerStamenAuraShading(
+	float2 UV0,
+	float2 UV3,              // x: 0.15 = Vogel disc seed, 0.5 = filament, 0.72 = anther, 1.0 = floating Spirit Orb!
+	float3 WorldPos,
+	float  InstRand,
+	float  TimeSec,
+	float3 StamenColor,
+	float3 SpiritOrbColor,
+	float3 SpiritEmissiveColor,
+	float  SpiritEmissiveStrength,
+	float  SpiritPulseSpeed)
+{
+	FPFTFlowerPetalResult Out;
+	float IsOrb = smoothstep(0.84f, 0.96f, UV3.x);
+	float IsAnther = smoothstep(0.58f, 0.78f, UV3.x) * (1.0f - IsOrb);
+	float AO = lerp(0.52f, 1.05f, saturate(UV3.y));
+
+	float3 BaseC = StamenColor * lerp(0.86f, 1.14f, InstRand) * AO;
+	// Brighter pollen dusting on anthers
+	BaseC = lerp(BaseC, BaseC * 1.24f + float3(0.06f, 0.04f, 0.0f), IsAnther);
+	Out.Albedo = lerp(BaseC, SpiritOrbColor, IsOrb);
+	Out.TangentNormal = float3(0.0f, 0.0f, 1.0f);
+	Out.Roughness = lerp(lerp(0.68f, 0.52f, IsAnther), 0.18f, IsOrb);
+	Out.SubsurfaceColor = BaseC * 0.35f;
+
+	float3 Emiss = float3(0.0f, 0.0f, 0.0f);
+	if (SpiritEmissiveStrength > 0.001f)
+	{
+		float Pulse = 0.78f + 0.22f * sin(TimeSec * SpiritPulseSpeed * 2.6f + WorldPos.x * 0.04f + WorldPos.y * 0.04f);
+		float Weight = lerp(0.42f, 2.85f, IsOrb);
+		Emiss = SpiritEmissiveColor * (SpiritEmissiveStrength * Weight * Pulse);
+	}
+	Out.Emissive = Emiss;
+	return Out;
+}
+
+/**
+ * VSM-safe hierarchical flower wind displacement (stem bend + delicate petal edge flutter, zero WPO beyond WPODisableDist!)
+ */
+float3 PFT_EvaluateFlowerWindWPO(
+	float3 WorldPos,
+	float3 CamPos,
+	float3 VertNorm,
+	float4 VertCol,          // R = StemWindW, G = PetalFlutterW
+	float2 UV2,              // Y = PerPlantWindPhase01
+	float  WindTime,
+	float2 WindDirXY,
+	float  WindSpeedMps,
+	float  WindGust,
+	float  WPOFadeStartCm,
+	float  WPODisableDistCm)
+{
+	float Dist = length(WorldPos - CamPos);
+	float DistFade = PFT_DistanceFadeFactor(Dist, min(WPOFadeStartCm, 2200.0f), min(WPODisableDistCm, 3800.0f));
+	if (DistFade <= 1e-4f || WindSpeedMps <= 0.01f)
+	{
+		return float3(0.0f, 0.0f, 0.0f);
+	}
+
+	float2 Dir = normalize(WindDirXY + float2(1e-5f, 0.0f));
+	float Phase = UV2.y * 6.28318f + dot(WorldPos.xy, Dir) * 0.0065f;
+	float GustWave = 0.65f + 0.35f * sin(WindTime * 0.75f + dot(WorldPos.xy, Dir) * 0.003f);
+	float Amp = clamp(WindSpeedMps * 0.45f, 0.0f, 4.5f) * (1.0f + WindGust * 0.55f) * GustWave;
+
+	// Graceful stem sway
+	float Sway = sin(WindTime * 2.15f + Phase) * Amp * VertCol.r * 1.45f;
+	float CrossSway = cos(WindTime * 1.55f + Phase * 1.3f) * Amp * VertCol.r * 0.48f;
+	float2 Perp = float2(-Dir.y, Dir.x);
+	float3 StemDisp = float3(Dir.x * Sway + Perp.x * CrossSway, Dir.y * Sway + Perp.y * CrossSway, -abs(Sway) * 0.14f);
+
+	// Delicate petal-edge flutter along normal
+	float Flutter = sin(WindTime * 7.8f + Phase * 2.7f + WorldPos.z * 0.18f) * Amp * VertCol.g * 0.32f;
+	float3 PetalDisp = normalize(VertNorm) * Flutter;
+
+	return (StemDisp + PetalDisp) * DistFade;
+}

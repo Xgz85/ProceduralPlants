@@ -11,6 +11,8 @@ add_executable(tree_core_tests
     Source/ProceduralTreeRuntime/Private/Core/TreeMeshBuilder.cpp
     Source/ProceduralTreeRuntime/Private/Core/BotanicalTextureSynthesizer.cpp
     Source/ProceduralTreeRuntime/Private/Core/OctahedralImpostorBaker.cpp
+    Source/ProceduralTreeRuntime/Private/Core/FlowerCoreParams.cpp
+    Source/ProceduralTreeRuntime/Private/Core/FlowerMeshBuilder.cpp
 )
 
 target_compile_definitions(tree_core_tests PRIVATE PFT_STANDALONE=1)

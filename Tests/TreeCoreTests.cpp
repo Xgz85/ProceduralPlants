@@ -1,4 +1,6 @@
 #include "Core/BotanicalTextureSynthesizer.h"
+#include "Core/FlowerCoreParams.h"
+#include "Core/FlowerMeshBuilder.h"
 #include "Core/ForestScatterCore.h"
 #include "Core/OctahedralImpostorBaker.h"
 #include "Core/TreeCoreParams.h"
@@ -803,6 +805,103 @@ static void TestMythicColossalWonderTrees()
 	assert(RealisticOak.Mythic.BarkMetallic == 0.0f);
 }
 
+static void TestProceduralFlowersAll17Species()
+{
+	constexpr int32_t TotalPresets = static_cast<int32_t>(PFT::EFlowerSpeciesPreset::Count);
+	assert(TotalPresets == 17);
+
+	int32_t SpiritCount = 0;
+	for (int32_t i = 0; i < TotalPresets; ++i)
+	{
+		const PFT::EFlowerSpeciesPreset Preset = static_cast<PFT::EFlowerSpeciesPreset>(i);
+		const PFT::FFlowerCoreParams Params = PFT::MakeFlowerPresetParams(Preset);
+		const uint64_t Seed = 8801ULL + static_cast<uint64_t>(i) * 313ULL;
+
+		const PFT::FTreeMeshData LOD0 = PFT::FFlowerMeshBuilder::BuildFlowerLOD0(Params, Seed);
+		const PFT::FTreeMeshData LOD1 = PFT::FFlowerMeshBuilder::BuildFlowerLOD1(Params, Seed);
+		const PFT::FTreeMeshData LOD2 = PFT::FFlowerMeshBuilder::BuildFlowerLOD2(Params, Seed);
+
+		assert(LOD0.GetTotalTriangleCount() > 150);
+		assert(LOD1.GetTotalTriangleCount() > 40);
+		assert(LOD2.GetTotalTriangleCount() > 12);
+		assert(LOD1.GetTotalTriangleCount() < LOD0.GetTotalTriangleCount());
+		assert(LOD2.GetTotalTriangleCount() < LOD1.GetTotalTriangleCount());
+
+		for (const PFT::FTreeMeshData* M : {&LOD0, &LOD1, &LOD2})
+		{
+			assert(M->Bounds.IsValid());
+			assert(M->BoundingSphereRadius > 3.0f);
+			for (const PFT::FTreeMeshSection& Sec : M->Sections)
+			{
+				assert(Sec.Indices.size() % 3 == 0);
+				for (const PFT::FTreeVertex& V : Sec.Vertices)
+				{
+					assert(V.Position.IsFinite());
+					assert(V.Normal.IsFinite());
+					assert(std::fabs(V.Normal.Length() - 1.0f) < 1e-2f);
+				}
+				for (uint32_t Idx : Sec.Indices)
+				{
+					assert(Idx < Sec.Vertices.size());
+				}
+			}
+		}
+
+		// Verify BloomOpenness actually expands rose/tulip/lotus corolla width from bud (0.15) to full bloom (1.0)
+		if (Preset == PFT::EFlowerSpeciesPreset::Rose || Preset == PFT::EFlowerSpeciesPreset::Tulip || Preset == PFT::EFlowerSpeciesPreset::Lotus)
+		{
+			PFT::FFlowerCoreParams BudParams = Params;
+			BudParams.BloomOpenness = 0.15f;
+			PFT::FFlowerCoreParams FullParams = Params;
+			FullParams.BloomOpenness = 1.0f;
+			const PFT::FTreeMeshData BudMesh = PFT::FFlowerMeshBuilder::BuildFlowerLOD0(BudParams, Seed);
+			const PFT::FTreeMeshData FullMesh = PFT::FFlowerMeshBuilder::BuildFlowerLOD0(FullParams, Seed);
+			auto ComputePetalSpanXY = [](const PFT::FTreeMeshData& M) -> float
+			{
+				PFT::Box3 PB;
+				for (const PFT::FTreeMeshSection& S : M.Sections)
+				{
+					if (S.MaterialSlot == static_cast<int32_t>(PFT::ETreeMaterialSlot::Foliage))
+					{
+						for (const PFT::FTreeVertex& V : S.Vertices) PB.Expand(V.Position);
+					}
+				}
+				return PB.IsValid() ? std::max(PB.Max.X - PB.Min.X, PB.Max.Y - PB.Min.Y) : 0.0f;
+			};
+			const float BudSpan = ComputePetalSpanXY(BudMesh);
+			const float FullSpan = ComputePetalSpanXY(FullMesh);
+			assert(FullSpan > BudSpan * 1.25f);
+		}
+
+		if (PFT::IsSpiritFlowerPreset(Preset))
+		{
+			assert(Params.bIsSpiritFlower);
+			assert(Params.SpiritEmissiveStrength > 0.5f);
+			assert(Params.SpiritOrbCount >= 8);
+			++SpiritCount;
+		}
+		else
+		{
+			assert(!Params.bIsSpiritFlower);
+			assert(Params.SpiritEmissiveStrength == 0.0f);
+		}
+
+		std::cout << "  Flower [" << PFT::GetFlowerPresetName(Preset) << "]: "
+		          << "LOD0=" << LOD0.GetTotalTriangleCount()
+		          << ", LOD1=" << LOD1.GetTotalTriangleCount()
+		          << ", LOD2=" << LOD2.GetTotalTriangleCount()
+		          << " tris, H=" << LOD0.Bounds.Max.Z << "cm\n";
+	}
+	assert(SpiritCount == 3);
+
+	// Verify multi-stem Flower Clump builder (Daisy & Poppy meadow clumps)
+	const PFT::FFlowerCoreParams DaisyP = PFT::MakeFlowerPresetParams(PFT::EFlowerSpeciesPreset::Daisy);
+	const PFT::FTreeMeshData ClumpLOD0 = PFT::FFlowerMeshBuilder::BuildFlowerClumpLOD(DaisyP, 9001ULL, 0, 5, 22.0f);
+	const PFT::FTreeMeshData ClumpLOD2 = PFT::FFlowerMeshBuilder::BuildFlowerClumpLOD(DaisyP, 9001ULL, 2, 5, 22.0f);
+	assert(ClumpLOD0.GetTotalTriangleCount() > ClumpLOD2.GetTotalTriangleCount());
+	assert(ClumpLOD2.GetTotalTriangleCount() > 40);
+}
+
 int main()
 {
 	TestMathAndRng();
@@ -816,6 +915,7 @@ int main()
 	TestRandomLeafDensityTwigsAndWindCoherence();
 	TestNanite3DMicroClusterOakAndSakura();
 	TestMythicColossalWonderTrees();
-	std::cout << "[PASS] v6.1 MythicColossalWonders + Nanite3DMicroCluster + ALL TreeCoreTests passed!\n";
+	TestProceduralFlowersAll17Species();
+	std::cout << "[PASS] v6.2 ProceduralFlowers17 + MythicColossalWonders + ALL TreeCoreTests passed!\n";
 	return 0;
 }
