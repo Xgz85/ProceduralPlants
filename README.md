@@ -13,8 +13,8 @@
 
 <br/>
 
-![20,000-Tree Multi-Altitude Mountain Forest Panorama](docs/images/00_hero_forest_panorama.jpg)
-*20,000-tree multi-biome mountain forest (`ALandscape` + GPU `LandscapeGrassOutput` + zero-WPO octahedral impostors + altitude snowline), rendered live in Unreal Engine 5.9.*
+<img src="docs/images/08_mid_forest_ground_meadow.jpg" alt="Ground-Level Forest Floor & Meadow" width="100%"/>
+<sub><i>Ground-level view inside the 20,000-tree mountain forest (<code>ALandscape</code> + GPU <code>LandscapeGrassOutput</code> + multi-species HISM canopies + physically calibrated leaf optics), rendered live in Unreal Engine 5.9.</i></sub>
 
 </div>
 
@@ -30,8 +30,9 @@
   - **Zero per-tree `Tick`**, zero runtime mesh reconstruction, zero per-tree `ProceduralMeshComponent`.
   - Automated multi-LOD (`LOD0`–`LOD4`) baking, UE 5.9 **Nanite Foliage / 3D Micro-Clusters**, and **zero-WPO 3D crossed octahedral impostors** with horizontal top-crown aerial caps (eliminates distant "sphere blob" artifacts from steep overhead angles).
   - VSM-safe hierarchical wind WPO (`WorldPositionOffsetDisableDistance` + `ShadowCacheInvalidationBehavior`), 8-channel `PID[0..7]` per-instance variation, and global `MPC_ClimateSeason` driving spring bloom, summer lushness, autumn gradients, winter deciduous leaf drop, and altitude-aware snow accumulation.
-- **Physically Calibrated Botanical Cuticle Optics**
-  - `TwoSidedSign` adaxial/abaxial separation (waxy upper cuticle vs. matte stomatal leaf underside), cavity-occluded `Specular` + wired `AmbientOcclusion`, `bNormalCurvatureToRoughness = true` anti-aliasing, per-family flower leaf cuticles (superhydrophobic velvet Lotus Effect pads, pubescent Sunflower/Poppy foliage, satin Orchid strap leaves), and autumn foliage drying.
+- **Physically Calibrated Botanical Cuticle Optics & Procedural Leaf Venation**
+  - `TwoSidedSign` adaxial/abaxial separation (waxy upper cuticle vs. matte stomatal leaf underside), cavity-occluded `Specular` + wired `AmbientOcclusion`, `bNormalCurvatureToRoughness = true` anti-aliasing, and autumn foliage drying.
+  - Family-authentic procedural flower leaf venation & analytical normal relief: dicot pinnate veins + quilted mesophyll pillows + Voronoi tertiary net-veins, monocot parallel ribs, and 18+36 bifurcating radial lotus pad veins (superhydrophobic Lotus Effect).
 - **Ground Ecology & Open-World Landscape Pipeline**
   - Procedural 4-biome `ALandscape` + GPU-streamed `LandscapeGrassOutput`, plus HISM meadows, ferns, wildflowers, boulders, root-collar litter, and mulch masks.
 
@@ -39,64 +40,147 @@
 
 ## Visual Showcase
 
-### 1. Wide & Distant Views (Panoramas, 20k Forest & Four Seasons)
+### 1. Ground-Level & Near Views
 
-| 20,000-Tree Mountain Forest — Steep Aerial View | Botanical & Xianxia Spirit Flower Garden (17 Species) |
-| :---: | :---: |
-| ![20k Forest Aerial](docs/images/01_wide_20k_forest_aerial.jpg) | ![Flowers Garden Panorama](docs/images/02_wide_flowers_garden_panorama.jpg) |
-| *Zero-WPO octahedral impostors with top-crown aerial cap (`58°` elevation) & 5 baked variants per species.* | *Central lotus pond, 13 botanical beds (bud vs. bloom + HISM clumps), wildflower meadow & basalt Spirit Sanctuary.* |
-
-| 4 Colossal Xianxia / Fantasy Wonder Trees (Twilight Panorama) |
-| :---: |
-| ![Mythic Wonders Twilight](docs/images/03_wide_mythic_wonders_twilight.jpg) |
-| *100m+ seed-driven landmarks: Astral Spirit World Tree, Immortal Spirit Peach, Xianxia Jianmu World Tree, and Golden Sacred Erdtree.* |
-
-| Summer (`22°C`, Lush Backlit SSS) | Autumn (`9°C`, Dappled Gold & Crimson) | Winter (`-5°C`, Leaf Drop & Snowpack) |
-| :---: | :---: | :---: |
-| ![Summer](docs/images/04_wide_seasons_summer.jpg) | ![Autumn](docs/images/05_wide_seasons_autumn.jpg) | ![Winter](docs/images/06_wide_seasons_winter.jpg) |
-
----
-
-### 2. Mid-Range & Ground-Level Views
-
-| 20k Forest Valley — Seamless `LOD1 → LOD2 → LOD3` | Forest Floor — `ALandscape` + GPU `LandscapeGrassOutput` |
-| :---: | :---: |
-| ![Forest Valley LOD](docs/images/07_mid_forest_valley_lod.jpg) | ![Forest Ground Meadow](docs/images/08_mid_forest_ground_meadow.jpg) |
-| *Per-instance hue/value mosaic and non-uniform aspect scaling prevent copy-paste forest repetition.* | *Walkable 505×505 Landscape with 4-biome PBR turf, sedges, ferns, and wildflowers.* |
-
-| Weeping Willow, Sakura & Maple over Meadow | Ancient Banyan Buttress/Aerial Roots & Woodland Ferns |
-| :---: | :---: |
-| ![Sakura Willow Meadow](docs/images/09_mid_sakura_willow_meadow.jpg) | ![Banyan Roots Ferns](docs/images/10_mid_banyan_roots_ferns.jpg) |
-| *Multi-layer ground ecology with wildflowers, dappled shadows, and wind-reactive canopy.* | *Sculpted 3D surface roots, vertical aerial prop roots, fissured bark, and understory ferns.* |
-
-| Golden Sacred Erdtree (120m Seed-Driven Hero) | Xianxia Jianmu World Tree (Tiered Jade Cloud Canopy) |
-| :---: | :---: |
-| ![Golden Erdtree](docs/images/11_mid_mythic_golden_erdtree.jpg) | ![Xianxia Jianmu](docs/images/12_mid_mythic_jianmu_worldtree.jpg) |
-| *Braided monumental trunk, cathedral root arches, gilded foliage, and drifting spirit motes.* | *Sacred layered cloud canopy with glowing jade bark meridians and hanging spirit tendrils.* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/09_mid_sakura_willow_meadow.jpg" alt="Weeping Willow, Sakura & Maple over Meadow" width="100%"/><br/>
+      <b>Weeping Willow, Sakura & Maple over Meadow</b><br/>
+      <sub><i>Multi-layer ground ecology with wildflowers, dappled shadows & wind-reactive canopies.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/10_mid_banyan_roots_ferns.jpg" alt="Ancient Banyan Buttress/Aerial Roots & Woodland Ferns" width="100%"/><br/>
+      <b>Ancient Banyan Roots & Woodland Ferns</b><br/>
+      <sub><i>Sculpted 3D surface roots, vertical aerial prop roots, fissured bark & understory ferns.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/11_mid_mythic_golden_erdtree.jpg" alt="Golden Sacred Erdtree (120m Seed-Driven Hero)" width="100%"/><br/>
+      <b>Golden Sacred Erdtree (120m Seed-Driven Hero)</b><br/>
+      <sub><i>Braided monumental trunk, cathedral root arches, gilded foliage & drifting spirit motes.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/12_mid_mythic_jianmu_worldtree.jpg" alt="Xianxia Jianmu World Tree" width="100%"/><br/>
+      <b>Xianxia Jianmu World Tree</b><br/>
+      <sub><i>Layered jade cloud canopy with glowing bark-fissure meridians & hanging spirit tendrils.</i></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-### 3. Close-Up & Macro Details (Nanite 3D Leaves, Pure-3D Flowers & Cuticle Optics)
+### 2. Close-Up & Macro Details (Nanite 3D Leaves, Pure-3D Flowers & Botanical Venation)
 
-| Nanite 3D Broadleaf Oak Foliage Macro | Nanite 3D Spring Sakura Blossoms Macro |
-| :---: | :---: |
-| ![Oak 3D Macro](docs/images/13_macro_oak_3d_foliage.jpg) | ![Sakura 3D Macro](docs/images/14_macro_sakura_3d_blossoms.jpg) |
-| *Individual 3D lobed oak leaves with veined relief and translucent backlit SSS.* | *Clustered 3D five-petal cherry blossoms transitioning smoothly to green summer leaves.* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/13_macro_oak_3d_foliage.jpg" alt="Nanite 3D Broadleaf Oak Foliage Macro" width="100%"/><br/>
+      <b>Nanite 3D Broadleaf Oak Foliage Macro</b><br/>
+      <sub><i>Individual 3D lobed oak leaves with veined relief & translucent backlit SSS.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/14_macro_sakura_3d_blossoms.jpg" alt="Nanite 3D Spring Sakura Blossoms Macro" width="100%"/><br/>
+      <b>Nanite 3D Spring Sakura Blossoms Macro</b><br/>
+      <sub><i>Clustered 3D five-petal cherry blossoms transitioning smoothly to green summer leaves.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/15_macro_lotus_pond_velvet.jpg" alt="Sacred Lotus Pond Macro" width="100%"/><br/>
+      <b>Sacred Lotus Pond — Superhydrophobic Velvet Pads</b><br/>
+      <sub><i>M3 spiral pointed petals, conical seedpod & 18+36 bifurcating radial lotus pad veins.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/16_macro_rose_peony_optics.jpg" alt="Spiral Velvet Rose & Ruffled Silk Peony Macro" width="100%"/><br/>
+      <b>Spiral Velvet Rose & Ruffled Silk Peony Macro</b><br/>
+      <sub><i>High-centered involute Rose petals, M2 buckled Peony silk & reticulated pinnate foliage.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/17_macro_sunflower_hydrangea.jpg" alt="Sunflower & Hydrangea Macro" width="100%"/><br/>
+      <b>Vogel 160-Seed Sunflower & Multi-Hue Hydrangea</b><br/>
+      <sub><i>3D Fibonacci seed disc, quilted pinnate heart leaves, fluted stems & pH-shifted globes.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/18_macro_morningglory_spiderlily.jpg" alt="Morning Glory & Red Spider Lily Macro" width="100%"/><br/>
+      <b>5-Rib Trumpet Morning Glory & Red Spider Lily</b><br/>
+      <sub><i>M4 polar revolution trumpet loft & recurved crimson tepals with gossamer filaments.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/19_macro_spirit_flowers_twilight.jpg" alt="3 Xianxia Luminous Spirit Flowers" width="100%"/><br/>
+      <b>3 Xianxia Luminous Spirit Flowers (Twilight Glow)</b><br/>
+      <sub><i>Starlight Spirit Orchid, Nine-Petal Golden Spirit Lotus & Netherworld Spirit Lily.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/20_macro_mythic_cathedral_arch.jpg" alt="Colossal Wonder Tree Meridian Root Arch" width="100%"/><br/>
+      <b>Colossal Wonder Tree — Meridian Root Arch Close-Up</b><br/>
+      <sub><i>3D braided cathedral root arches with pulsing bark-fissure meridians & floating orbs.</i></sub>
+    </td>
+  </tr>
+</table>
 
-| Sacred Lotus Pond — Superhydrophobic Velvet Pads | Spiral Velvet Rose & Ruffled Silk Peony Macro |
-| :---: | :---: |
-| ![Lotus Pond Macro](docs/images/15_macro_lotus_pond_velvet.jpg) | ![Rose Peony Macro](docs/images/16_macro_rose_peony_optics.jpg) |
-| *M3 spiral pointed petals, conical seedpod, 18-spoke radial veins & matte Lotus-Effect pads.* | *High-centered involute Rose petals, M2 differentially buckled Peony silk & cavity-occluded foliage.* |
+---
 
-| Vogel 160-Seed Sunflower & Multi-Hue Hydrangea | 5-Rib Trumpet Morning Glory & Red Spider Lily |
-| :---: | :---: |
-| ![Sunflower Hydrangea Macro](docs/images/17_macro_sunflower_hydrangea.jpg) | ![MorningGlory SpiderLily Macro](docs/images/18_macro_morningglory_spiderlily.jpg) |
-| *True 3D Fibonacci phyllotaxis seed disc, pubescent matte heart leaves & pH-shifted hydrangea globes.* | *M4 polar revolution trumpet loft & strongly recurved crimson tepals with gossamer long filaments.* |
+### 3. Wide & Distant Views (20k Forest Panoramas, Botanical Garden & Four Seasons)
 
-| 3 Xianxia Luminous Spirit Flowers (Twilight Glow) | Colossal Wonder Tree — Meridian Root Arch Close-Up |
-| :---: | :---: |
-| ![Spirit Flowers Twilight](docs/images/19_macro_spirit_flowers_twilight.jpg) | ![Cathedral Arch Macro](docs/images/20_macro_mythic_cathedral_arch.jpg) |
-| *Starlight Spirit Orchid, Nine-Petal Golden Spirit Lotus (golden radial veins), and Netherworld Spirit Lily.* | *3D braided cathedral root arches with pulsing bark-fissure spirit meridians & floating orbs.* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/00_hero_forest_panorama.jpg" alt="20,000-Tree Multi-Altitude Mountain Forest Panorama" width="100%"/><br/>
+      <b>20,000-Tree Multi-Altitude Mountain Forest Panorama</b><br/>
+      <sub><i>4-species elevation biomes (Oak/Maple → Birch → Alpine Spruce) with altitude snowline.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/01_wide_20k_forest_aerial.jpg" alt="20k Forest Steep Aerial View" width="100%"/><br/>
+      <b>20k Forest — Steep Aerial View (<code>58°</code> Elevation)</b><br/>
+      <sub><i>Zero-WPO octahedral impostors with horizontal top-crown aerial cap & 5 variants/species.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/07_mid_forest_valley_lod.jpg" alt="20k Forest Valley Seamless LOD Transition" width="100%"/><br/>
+      <b>Autumn Valley Overlook — Seamless <code>LOD1 → LOD2 → LOD3</code></b><br/>
+      <sub><i>Per-instance hue/value mosaic & non-uniform aspect scaling eliminate forest repetition.</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/02_wide_flowers_garden_panorama.jpg" alt="Botanical & Xianxia Spirit Flower Garden Panorama" width="100%"/><br/>
+      <b>Botanical & Xianxia Spirit Flower Garden (17 Species)</b><br/>
+      <sub><i>Central lotus pond, 13 botanical beds, wildflower meadow & dark basalt Spirit Sanctuary.</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/images/03_wide_mythic_wonders_twilight.jpg" alt="4 Colossal Xianxia / Fantasy Wonder Trees Twilight Panorama" width="100%"/><br/>
+      <b>4 Colossal Xianxia / Fantasy Wonder Trees (100m+ Twilight Panorama)</b><br/>
+      <sub><i>Astral Spirit World Tree · Immortal Spirit Peach · Xianxia Jianmu World Tree · Golden Sacred Erdtree.</i></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="docs/images/04_wide_seasons_summer.jpg" alt="Summer" width="100%"/><br/>
+      <b>Summer (<code>22°C</code>)</b><br/>
+      <sub><i>Lush backlit SSS foliage</i></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/05_wide_seasons_autumn.jpg" alt="Autumn" width="100%"/><br/>
+      <b>Autumn (<code>9°C</code>)</b><br/>
+      <sub><i>Dappled gold & crimson drying</i></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/06_wide_seasons_winter.jpg" alt="Winter" width="100%"/><br/>
+      <b>Winter (<code>-5°C</code>)</b><br/>
+      <sub><i>Deciduous leaf drop & snowpack</i></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

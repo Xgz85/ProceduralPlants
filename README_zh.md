@@ -13,8 +13,8 @@
 
 <br/>
 
-![两万棵树多海拔山地森林全景](docs/images/00_hero_forest_panorama.jpg)
-*UE 5.9 实机渲染：20,000 棵树多海拔生态山地森林（真实 `ALandscape` + GPU 流式 `LandscapeGrassOutput` + 零 WPO 八面体 Impostor + 海拔雪线）。*
+<img src="docs/images/08_mid_forest_ground_meadow.jpg" alt="林下地面视角与山地草地" width="100%"/>
+<sub><i>UE 5.9 实机渲染：20,000 棵树山地森林地面人眼视角（真实 <code>ALandscape</code> + GPU 流式 <code>LandscapeGrassOutput</code> + 多树种 HISM 树冠与自然角质层叶面光学）。</i></sub>
 
 </div>
 
@@ -30,8 +30,9 @@
   - **零单树 `Tick`**、零运行期网格重建、零单树 `ProceduralMeshComponent`。
   - 自动烘焙语义多级 `LOD0`–`LOD4`、UE 5.9 **Nanite Foliage / 3D 微叶簇**，以及带**水平树冠顶盖**的零 WPO 交叉八面体 Impostor（彻底解决高空俯瞰远景树像“一坨球”与同质化复制的问题）。
   - 全链路 **VSM（Virtual Shadow Maps）安全风场**：强制设置 `WorldPositionOffsetDisableDistance` 与 `ShadowCacheInvalidationBehavior`，结合全局 `MPC_ClimateSeason` 与 8 通道 `PID[0..7]` 在 GPU 端驱动四季物候、落叶、海拔积雪与阵风。
-- **物理校准的植物角质层光学（告别塑料反光）**
-  - 接入 `TwoSidedSign` 分离叶片正反面（上表皮微蜡质角质层 vs 下表皮哑光气孔层）、空腔遮蔽调制 `Specular` + 正式接入 `AmbientOcclusion` 引脚、全树叶/花叶/草丛主材质开启 `bNormalCurvatureToRoughness = true`；并按植物科属独立标定角质层参数（荷叶超疏水天鹅绒 Lotus Effect、向日葵/虞美人绒毛叶、蝴蝶兰半蜡质带叶）与树叶秋冬季干枯哑光演化。
+- **物理校准的植物角质层光学与程序化叶脉纹理（告别塑料反光）**
+  - 接入 `TwoSidedSign` 分离叶片正反面（上表皮微蜡质角质层 vs 下表皮哑光气孔层）、空腔遮蔽调制 `Specular` + 正式接入 `AmbientOcclusion` 引脚、全树叶/花叶/草丛主材质开启 `bNormalCurvatureToRoughness = true` 及秋冬季干枯哑光演化。
+  - 花株绿叶按科属拆分三套真实叶脉与解析法线浮雕：双子叶羽状侧脉 + 脉间叶肉微隆起 + Voronoi 网状细脉、单子叶平行脉、盾状荷叶 18+36 二叉辐射脉（超疏水天鹅绒 Lotus Effect）。
 - **地面生态与开放世界地形管线**
   - 内置 4 生态带 `ALandscape` + GPU 流式 `LandscapeGrassOutput`，以及 HISM 灌草、林下蕨类、野花海、苔藓巨石与树根腐殖落叶衬景。
 
@@ -39,64 +40,147 @@
 
 ## 实机渲染效果展示
 
-### 一、远视角 / 全景（大规模山地森林、百花园与四季变化）
+### 一、近景与地面视角（林间漫游、地面生态与单株神树）
 
-| 20,000 棵树山地森林 — 高空俯瞰视角（`58°` 俯角） | 17 种写实花卉与修仙灵花百花园全景 |
-| :---: | :---: |
-| ![2万树高空俯瞰](docs/images/01_wide_20k_forest_aerial.jpg) | ![百花园全景](docs/images/02_wide_flowers_garden_panorama.jpg) |
-| *零 WPO 交叉八面体 Impostor + 水平冠顶平面与每树种 5 变体池，远景轮廓自然不糊球。* | *中央镜面荷塘、13 座植物学花坛（含苞/盛放/HISM 簇群）、外围野花海与玄武岩灵花圣坛。* |
-
-| 4 款修仙 / 奇幻百米级超巨型神树（暮色全景） |
-| :---: |
-| ![4款神树暮色全景](docs/images/03_wide_mythic_wonders_twilight.jpg) |
-| *百米级随机种子奇观（从左至右）：苍穹星灵圣树、瑶池仙桃神树、太古建木通天神树、黄金圣树。* |
-
-| 盛夏（`22°C` 浓绿透光 SSS） | 深秋（`9°C` 斑驳红金渐变） | 寒冬（`-5°C` 落叶枯枝与积雪） |
-| :---: | :---: | :---: |
-| ![盛夏全景](docs/images/04_wide_seasons_summer.jpg) | ![深秋全景](docs/images/05_wide_seasons_autumn.jpg) | ![寒冬全景](docs/images/06_wide_seasons_winter.jpg) |
-
----
-
-### 二、近景 / 中景（林间漫游、地面生态与单株神树）
-
-| 2 万树秋谷中景 — `LOD1 → LOD2 → LOD3` 无缝过渡 | 林下人眼视角 — `ALandscape` 与 GPU 流式草地 |
-| :---: | :---: |
-| ![秋谷中景LOD](docs/images/07_mid_forest_valley_lod.jpg) | ![林下草地近景](docs/images/08_mid_forest_ground_meadow.jpg) |
-| *单树色偏马赛克、非均匀宽高比缩放与自然倾斜消除森林“复制粘贴感”。* | *可步行 505×505 真实地形与 4 生态带草地、林下蕨类及野花。* |
-
-| 垂柳、春樱、红枫与林下野花草坪 | 盘根古榕板根 / 气生根与林下蕨类 |
-| :---: | :---: |
-| ![垂柳春樱近景](docs/images/09_mid_sakura_willow_meadow.jpg) | ![古榕气生根蕨类](docs/images/10_mid_banyan_roots_ferns.jpg) |
-| *多层地面生态衬景、斑驳树影与实时风场摇曳。* | *程序化 3D 地表蜿蜒板根、垂直气生支柱根与纵裂古树皮。* |
-
-| 黄金圣树（120m 种子驱动近景） | 太古建木通天神树（层叠青玉祥云冠） |
-| :---: | :---: |
-| ![黄金圣树](docs/images/11_mid_mythic_golden_erdtree.jpg) | ![建木通天神树](docs/images/12_mid_mythic_jianmu_worldtree.jpg) |
-| *盘绕编织巨干、大教堂根拱、鎏金枝叶与漫天漂浮灵尘。* | *多层青玉华盖树冠、树皮灵脉辉光与悬垂灵丝。* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/09_mid_sakura_willow_meadow.jpg" alt="垂柳、春樱、红枫与林下野花草坪" width="100%"/><br/>
+      <b>垂柳、春樱、红枫与林下野花草坪</b><br/>
+      <sub><i>多层地面生态衬景、斑驳树影与实时风场摇曳。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/10_mid_banyan_roots_ferns.jpg" alt="盘根古榕板根气生根与林下蕨类" width="100%"/><br/>
+      <b>盘根古榕板根 / 气生根与林下蕨类</b><br/>
+      <sub><i>程序化 3D 地表蜿蜒板根、垂直气生支柱根与纵裂古树皮。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/11_mid_mythic_golden_erdtree.jpg" alt="黄金圣树（120m 种子驱动近景）" width="100%"/><br/>
+      <b>黄金圣树（120m 种子驱动近景）</b><br/>
+      <sub><i>盘绕编织巨干、大教堂根拱、鎏金枝叶与漫天漂浮灵尘。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/12_mid_mythic_jianmu_worldtree.jpg" alt="太古建木通天神树" width="100%"/><br/>
+      <b>太古建木通天神树（层叠青玉祥云冠）</b><br/>
+      <sub><i>多层青玉华盖树冠、树皮灵脉辉光与悬垂灵丝。</i></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-### 三、特写 / 微距（Nanite 3D 单叶、纯几何花瓣与自然角质层光学）
+### 二、特写与微距细节（Nanite 3D 单叶、纯几何花瓣与真实叶脉纹理）
 
-| UE 5.9 Nanite 3D 橡树阔叶微距 | UE 5.9 Nanite 3D 春樱五瓣花簇微距 |
-| :---: | :---: |
-| ![橡树3D叶微距](docs/images/13_macro_oak_3d_foliage.jpg) | ![樱花3D微距](docs/images/14_macro_sakura_3d_blossoms.jpg) |
-| *独立 3D 裂叶网格、叶脉法线起伏与逆光次表面透光。* | *春季繁茂 3D 樱花簇，随物候平滑过渡为盛夏翠绿樱叶。* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/13_macro_oak_3d_foliage.jpg" alt="UE 5.9 Nanite 3D 橡树阔叶微距" width="100%"/><br/>
+      <b>UE 5.9 Nanite 3D 橡树阔叶微距</b><br/>
+      <sub><i>独立 3D 裂叶网格、叶脉法线起伏与逆光次表面透光。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/14_macro_sakura_3d_blossoms.jpg" alt="UE 5.9 Nanite 3D 春樱五瓣花簇微距" width="100%"/><br/>
+      <b>UE 5.9 Nanite 3D 春樱五瓣花簇微距</b><br/>
+      <sub><i>春季繁茂 3D 樱花簇，随物候平滑过渡为盛夏翠绿樱叶。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/15_macro_lotus_pond_velvet.jpg" alt="荷塘特写" width="100%"/><br/>
+      <b>荷塘特写 — 尖瓣荷花与超疏水天鹅绒荷叶</b><br/>
+      <sub><i>M3 螺旋尖瓣、锥形莲蓬、18+36 二叉辐射脉与零塑料感荷叶。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/16_macro_rose_peony_optics.jpg" alt="玫瑰与牡丹微距" width="100%"/><br/>
+      <b>高心螺旋丝绒玫瑰 & 褶皱丝绸牡丹微距</b><br/>
+      <sub><i>内卷外翻玫瑰瓣、M2 边缘微分屈曲牡丹花瓣与双子叶羽状网脉叶片。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/17_macro_sunflower_hydrangea.jpg" alt="向日葵与绣球花微距" width="100%"/><br/>
+      <b>160 粒 Vogel 黄金角螺旋向日葵 & 多色绣球花</b><br/>
+      <sub><i>真 3D 斐波那契花盘、羽状隆起绒毛心叶、纵棱花茎与 pH 渐变花球。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/18_macro_morningglory_spiderlily.jpg" alt="牵牛花与彼岸花微距" width="100%"/><br/>
+      <b>5 棱旋转喇叭牵牛花 & 彼岸花长花丝微距</b><br/>
+      <sub><i>M4 极坐标放样无缝喇叭冠、强烈反卷绯红花被与纤细拱形长雄蕊。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/19_macro_spirit_flowers_twilight.jpg" alt="3 款修仙灵花圣坛暮色特写" width="100%"/><br/>
+      <b>3 款修仙灵花圣坛（暮色自发光特写）</b><br/>
+      <sub><i>星辉幽兰、九瓣金莲（辐射金脉灵叶 + 悬浮灵露珠）与九幽彼岸灵花。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/20_macro_mythic_cathedral_arch.jpg" alt="神树根拱特写" width="100%"/><br/>
+      <b>超巨型神树 — 树皮灵脉根拱与悬浮灵珠特写</b><br/>
+      <sub><i>巨型 3D 根拱门、树皮深缝脉冲灵脉与环绕星辉灵珠。</i></sub>
+    </td>
+  </tr>
+</table>
 
-| 荷塘特写 — 尖瓣荷花与超疏水天鹅绒荷叶 | 高心螺旋丝绒玫瑰 & 褶皱丝绸牡丹微距 |
-| :---: | :---: |
-| ![荷塘微距](docs/images/15_macro_lotus_pond_velvet.jpg) | ![玫瑰牡丹微距](docs/images/16_macro_rose_peony_optics.jpg) |
-| *M3 螺旋尖瓣、锥形莲蓬、18 辐射叶脉与零塑料感超疏水哑光荷叶。* | *内卷外翻玫瑰瓣、M2 边缘微分屈曲牡丹花瓣与空腔 AO 调制的自然叶面反光。* |
+---
 
-| 160 粒 Vogel 黄金角螺旋向日葵 & 多色绣球花 | 5 棱旋转喇叭牵牛花 & 彼岸花长花丝微距 |
-| :---: | :---: |
-| ![向日葵绣球微距](docs/images/17_macro_sunflower_hydrangea.jpg) | ![牵牛花彼岸花微距](docs/images/18_macro_morningglory_spiderlily.jpg) |
-| *真 3D 斐波那契螺旋花盘、哑光绒毛心形叶与蓝紫粉 pH 渐变绣球花球。* | *M4 极坐标放样无缝喇叭冠、强烈反卷绯红花被与纤细拱形长雄蕊。* |
+### 三、远视角全景与四季生态（大规模山地森林、百花园与四季演变）
 
-| 3 款修仙灵花圣坛（暮色自发光特写） | 超巨型神树 — 树皮灵脉根拱与悬浮灵珠特写 |
-| :---: | :---: |
-| ![修仙灵花暮色特写](docs/images/19_macro_spirit_flowers_twilight.jpg) | ![神树根拱特写](docs/images/20_macro_mythic_cathedral_arch.jpg) |
-| *星辉幽兰、九瓣金莲（辐射金脉灵叶 + 悬浮灵露珠）与九幽彼岸灵花。* | *巨型 3D 根拱门、树皮深缝脉冲灵脉与环绕星辉灵珠。* |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/00_hero_forest_panorama.jpg" alt="两万棵树多海拔山地森林全景" width="100%"/><br/>
+      <b>20,000 棵树多海拔山地森林全景</b><br/>
+      <sub><i>谷地橡树/红枫 → 中坡白桦 → 高山雪线云杉，1728m 真实地形无缝铺设。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/01_wide_20k_forest_aerial.jpg" alt="2万树高空俯瞰视角" width="100%"/><br/>
+      <b>2 万树高空俯瞰视角（<code>58°</code> 俯角）</b><br/>
+      <sub><i>零 WPO 交叉八面体 Impostor + 水平冠顶平面与每树种 5 变体池，远景不糊球。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/07_mid_forest_valley_lod.jpg" alt="秋谷中景 LOD 过渡" width="100%"/><br/>
+      <b>秋谷俯瞰 — <code>LOD1 → LOD2 → LOD3</code> 无缝过渡</b><br/>
+      <sub><i>单树色偏马赛克、非均匀宽高比缩放与自然倾斜消除森林“复制粘贴感”。</i></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/02_wide_flowers_garden_panorama.jpg" alt="百花园全景" width="100%"/><br/>
+      <b>17 种写实花卉与修仙灵花百花园全景</b><br/>
+      <sub><i>中央镜面荷塘、13 座植物学花坛、外围野花海与玄武岩灵花圣坛。</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/images/03_wide_mythic_wonders_twilight.jpg" alt="4 款修仙奇幻超巨型神树暮色全景" width="100%"/><br/>
+      <b>4 款修仙 / 奇幻百米级超巨型神树（暮色全景）</b><br/>
+      <sub><i>苍穹星灵圣树 · 瑶池仙桃神树 · 太古建木通天神树 · 黄金圣树。</i></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="docs/images/04_wide_seasons_summer.jpg" alt="盛夏" width="100%"/><br/>
+      <b>盛夏（<code>22°C</code>）</b><br/>
+      <sub><i>浓绿透光 SSS 枝叶</i></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/05_wide_seasons_autumn.jpg" alt="深秋" width="100%"/><br/>
+      <b>深秋（<code>9°C</code>）</b><br/>
+      <sub><i>斑驳红金渐变与干枯哑光</i></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/06_wide_seasons_winter.jpg" alt="寒冬" width="100%"/><br/>
+      <b>寒冬（<code>-5°C</code>）</b><br/>
+      <sub><i>落叶枯枝与常青挂雪</i></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
