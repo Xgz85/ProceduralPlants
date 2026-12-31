@@ -747,7 +747,7 @@ namespace PFT
 					Sep.ShapePowerA = 0.25f;
 					Sep.ShapePowerB = 0.85f; // Pointed green calyx sepals!
 					Sep.HueHash = HueHash;
-					Sep.SubPartRole = 0.8f;
+					Sep.SubPartRole = 0.85f;
 					Sep.CreviceAO = 0.72f;
 					Sep.PlantHeightCm = Params.PlantHeightCm;
 					Sep.WindAmp = Params.WindSwayAmplitude;
@@ -1188,7 +1188,10 @@ namespace PFT
 					Lf.RuffleFreq = 7.0f;
 					Lf.RufflePhase = Random.NextRange(0.0f, TwoPi);
 					Lf.HueHash = HueHash;
-					Lf.SubPartRole = 0.5f; // Foliage leaf role on StemLeaf shader
+					// Tag leaf venation family in UV3.x: 0.45 = dicot pinnate/reticulated, 0.56 = monocot parallel-veined strap/lance!
+					const bool bMonocotParallel = (Params.LeafStyle == EFlowerLeafStyle::StrapClasping
+						|| Params.LeafStyle == EFlowerLeafStyle::LanceolateSlender);
+					Lf.SubPartRole = bMonocotParallel ? 0.56f : 0.45f;
 					Lf.CreviceAO = Lerp(0.76f, 0.98f, StemT);
 					Lf.PlantHeightCm = Params.PlantHeightCm;
 					Lf.WindAmp = Params.WindSwayAmplitude;

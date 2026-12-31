@@ -1,86 +1,202 @@
-# ProceduralFoliageTree — UE 5.9 写实级四季程序化树木插件
+<div align="center">
 
-面向 **Unreal Engine 5.9**（兼容 UE 5.5+ 现代管线）的双模块 C++ 插件（`ProceduralTreeRuntime` + `ProceduralTreeEditor` + `Shaders/` HLSL 函数库 + `Tests/` 纯 C++ 单元测试）。
+# ProceduralFoliageTree（程序化植物与森林生态插件）
 
----
+**面向 Unreal Engine 5.9+ 的写实树木、修仙/奇幻百米神树、纯 3D 程序化花卉与大规模四季森林生态 C++ 插件**
 
-## 核心特性
+[English](README.md) | **简体中文**
 
-1. **双阶段“生成—实例化”严格解耦**
-   - **Editor 生成与烘焙层**：`UTreeSpeciesDataAsset` + 随机种子在后台多线程生成高精度骨架、树皮/板根/枝领、叶序枝叶/花果、语义多级 LOD0–LOD4（或 UE 5.9 Nanite Foliage）、八面体 Impostor 与枝簇卡图集、简化胶囊碰撞体，并一键烘焙为标准 `UStaticMesh` 及变体池 `UTreeVariantPoolAsset`。
-   - **Runtime 大规模实例化层**：零单树 `Tick`、零运行期网格重建、零单树 `ProceduralMeshComponent`；通过 UE 5.9 PCG 自定义节点与 HISM/ISM 批量实例化，结合全局 `UClimateSeasonSubsystem` → `MPC_ClimateSeason` 与 8 通道 `PID[0..7]` 在 GPU 端驱动四季、海拔温差、落叶、积雪与风场。
+[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.9%2B-0E1128?logo=unrealengine&logoColor=white)](https://www.unrealengine.com/)
+[![C++20](https://img.shields.io/badge/C%2B%2B-纯核心算法%20%2B%20UE%20双模块-00599C?logo=cplusplus&logoColor=white)](#架构总览)
+[![Shaders](https://img.shields.io/badge/HLSL-植物角质层%20PBR%20%2B%20VSM%20防护-2E7D32)](#核心技术架构)
+[![Tests](https://img.shields.io/badge/CTest-纯%20C%2B%2B%20单元测试-4CAF50)](#构建与单元测试)
 
-2. **植物学混合生长引擎（v2.0 写实架构与 9 大真实树种）**
-   - **8 种植物学树型建筑模型（Botanical Architecture Models）**：`DeliquescentSpreading`（宽冠阔叶）、`TieredCloudPine`（迎客松/古松层叠云片）、`ExcurrentWhorlConifer`（高山云杉尖塔轮生）、`PendulousWeeping`（垂柳瀑布帘幕）、`MultiStemClump`（多干白桦丛生）、`BanyanAerialProp`（古榕气生支柱根与大板根）、`VaseOrnamental`（花瓶形红枫/樱花）、`GnarledDeadwood`（苍劲枯木）。
-   - **空间定殖 + 生物向性 + Catmull-Rom 枝干平滑**：多子冠叶云（Multi-Lobe Sub-Crowns）、3D 蜿蜒地表匍匐板根（Surface Roots）、古榕垂直气生根（Aerial Prop Roots）、垂柳下垂枝条、精确达芬奇管道模型（$r_{\text{parent}}^p = \sum r_{\text{child}}^p$）与障碍避让偏冠。
-   - **零外部美术依赖的纯 C++ 1024×1024 PBR 纹理合成器（`FBotanicalTextureSynthesizer`）**：
-     - **4 套无缝周期树皮 PBR 贴图集**（Albedo + DirectX 法线 + ORM/Height）：纵裂阔叶皮、鳞片松柏皮、白桦横纹皮孔剥落皮、扭曲古木纤维皮；
-     - **8 套 2×2 MSAA + 10-pass 边缘扩张叶序枝条贴图集**（BaseColor+Alpha + 叶脉法线+SSS 厚度 + Roughness/AO/木质枝干遮罩）：五裂橡叶枝、五裂鸡爪枫、松针扇簇、云杉羽针、垂柳悬垂枝、锯齿白桦枝、榕树革质叶、五瓣樱花簇；
-     - 搭配 `ELeafGeometryMode::BotanicalSprigCluster` 3D 双曲面交叉枝条扇叶与内冠 AO，彻底告别廉价纯色几何片。
-   - **内置 9 套真实世界树种预设**：**高大阔叶橡树（BroadleafOak）**、**黄山古松（AncientPine）**、**盘根古榕（AncientBanyan）**、**风化枯木（DeadwoodSapling）**、**日本红枫（JapaneseMaple）**、**高山云杉（AlpineSpruce）**、**垂柳（WeepingWillow）**、**多干白桦（SilverBirch）**、**春樱（SakuraCherry）**。
+<br/>
 
-3. **零跳变语义 LOD / 零 WPO 八面体 Impostor / UE 5.9 Nanite**
-   - **Classic 模式（严格保留每级语义网格与 SectionInfoMap 材质槽）**：LOD0（全精细 3D 枝叶与板根）→ LOD1（内冠盲枝裁剪 + 外叶面积守恒补偿，实测面积保留 ~95%）→ LOD2（简化骨架 + 离屏烘焙 3D 交叉枝叶簇卡）→ LOD3 / LOD4（**零 WPO 双正交 4 面交叉八面体 Impostor**，结合 `SampleGrad` + `NeverStream` + 视角中缝平滑淡出与背面 UV 翻转，保证 5m 到 1.65km 任意距离 1:1 接地贴合且零 VSM 阴影缓存失效）。
-   - **UE 5.9 Nanite Foliage 模式**：通过 `UStaticMesh::SetNaniteSettings` 支持 `ENaniteShapePreservation::Voxelize` 与 `PreserveArea`。
-   - **物理物候与四季动态演变**：树皮裂缝 3D FBM 苔藓、团块积雪、独立高速深度/阴影落叶裁剪节点（`PFT_EvaluateFoliageOpacityMask`）：春季樱花盛放、夏季浓绿透光 SSS、秋季红金渐变、寒冬落叶树 100% 落叶露出挂雪 3D 枯枝而松柏常青积雪。
+![两万棵树多海拔山地森林全景](docs/images/00_hero_forest_panorama.jpg)
+*UE 5.9 实机渲染：20,000 棵树多海拔生态山地森林（真实 `ALandscape` + GPU 流式 `LandscapeGrassOutput` + 零 WPO 八面体 Impostor + 海拔雪线）。*
 
-4. **大规模性能红线与 VSM 防护**
-   - 所有 HISM/ISM 与 PCG Spawner 强制设置 `WorldPositionOffsetDisableDistance`（默认 `4000 cm`，受 `r.ProceduralTree.WPODisableDistance` 控制）与 `ShadowCacheInvalidationBehavior`，防止风场 WPO 触发 Virtual Shadow Maps 阴影页全图每帧失效。
-   - Nanite 变体自动优选普通 `ISM`（GPU Scene 视锥+Hi-Z 剔除，零 HISM CPU 集群开销）；经典 LOD 变体使用 `HISM`（层级 BVH 视锥+遮挡剔除）。
+</div>
 
 ---
 
-## 顶点色 & PID 通道速查
+## 核心亮点
 
-| 通道 | Bark（树皮槽） | Foliage / Blossom（枝叶花果槽） |
-|---|---|---|
-| `VertexColor.R` | 主干风摆权重 (`0..1`) | 继承主干风摆权重 |
-| `VertexColor.G` | 分枝摆动权重 (`0..1`) | 继承分枝摆动权重 |
-| `VertexColor.B` | 根颈苔藓遮罩 (`1=根 -> 0=上部`) | 叶片末梢高频颤动权重 (`0=叶柄 -> 1=叶尖`) |
-| `VertexColor.A` | 枝领/内冠 AO (`0..1`) | 单叶确定性变色与落叶次序 (`0..1`) |
+- **36 种内置程序化植物原型（纯 C++ 几何内核，无需外部模型资产）**
+  - **15 种写实世界树种**：阔叶橡树、黄山古松、盘根古榕（地表板根 + 垂直气生支柱根）、日本红枫、高山云杉、垂柳、多干白桦、春樱、银杏、意大利柱柏、非洲金合欢、椰子树、猴面包树、巨型红杉、风化枯木。
+  - **4 款随机种子驱动的百米级修仙/奇幻超巨型神树**：**黄金圣树**、**太古建木通天神树**、**瑶池仙桃神树**、**苍穹星灵圣树**——支持大教堂级巨型根拱门、盘绕编织树干、树皮裂缝脉冲灵脉、垂挂光须与悬浮 HDR 灵珠。
+  - **17 种零 Alpha 过绘纯 3D 程序化花卉（`BLEND_Opaque`）**：14 种写实与东方经典花卉（玫瑰、牡丹、郁金香、荷花、向日葵、百合、蝴蝶兰、牵牛花、铃兰、薰衣草、绣球花、雏菊、虞美人、彼岸花）+ **3 款修仙灵花**（**九瓣金莲**、**星辉幽兰**、**九幽彼岸灵花**）。
+- **“离线生成烘焙 → 运行期大规模实例化”严格双阶段解耦**
+  - **零单树 `Tick`**、零运行期网格重建、零单树 `ProceduralMeshComponent`。
+  - 自动烘焙语义多级 `LOD0`–`LOD4`、UE 5.9 **Nanite Foliage / 3D 微叶簇**，以及带**水平树冠顶盖**的零 WPO 交叉八面体 Impostor（彻底解决高空俯瞰远景树像“一坨球”与同质化复制的问题）。
+  - 全链路 **VSM（Virtual Shadow Maps）安全风场**：强制设置 `WorldPositionOffsetDisableDistance` 与 `ShadowCacheInvalidationBehavior`，结合全局 `MPC_ClimateSeason` 与 8 通道 `PID[0..7]` 在 GPU 端驱动四季物候、落叶、海拔积雪与阵风。
+- **物理校准的植物角质层光学（告别塑料反光）**
+  - 接入 `TwoSidedSign` 分离叶片正反面（上表皮微蜡质角质层 vs 下表皮哑光气孔层）、空腔遮蔽调制 `Specular` + 正式接入 `AmbientOcclusion` 引脚、全树叶/花叶/草丛主材质开启 `bNormalCurvatureToRoughness = true`；并按植物科属独立标定角质层参数（荷叶超疏水天鹅绒 Lotus Effect、向日葵/虞美人绒毛叶、蝴蝶兰半蜡质带叶）与树叶秋冬季干枯哑光演化。
+- **地面生态与开放世界地形管线**
+  - 内置 4 生态带 `ALandscape` + GPU 流式 `LandscapeGrassOutput`，以及 HISM 灌草、林下蕨类、野花海、苔藓巨石与树根腐殖落叶衬景。
 
-| PID 索引 | 语义 | 说明 |
-|---|---|---|
-| `PID[0]` | `TreeColorSeed` | 单树色偏/明度微调 (`0..1`) |
-| `PID[1]` | `WindPhaseOffset` | 单树阵风相位错峰 (`0..2π`) |
-| `PID[2]` | `LocalTempOffsetC` | 局部坡向/微气候温差（海拔直减由世界 Z 在 GPU 实时计算） |
-| `PID[3]` | `PhenologyOffset` | 单树物候提前/滞后偏移 (`-0.15..+0.15`) |
-| `PID[4]` | `HealthVitality` | 枯荣健康度 (`0=枯枝, 1=繁茂`) |
-| `PID[5]` | `SnowExposure` | 积雪暴露系数 (`0..1`) |
-| `PID[6]` | `NormalizedAge` | 树龄归一化（影响刚度与苔藓） |
+---
+
+## 实机渲染效果展示
+
+### 一、远视角 / 全景（大规模山地森林、百花园与四季变化）
+
+| 20,000 棵树山地森林 — 高空俯瞰视角（`58°` 俯角） | 17 种写实花卉与修仙灵花百花园全景 |
+| :---: | :---: |
+| ![2万树高空俯瞰](docs/images/01_wide_20k_forest_aerial.jpg) | ![百花园全景](docs/images/02_wide_flowers_garden_panorama.jpg) |
+| *零 WPO 交叉八面体 Impostor + 水平冠顶平面与每树种 5 变体池，远景轮廓自然不糊球。* | *中央镜面荷塘、13 座植物学花坛（含苞/盛放/HISM 簇群）、外围野花海与玄武岩灵花圣坛。* |
+
+| 4 款修仙 / 奇幻百米级超巨型神树（暮色全景） |
+| :---: |
+| ![4款神树暮色全景](docs/images/03_wide_mythic_wonders_twilight.jpg) |
+| *百米级随机种子奇观（从左至右）：苍穹星灵圣树、瑶池仙桃神树、太古建木通天神树、黄金圣树。* |
+
+| 盛夏（`22°C` 浓绿透光 SSS） | 深秋（`9°C` 斑驳红金渐变） | 寒冬（`-5°C` 落叶枯枝与积雪） |
+| :---: | :---: | :---: |
+| ![盛夏全景](docs/images/04_wide_seasons_summer.jpg) | ![深秋全景](docs/images/05_wide_seasons_autumn.jpg) | ![寒冬全景](docs/images/06_wide_seasons_winter.jpg) |
+
+---
+
+### 二、近景 / 中景（林间漫游、地面生态与单株神树）
+
+| 2 万树秋谷中景 — `LOD1 → LOD2 → LOD3` 无缝过渡 | 林下人眼视角 — `ALandscape` 与 GPU 流式草地 |
+| :---: | :---: |
+| ![秋谷中景LOD](docs/images/07_mid_forest_valley_lod.jpg) | ![林下草地近景](docs/images/08_mid_forest_ground_meadow.jpg) |
+| *单树色偏马赛克、非均匀宽高比缩放与自然倾斜消除森林“复制粘贴感”。* | *可步行 505×505 真实地形与 4 生态带草地、林下蕨类及野花。* |
+
+| 垂柳、春樱、红枫与林下野花草坪 | 盘根古榕板根 / 气生根与林下蕨类 |
+| :---: | :---: |
+| ![垂柳春樱近景](docs/images/09_mid_sakura_willow_meadow.jpg) | ![古榕气生根蕨类](docs/images/10_mid_banyan_roots_ferns.jpg) |
+| *多层地面生态衬景、斑驳树影与实时风场摇曳。* | *程序化 3D 地表蜿蜒板根、垂直气生支柱根与纵裂古树皮。* |
+
+| 黄金圣树（120m 种子驱动近景） | 太古建木通天神树（层叠青玉祥云冠） |
+| :---: | :---: |
+| ![黄金圣树](docs/images/11_mid_mythic_golden_erdtree.jpg) | ![建木通天神树](docs/images/12_mid_mythic_jianmu_worldtree.jpg) |
+| *盘绕编织巨干、大教堂根拱、鎏金枝叶与漫天漂浮灵尘。* | *多层青玉华盖树冠、树皮灵脉辉光与悬垂灵丝。* |
+
+---
+
+### 三、特写 / 微距（Nanite 3D 单叶、纯几何花瓣与自然角质层光学）
+
+| UE 5.9 Nanite 3D 橡树阔叶微距 | UE 5.9 Nanite 3D 春樱五瓣花簇微距 |
+| :---: | :---: |
+| ![橡树3D叶微距](docs/images/13_macro_oak_3d_foliage.jpg) | ![樱花3D微距](docs/images/14_macro_sakura_3d_blossoms.jpg) |
+| *独立 3D 裂叶网格、叶脉法线起伏与逆光次表面透光。* | *春季繁茂 3D 樱花簇，随物候平滑过渡为盛夏翠绿樱叶。* |
+
+| 荷塘特写 — 尖瓣荷花与超疏水天鹅绒荷叶 | 高心螺旋丝绒玫瑰 & 褶皱丝绸牡丹微距 |
+| :---: | :---: |
+| ![荷塘微距](docs/images/15_macro_lotus_pond_velvet.jpg) | ![玫瑰牡丹微距](docs/images/16_macro_rose_peony_optics.jpg) |
+| *M3 螺旋尖瓣、锥形莲蓬、18 辐射叶脉与零塑料感超疏水哑光荷叶。* | *内卷外翻玫瑰瓣、M2 边缘微分屈曲牡丹花瓣与空腔 AO 调制的自然叶面反光。* |
+
+| 160 粒 Vogel 黄金角螺旋向日葵 & 多色绣球花 | 5 棱旋转喇叭牵牛花 & 彼岸花长花丝微距 |
+| :---: | :---: |
+| ![向日葵绣球微距](docs/images/17_macro_sunflower_hydrangea.jpg) | ![牵牛花彼岸花微距](docs/images/18_macro_morningglory_spiderlily.jpg) |
+| *真 3D 斐波那契螺旋花盘、哑光绒毛心形叶与蓝紫粉 pH 渐变绣球花球。* | *M4 极坐标放样无缝喇叭冠、强烈反卷绯红花被与纤细拱形长雄蕊。* |
+
+| 3 款修仙灵花圣坛（暮色自发光特写） | 超巨型神树 — 树皮灵脉根拱与悬浮灵珠特写 |
+| :---: | :---: |
+| ![修仙灵花暮色特写](docs/images/19_macro_spirit_flowers_twilight.jpg) | ![神树根拱特写](docs/images/20_macro_mythic_cathedral_arch.jpg) |
+| *星辉幽兰、九瓣金莲（辐射金脉灵叶 + 悬浮灵露珠）与九幽彼岸灵花。* | *巨型 3D 根拱门、树皮深缝脉冲灵脉与环绕星辉灵珠。* |
+
+---
+
+## 架构总览
+
+### 目录结构
+
+```text
+ProceduralPlants/
+├── ProceduralFoliageTree.uplugin
+├── CMakeLists.txt                       # 独立纯 C++ 构建与 CTest 单元测试工程
+├── Shaders/Private/
+│   ├── ProceduralFoliageTreeCommon.ush  # 公共数学、PID 解包与距离平滑衰减
+│   ├── TreeWind.ush                     # VSM 安全主干/分枝/叶尖三级层级风场
+│   ├── TreePhenologyClimate.ush         # 四季物候、海拔积雪、空腔 AO 与树叶角质层 PBR
+│   ├── TreeOctahedralImpostor.ush       # 零 WPO 交叉 + 水平冠顶八面体 Impostor 着色器
+│   ├── FlowerShading.ush                # 花瓣三段渐变、花脉、斑点、辐射荷叶脉与灵花发光
+│   └── GroundEcology.ush                # 四季草丛、蕨类、野花与森林地表着色器
+├── Source/
+│   ├── ProceduralTreeRuntime/
+│   │   ├── Public|Private/Core/         # 零 UE 依赖纯 C++ 内核（骨架、树木/花卉网格、
+│   │   │                                # 八面体 Impostor 烘焙、1024PBR 纹理合成）
+│   │   ├── Public|Private/Data/         # UTreeSpeciesDataAsset / UFlowerSpeciesDataAsset / VariantPool
+│   │   ├── Public|Private/Climate/      # UClimateSeasonSubsystem → MPC_ClimateSeason
+│   │   ├── Public|Private/PCG/          # PCG 撒点气候注入 & VSM 安全 HISM/ISM 生成节点
+│   │   └── Public|Private/Runtime/      # TreeStaticMeshBuilder、ForestComponent、预算子系统
+│   └── ProceduralTreeEditor/
+│       ├── Public|Private/Baking/       # TreeAssetFactory、Exporter、FlowerAssetBuilder、
+│       │                                # ProceduralTreeEditorLibrary（蓝图/Python 自动化接口）
+│       ├── Public|Private/Benchmark/    # 2 万树森林与 Landscape/地面生态自动构建器
+│       └── Public|Private/Preview|UI/   # AProceduralTreePreviewActor 与 Details 定制面板
+├── Tests/TreeCoreTests.cpp              # 纯 C++ 自动化单元测试（全树种 + 全 17 种花卉）
+├── Tools/PftExportMain.cpp              # 独立命令行无头网格导出工具
+└── docs/images/                         # 展示截图资源
+```
+
+### 核心技术架构
+
+| 模块 | 几何与算法方案 | 渲染与性能优化 |
+| :--- | :--- | :--- |
+| **树木系统（`TreeSkeletonGenerator` + `TreeMeshBuilder`）** | 空间定殖 + 生物向性 + Catmull-Rom 样条、达芬奇管道半径模型（$r_p^n = \sum r_c^n$）、多子冠叶云、3D 匍匐板根/气生支柱根、8 大植物建筑模型 + 4 大超巨型神树原型 | 语义多级 `LOD0`–`LOD4`、UE 5.9 Nanite 3D 微叶簇、带水平冠顶的零 WPO 交叉八面体 Impostor、自动简化胶囊碰撞体 |
+| **花卉系统（`FlowerMeshBuilder`）** | **M1** 参数化双曲率杯状网格 · **M2** 边缘微分屈曲褶皱 · **M3** 黄金角对数螺旋嵌套与内卷外翻 · **M4** 极坐标喇叭/钟铃放样 · **M5** 两侧对称蝴蝶兰/三裂唇瓣 · **M6** Vogel 斐波那契花盘、锥形莲蓬、6 种花序与 6 种 3D 叶片 · **M7** 语义 `LOD0`/`LOD1`/`LOD2` 与多株花簇 | **100% 不透明（`BLEND_Opaque`）**、零 Alpha 裁剪过绘、`MSM_TwoSidedFoliage` 透光、零 Tick HISM 野花海 |
+| **角质层光学与气候着色** | 纯 C++ 1024×1024 PBR 树皮/枝叶合成器、`TwoSidedSign` 正反叶面分离、空腔 AO 调制 `Specular` + `AmbientOcclusion`、`bNormalCurvatureToRoughness = true` | `MPC_ClimateSeason` 全局四季与积雪、8 通道 `PID[0..7]`、强制 `WPODisableDistance` 保护 VSM 阴影页缓存 |
+
+---
+
+## 顶点色与单实例通道（`PID`）速查
+
+| 通道 | 树木树皮槽（Bark） | 树木枝叶/花果槽（Foliage） | 花卉花瓣/花叶槽（Flower） |
+| :--- | :--- | :--- | :--- |
+| `VertexColor.R` | 主干风摆权重（`0..1`） | 继承主干风摆权重 | 花茎风摆权重（`0..1`） |
+| `VertexColor.G` | 分枝摆动权重（`0..1`） | 继承分枝摆动权重 | 花瓣/叶缘颤动权重（`0..1`） |
+| `VertexColor.B` | 根颈苔藓遮罩（`1` 根 → `0` 上部） | 叶尖高频颤动（`0` 叶柄 → `1` 叶尖） | 花心/缝隙结构 AO（`0..1`） |
+| `VertexColor.A` | 枝领/内冠 AO（`0..1`） | 单叶确定性变色与落叶次序（`0..1`） | 单瓣/小花色相随机哈希（`0..1`） |
+
+| `PID` 索引 | 语义 | 说明 |
+| :--- | :--- | :--- |
+| `PID[0]` | `TreeColorSeed` | 单树色偏与明度多样性（`0..1`） |
+| `PID[1]` | `WindPhaseOffset` | 单树阵风相位错峰（`0..2π`） |
+| `PID[2]` | `LocalTempOffsetC` | 局部坡向/微气候温差（海拔直减在 GPU 按世界 Z 实时计算） |
+| `PID[3]` | `PhenologyOffset` | 单树物候提前/滞后偏移（`-0.15..+0.15`） |
+| `PID[4]` | `HealthVitality` | 枯荣健康度（`0` 枯萎 → `1` 繁茂，同时驱动干枯哑光粗糙度） |
+| `PID[5]` | `SnowExposure` | 积雪暴露系数（`0..1`） |
+| `PID[6]` | `NormalizedAge` | 树龄归一化（影响树干刚度与苔藓分布） |
 | `PID[7]` | `BarkMossOverride` | 根部苔藓混合强度 |
 
 ---
 
-## 快速上手（UE 5.9 Editor）
+## 快速上手（UE 5.9+ 编辑器）
 
-1. 将本目录复制到工程的 `Plugins/ProceduralFoliageTree` 并启用插件（依赖引擎内置 `PCG` 与 `ProceduralMeshComponent`）。
-2. 在编辑器顶部菜单点击 **Tools → Procedural Foliage Tree → 1. Initialize Core Tree Assets**，一键自动合成并保存 4 套 1024×1024 无缝树皮 PBR 贴图集、8 套 1024×1024 植物学枝叶/针叶/樱花贴图集、`MPC_ClimateSeason`、4 套主材质与全部 **9 套预设 `UTreeSpeciesDataAsset`**。
-3. 拖入 `AProceduralTreePreviewActor`，选择 9 大树种预设，实时拖动参数、种子、季节日期、温度与积雪滑块预览效果；点击 **Bake High-Res StaticMesh + Impostor** 或 **Batch Generate Variant Pool** 一键导出资产。
-4. 在 PCG 图中串联 **`Procedural Tree Scatter & Climate Enrich`** → **`Procedural Tree HISM/ISM Spawner (VSM-Safe)`**，绑定烘焙好的 `UTreeVariantPoolAsset` 即可大规模铺设开放世界森林。
-5. 点击 **Tools → Procedural Foliage Tree → 2/3. Spawn 20,000-Tree Benchmark Forest** 一键构建 **4 物种多海拔生态带 2 万棵山地森林**（谷地橡树/红枫 → 中坡多干白桦 → 高山雪峰云杉，附带程序化森林地表 PBR 材质），配合以下控制台命令验收性能：
-   - `stat unit` / `stat rhi` / `stat nanite` / `stat shadowrendering`
-   - `r.Shadow.Virtual.ShowStats 1`（验证远景树 VSM 阴影页保持高缓存命中）
-   - `r.ProceduralTree.WPODisableDistance 4000`
-   - `r.ProceduralTree.FreezeFarWindForVSM 1`
-   - `r.ProceduralTree.SSSDisableDistance 6000`
-   - `r.ProceduralTree.DetailNormalDisableDistance 3500`
-   - `r.ProceduralTree.CullDistanceScale 1.0`
+1. **安装插件**：将本仓库复制/克隆到 UE 工程的 `Plugins/ProceduralFoliageTree` 目录并启用（依赖内置 `PCG` 与 `ProceduralMeshComponent` 插件）。
+2. **一键初始化核心资产**：顶部菜单点击 **`Tools → Procedural Foliage Tree → 1. Initialize Core Tree Assets`**，自动合成并保存树皮/枝叶 PBR 贴图集、`MPC_ClimateSeason`、全部主材质及 19 套树木/神树 `UTreeSpeciesDataAsset` 预设。
+3. **实时预览与烘焙**：拖入 `AProceduralTreePreviewActor`，自由切换树种、随机种子、季节日期、温度、积雪与风速，点击 **Bake High-Res StaticMesh + Impostor** 或 **Batch Generate Variant Pool** 导出标准资产。
+4. **2 万棵山地森林与地面生态**：通过编辑器菜单或 Python 调用 `unreal.ProceduralTreeEditorLibrary.spawn_benchmark_forest(...)` + `build_benchmark_landscape_and_grass(...)` 一键生成带 `ALandscape` 与 GPU 草地的 20,000 棵树测试关卡。
+5. **17 种花卉百花园**：通过蓝图或 Python 调用 `unreal.ProceduralTreeEditorLibrary.build_flowers_showcase_level(world, "/Game/ProceduralTrees")` 一键烘焙全部 17 种花卉并生成百花园与灵花圣坛关卡，或使用 `bake_flower_preset_mesh(...)` 单独烘焙任意花卉预设。
+
+### 运行期性能与 VSM 调试控制台命令
+```text
+r.ProceduralTree.WPODisableDistance 4000
+r.ProceduralTree.FreezeFarWindForVSM 1
+r.ProceduralTree.SSSDisableDistance 6000
+r.ProceduralTree.DetailNormalDisableDistance 3500
+r.ProceduralTree.CullDistanceScale 1.0
+```
 
 ---
 
-## 构建与自动化单元测试
+## 构建与单元测试
 
-### 纯 C++ 核心算法单元测试（CMake + CTest）
+### 纯 C++ 核心单元测试（CMake + CTest，无需启动 UE）
 ```bash
 cmake -S . -B build_tests
 cmake --build build_tests -j
 ctest --test-dir build_tests --output-on-failure
 ```
+覆盖全部树种骨架连续性、LOD0–LOD4 单调递减、八面体 Impostor 烘焙，以及全部 17 种程序化花卉（包围盒、有效法线、花苞与盛放卷曲差异及灵花灵珠槽位）。
 
-### UE 5.9.0 插件全目标编译验证
+### UE 5.9 插件全目标编译验证（UAT）
 ```bash
-/home/xg/Apps/Linux_Unreal_Engine_5.9.0/Engine/Build/BatchFiles/RunUAT.sh BuildPlugin \
+/path/to/UE_5.9/Engine/Build/BatchFiles/RunUAT.sh BuildPlugin \
   -Plugin="$(pwd)/ProceduralFoliageTree.uplugin" \
   -Package=/tmp/ProceduralFoliageTree_Staged \
   -TargetPlatforms=Linux -Rocket

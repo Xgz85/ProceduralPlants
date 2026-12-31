@@ -25,6 +25,38 @@ float PFT_FlowerNoise2D(float2 P)
 	return lerp(lerp(a, b, U.x), lerp(c, d, U.x), U.y);
 }
 
+/** Fast 2D Voronoi edge metric (F2 - F1) for biological reticulated tertiary net-veins & mesophyll cells! */
+float PFT_FlowerLeafNetCells(float2 P)
+{
+	float2 I = floor(P);
+	float2 F = frac(P);
+	float F1 = 8.0f;
+	float F2 = 8.0f;
+	[unroll]
+	for (int dy = -1; dy <= 1; ++dy)
+	{
+		[unroll]
+		for (int dx = -1; dx <= 1; ++dx)
+		{
+			float2 Off = float2((float)dx, (float)dy);
+			float H1 = PFT_FlowerHash21(I + Off);
+			float H2 = PFT_FlowerHash21(I + Off + float2(17.3f, 31.7f));
+			float2 Diff = Off + float2(H1, H2) * 0.78f + 0.11f - F;
+			float D = dot(Diff, Diff);
+			if (D < F1)
+			{
+				F2 = F1;
+				F1 = D;
+			}
+			else if (D < F2)
+			{
+				F2 = D;
+			}
+		}
+	}
+	return sqrt(max(0.0f, F2)) - sqrt(max(0.0f, F1));
+}
+
 struct FPFTFlowerPetalResult
 {
 	float3 Albedo;
@@ -185,11 +217,16 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerPetalShading(
 }
 
 /**
- * Evaluates botanical stem, calyx & 3D leaf shading (slot 0) with parallel/pinnate leaf veins, radial lotus pad veins & soft SSS.
+ * Evaluates botanical stem, calyx & 3D leaf shading (slot 0) with family-authentic venation:
+ *  - UV3.x ~ 0.00 : Fluted fibrous vascular stem
+ *  - UV3.x ~ 0.45 : Dicot pinnate veins + quilted inter-vein mesophyll pillows + reticulated Voronoi tertiary net-veins
+ *  - UV3.x ~ 0.56 : Monocot parallel-veined strap/lance leaves + central keel + glaucous longitudinal striations
+ *  - UV3.x ~ 0.68 : Peltate palmate Lotus Pad (golden navel + 18 primary + 36 forked outer radial veins + pebbled velvet skin)
+ *  - UV3.x ~ 0.85 : Pointed calyx sepals
  */
 FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	float2 UV0,
-	float2 UV3,              // x: 0.0 = tubular stem, 0.5 = leaf blade, 0.68 = peltate lotus pad, 0.85 = calyx sepal
+	float2 UV3,
 	float3 WorldPos,
 	float3 WorldNorm,
 	float  TwoSidedSign,
@@ -209,61 +246,165 @@ FPFTFlowerPetalResult PFT_EvaluateFlowerStemLeafShading(
 	float V = UV0.y;
 	float VCentered = (V - 0.5f) * 2.0f;
 	float AbsV = abs(VCentered);
-	float IsLeaf = smoothstep(0.25f, 0.50f, UV3.x);
-	float IsLotusPad = smoothstep(0.58f, 0.66f, UV3.x) * (1.0f - smoothstep(0.73f, 0.80f, UV3.x));
-	float IsFront = step(0.0f, TwoSidedSign);
+	float SignV = (VCentered >= 0.0f) ? 1.0f : -1.0f;
 
-	// Standard blade: midrib + chevron side veins; Peltate lotus pad: radiating 18-spoke palmate veins from center navel!
-	float Midrib = exp(-AbsV * AbsV * 35.0f) * IsLeaf * (1.0f - IsLotusPad);
-	float Chevron = pow(0.5f + 0.5f * cos((U * 14.0f - AbsV * 5.0f) * 3.14159f), 4.0f) * IsLeaf * (1.0f - IsLotusPad) * smoothstep(0.05f, 0.25f, AbsV);
-	float RadialSpokes = pow(0.5f + 0.5f * cos(V * 18.0f * 6.28318f + sin(U * 3.5f) * 0.14f), 6.0f) * IsLotusPad * smoothstep(0.06f, 0.25f, U) * (1.0f - smoothstep(0.88f, 1.0f, U) * 0.35f);
-	float PadNavel = (1.0f - smoothstep(0.02f, 0.18f, U)) * IsLotusPad;
-	float StemFibers = (0.5f + 0.5f * sin(V * 38.0f)) * (1.0f - IsLeaf);
-	float Detail = saturate(Midrib * 0.65f + Chevron * 0.35f + RadialSpokes * 0.72f + PadNavel * 0.55f);
+	float IsLeaf     = smoothstep(0.18f, 0.36f, UV3.x);
+	float IsMonocot  = smoothstep(0.50f, 0.55f, UV3.x) * (1.0f - smoothstep(0.60f, 0.64f, UV3.x));
+	float IsLotusPad = smoothstep(0.63f, 0.67f, UV3.x) * (1.0f - smoothstep(0.74f, 0.80f, UV3.x));
+	float IsSepal    = smoothstep(0.78f, 0.84f, UV3.x);
+	float IsDicot    = saturate(IsLeaf * (1.0f - IsMonocot) * (1.0f - IsLotusPad) * (1.0f - IsSepal));
+	float IsFront    = step(0.0f, TwoSidedSign);
+	float FaceSign   = lerp(-1.0f, 1.0f, IsFront);
 
-	// Multi-scale botanical cuticle & epidermal cell breakup (completely kills flat plastic highlights!)
-	float MacroPatch = PFT_FlowerNoise2D(WorldPos.xy * 0.065f + float2(InstRand * 13.7f, 3.1f));
-	float CellGrain  = PFT_FlowerNoise2D(float2(U * 36.0f, V * 28.0f) + InstRand * 23.1f);
-	float CellGrain2 = PFT_FlowerNoise2D(float2(U * 36.0f + 5.3f, V * 28.0f + 9.7f) + InstRand * 11.4f);
+	// Multi-scale organic chlorophyll mottling & micro-cellular grain (breaks up any flat digital surface!)
+	float MacroPatch = PFT_FlowerNoise2D(WorldPos.xy * 0.055f + float2(InstRand * 13.7f, 3.1f));
+	float Mottle1    = PFT_FlowerNoise2D(float2(U * 6.5f, V * 5.5f) + InstRand * 17.1f);
+	float Mottle2    = PFT_FlowerNoise2D(float2(U * 15.0f, V * 13.0f) + InstRand * 7.9f);
+	float CellGrain  = PFT_FlowerNoise2D(float2(U * 44.0f, V * 36.0f) + InstRand * 23.1f);
+	float CellGrain2 = PFT_FlowerNoise2D(float2(U * 44.0f + 5.3f, V * 36.0f + 9.7f) + InstRand * 11.4f);
+	float ChlorophyllMottle = Mottle1 * 0.62f + Mottle2 * 0.38f;
 
-	float Var = lerp(0.86f, 1.18f, InstRand) * lerp(0.92f, 1.08f, MacroPatch);
+	// --- 1. DICOT PINNATE / RETICULATED LEAF (Rose, Peony, Sunflower, Hydrangea, Poppy, MorningGlory, Daisy) ---
+	float MidWidth = lerp(0.068f, 0.016f, U);
+	float Midrib = exp(-pow(AbsV / MidWidth, 2.0f)) * (1.0f - smoothstep(0.90f, 1.0f, U) * 0.72f);
+	float MidribSlopeV = -SignV * (2.0f * AbsV / (MidWidth * MidWidth)) * Midrib * MidWidth * 0.75f;
+
+	// Gracefully forward-arching secondary pinnate veins (7-9 pairs curving toward apex)
+	float ArchWarp = (Mottle1 - 0.5f) * 0.24f;
+	float ArchCoord = U * 8.2f - pow(AbsV, 1.12f) * 3.6f + ArchWarp;
+	float ArchFrac = frac(ArchCoord);
+	float ArchDist = abs(ArchFrac - 0.5f) * 2.0f; // 0 at vein centerline, 1 at pillow crest
+	float SecVeinW = lerp(0.16f, 0.075f, AbsV);
+	float SecVein = exp(-pow(ArchDist / SecVeinW, 2.0f))
+		* smoothstep(0.025f, 0.13f, AbsV)
+		* (1.0f - smoothstep(0.84f, 0.99f, AbsV) * 0.50f)
+		* (1.0f - smoothstep(0.88f, 1.0f, U) * 0.65f);
+	// Quilted inter-vein mesophyll pillowing (domes gently between lateral veins so sunlight sculpts 3D relief!)
+	float PillowSlope = cos(ArchFrac * 6.28318f) * smoothstep(0.04f, 0.18f, AbsV) * (1.0f - smoothstep(0.88f, 1.0f, AbsV) * 0.6f);
+	float DicotSlopeU = PillowSlope * 0.46f;
+	float DicotSlopeV = MidribSlopeV * 0.72f - SignV * PillowSlope * 0.34f;
+
+	// Reticulated biological Voronoi tertiary net-veins inside inter-vein mesophyll pockets!
+	float2 NetUV = float2(U * 19.0f, V * 15.0f) + float2(InstRand * 9.3f, InstRand * 5.7f);
+	float NetCellD = PFT_FlowerLeafNetCells(NetUV);
+	float TertiaryNet = (1.0f - smoothstep(0.03f, 0.16f, NetCellD))
+		* smoothstep(0.05f, 0.18f, AbsV)
+		* (1.0f - smoothstep(0.92f, 1.0f, U) * 0.5f);
+	float NetSlopeU = (PFT_FlowerLeafNetCells(NetUV + float2(0.08f, 0.0f)) - NetCellD) * 2.4f;
+	float NetSlopeV = (PFT_FlowerLeafNetCells(NetUV + float2(0.0f, 0.08f)) - NetCellD) * 2.4f;
+	DicotSlopeU += NetSlopeU * 0.32f;
+	DicotSlopeV += NetSlopeV * 0.32f;
+
+	// --- 2. MONOCOT PARALLEL-VEINED LEAF (Tulip, Orchid, Lily, LilyOfTheValley, Lavender) ---
+	float MonoKeel = exp(-pow(AbsV / 0.062f, 2.0f)) * (1.0f - smoothstep(0.92f, 1.0f, U) * 0.6f);
+	float ParaFreq = 15.0f * (1.0f + 0.12f * (1.0f - U));
+	float ParaPhase = VCentered * ParaFreq * 3.14159f + (Mottle1 - 0.5f) * 0.35f;
+	float ParaVein = pow(0.5f + 0.5f * cos(ParaPhase), 4.5f) * (1.0f - smoothstep(0.90f, 1.0f, U) * 0.45f);
+	float ParaFine = pow(0.5f + 0.5f * cos(ParaPhase * 2.0f), 3.0f) * 0.40f;
+	float MonoStreak = PFT_FlowerNoise2D(float2(U * 2.8f, V * 24.0f + InstRand * 11.7f));
+	float MonoSlopeU = (Mottle2 - 0.5f) * 0.14f;
+	float MonoSlopeV = -SignV * MonoKeel * 0.52f - sin(ParaPhase) * 0.38f;
+
+	// --- 3. PELTATE PALMATE LOTUS PAD (Lotus & NinePetalSpiritLotus) ---
+	float LotusAngle = V * 6.28318f;
+	float SpokePhase1 = LotusAngle * 18.0f + sin(U * 4.2f) * 0.18f;
+	float SpokePhase2 = LotusAngle * 36.0f + sin(U * 6.5f) * 0.14f;
+	float PrimarySpokes = pow(0.5f + 0.5f * cos(SpokePhase1), 7.0f) * smoothstep(0.05f, 0.22f, U) * (1.0f - smoothstep(0.90f, 1.0f, U) * 0.25f);
+	// Dichotomous outer Y-forked veins emerging in outer half of lotus pad!
+	float ForkedSpokes = pow(0.5f + 0.5f * cos(SpokePhase2), 6.0f) * smoothstep(0.42f, 0.68f, U) * (1.0f - smoothstep(0.93f, 1.0f, U) * 0.3f);
+	float PadNavel = (1.0f - smoothstep(0.02f, 0.16f, U));
+	float2 LotusNetUV = float2(U * 14.0f, V * 42.0f) + InstRand * 7.1f;
+	float LotusCells = (1.0f - smoothstep(0.04f, 0.18f, PFT_FlowerLeafNetCells(LotusNetUV))) * smoothstep(0.14f, 0.35f, U);
+	float LotusSlopeU = -smoothstep(0.02f, 0.18f, U) * (1.0f - smoothstep(0.18f, 0.32f, U)) * 0.28f + (CellGrain - 0.5f) * 0.26f;
+	float LotusSlopeV = (-sin(SpokePhase1) * 0.42f * smoothstep(0.06f, 0.24f, U) - sin(SpokePhase2) * 0.22f * smoothstep(0.44f, 0.68f, U));
+
+	// --- 4. CALYX SEPALS & FLUTED FIBROUS STEMS ---
+	float SepalRib = exp(-pow(AbsV / 0.10f, 2.0f)) * 0.65f + pow(0.5f + 0.5f * cos(VCentered * 8.0f * 3.14159f), 4.0f) * 0.35f;
+	float StemFlutePhase = V * 14.0f * 6.28318f + sin(U * 5.0f) * 0.2f;
+	float StemFlutes = 0.5f + 0.5f * cos(StemFlutePhase);
+	float StemSlopeV = -sin(StemFlutePhase) * 0.38f;
+
+	// Combine primary/secondary/tertiary vascular masks across botanical families
+	float PrimaryVeinMask = saturate(
+		IsDicot * saturate(Midrib * 0.95f + SecVein * 0.72f)
+		+ IsMonocot * saturate(MonoKeel * 0.85f + ParaVein * 0.68f)
+		+ IsLotusPad * saturate(PrimarySpokes * 0.92f + ForkedSpokes * 0.58f + PadNavel * 0.75f)
+		+ IsSepal * SepalRib * 0.70f);
+	float FineVeinMask = saturate(
+		IsDicot * TertiaryNet * 0.65f
+		+ IsMonocot * ParaFine * 0.55f
+		+ IsLotusPad * LotusCells * 0.55f);
+	float Detail = saturate(PrimaryVeinMask + FineVeinMask * 0.45f);
+
+	// Rich organic botanical albedo: deep mottled chlorophyll mesophyll + bright chartreuse vascular veins + subtle leaf margin aging!
+	float Var = lerp(0.84f, 1.18f, InstRand) * lerp(0.88f, 1.12f, MacroPatch);
 	float LeafCavityAO = saturate(UV3.y);
-	float3 BaseCol = StemLeafColor * Var * lerp(0.80f, 1.10f, LeafCavityAO);
-	// Lighter fresh chlorophyll midrib/radial ribs & sunlit tips; softer pale-sage abaxial leaf underside!
-	float3 LeafCol = BaseCol * lerp(0.94f, 1.16f, U) + BaseCol * (Detail * 0.24f) - BaseCol * (StemFibers * 0.08f);
-	float3 AbaxialTint = LeafCol * float3(1.06f, 1.10f, 0.96f) + float3(0.008f, 0.014f, 0.007f);
-	LeafCol = lerp(LeafCol, AbaxialTint, (1.0f - IsFront) * IsLeaf * 0.45f);
+	float3 BaseCol = StemLeafColor * Var * lerp(0.76f, 1.08f, LeafCavityAO);
+
+	// Chlorophyll mottling + subtle dark inter-vein depth + sunlit fresh tips
+	float MottleMul = lerp(0.80f, 1.22f, ChlorophyllMottle);
+	float MonoStripeMul = lerp(1.0f, lerp(0.86f, 1.18f, MonoStreak), IsMonocot * 0.75f);
+	float3 MesophyllCol = BaseCol * MottleMul * MonoStripeMul * lerp(0.88f, 1.16f, U);
+	// Slight natural margin micro-darkening & subtle warm tip blush on dicot & lotus edges
+	float EdgeMargin = IsLotusPad > 0.5f ? smoothstep(0.86f, 1.0f, U) : smoothstep(0.82f, 1.0f, AbsV);
+	MesophyllCol = lerp(MesophyllCol, MesophyllCol * float3(1.10f, 0.96f, 0.76f), EdgeMargin * IsLeaf * 0.30f);
+
+	// Bright yellow-green chartreuse vascular veins (midrib, arched pinnate veins, radiating lotus spokes & delicate tertiary net!)
+	float3 ChartreuseVeinCol = BaseCol * float3(1.58f, 1.82f, 1.06f) + float3(0.028f, 0.048f, 0.006f);
+	float3 LotusNavelCol = BaseCol * float3(1.95f, 2.05f, 0.85f) + float3(0.055f, 0.068f, 0.010f);
+	float3 VeinCol = lerp(ChartreuseVeinCol, LotusNavelCol, IsLotusPad * PadNavel * 0.75f);
+	// Subtle crease darkening flanking major veins so veins pop crisply even under overcast/shadow light
+	float FlankShade = saturate((1.0f - PrimaryVeinMask) * (IsDicot * (1.0f - abs(ArchFrac - 0.5f) * 2.0f) * 0.16f + IsLotusPad * 0.10f));
+	float3 LeafCol = MesophyllCol * (1.0f - FlankShade);
+	LeafCol = lerp(LeafCol, VeinCol, saturate(PrimaryVeinMask * 0.64f + FineVeinMask * 0.24f));
+
+	// Fluted stem shading (vertical lighter vascular fibers + darker soil-contact base)
+	float3 StemCol = BaseCol * lerp(0.74f, 1.08f, smoothstep(0.0f, 0.30f, U)) * lerp(0.84f, 1.18f, StemFlutes);
+	LeafCol = lerp(StemCol, LeafCol, IsLeaf);
+
+	// Paler, dustier stomatal abaxial leaf underside (TwoSidedSign < 0)
+	float3 AbaxialTint = LeafCol * float3(1.08f, 1.12f, 0.98f) + float3(0.010f, 0.016f, 0.009f);
+	LeafCol = lerp(LeafCol, AbaxialTint, (1.0f - IsFront) * IsLeaf * 0.48f);
 
 	float EffectiveTempC = GlobalBaseTempC - max(0.0f, WorldPos.z * 0.01f) * 0.0065f;
 	float ColdGate = 1.0f - smoothstep(-3.0f, 1.5f, EffectiveTempC);
 	float SnowMask = saturate(GlobalSnowAccum * ColdGate * smoothstep(0.32f, 0.78f, WorldNorm.z) * 0.75f);
 	LeafCol = lerp(LeafCol, float3(0.75f, 0.80f, 0.87f), SnowMask);
 
+	// Crisp analytical tangent-space normal relief (strong enough for sunlight to sculpt every vein, quilted pillow & stem flute!)
+	float LeafNormU = IsDicot * DicotSlopeU + IsMonocot * MonoSlopeU + IsLotusPad * LotusSlopeU + (CellGrain - 0.5f) * 0.24f * IsLeaf;
+	float LeafNormV = IsDicot * DicotSlopeV + IsMonocot * MonoSlopeV + IsLotusPad * LotusSlopeV + IsSepal * (-SignV * SepalRib * 0.35f) + (CellGrain2 - 0.5f) * 0.24f * IsLeaf;
+	float FinalNormU = lerp((CellGrain - 0.5f) * 0.14f, LeafNormU * FaceSign, IsLeaf);
+	float FinalNormV = lerp(StemSlopeV, LeafNormV * FaceSign, IsLeaf);
+
 	Out.Albedo = LeafCol;
-	float NormalU = (CellGrain - 0.5f) * 0.22f * IsLeaf + (MacroPatch - 0.5f) * 0.08f;
-	float NormalV = (-sign(VCentered) * Midrib * 0.34f + sin((U * 14.0f - AbsV * 5.0f) * 3.14159f) * 0.14f * IsLeaf * (1.0f - IsLotusPad))
-		+ sin(V * 18.0f * 6.28318f) * 0.14f * IsLotusPad + (CellGrain2 - 0.5f) * 0.22f * IsLeaf;
-	Out.TangentNormal = normalize(float3(NormalU, NormalV, 1.0f));
+	Out.TangentNormal = normalize(float3(FinalNormU, FinalNormV, 1.0f));
 
-	// Botanical cuticle roughness: matte fibrous stem, species-calibrated leaf upper cuticle, velvety Lotus Effect pads, matte stomatal underside!
-	float CuticleBaseR = lerp(0.68f, LeafRoughnessIn, IsLeaf);
-	CuticleBaseR = lerp(CuticleBaseR, max(CuticleBaseR, 0.74f), IsLotusPad * (1.0f - saturate(SpiritEmissiveStrength) * 0.5f));
-	float RawLeafR = CuticleBaseR + Detail * 0.12f + (MacroPatch - 0.5f) * 0.15f + (CellGrain - 0.5f) * 0.13f + (1.0f - IsFront) * 0.20f * IsLeaf;
-	Out.Roughness = clamp(lerp(RawLeafR, 0.48f, SnowMask), 0.42f, 0.96f);
+	// Botanical cuticle roughness: matte fibrous stem, species-calibrated upper cuticle, matte veins, velvety Lotus Effect pads, matte stomatal underside!
+	float CuticleBaseR = lerp(0.70f, LeafRoughnessIn, IsLeaf);
+	CuticleBaseR = lerp(CuticleBaseR, max(CuticleBaseR, 0.76f), IsLotusPad * (1.0f - saturate(SpiritEmissiveStrength) * 0.5f));
+	float RawLeafR = CuticleBaseR + PrimaryVeinMask * 0.14f + FineVeinMask * 0.08f
+		+ (ChlorophyllMottle - 0.5f) * 0.16f + (CellGrain - 0.5f) * 0.12f
+		+ (1.0f - IsFront) * 0.20f * IsLeaf;
+	Out.Roughness = clamp(lerp(RawLeafR, 0.48f, SnowMask), 0.44f, 0.96f);
 
-	// Cavity-occluded & abaxial-attenuated specular so shaded lower leaves NEVER shine like green plastic!
+	// Cavity-occluded & abaxial-attenuated specular (matte along vein grooves, gentle organic sheen on mesophyll pillows!)
 	float BaseLeafSpec = lerp(0.14f, LeafSpecularIn, IsLeaf);
-	float RawSpec = BaseLeafSpec * lerp(0.42f, 1.0f, IsFront) * lerp(0.32f, 1.0f, LeafCavityAO) * lerp(1.0f, 0.58f, Detail) * lerp(0.76f, 1.18f, MacroPatch);
+	float RawSpec = BaseLeafSpec * lerp(0.42f, 1.0f, IsFront) * lerp(0.32f, 1.0f, LeafCavityAO)
+		* lerp(1.0f, 0.48f, PrimaryVeinMask) * lerp(0.76f, 1.20f, ChlorophyllMottle);
 	Out.Specular = clamp(lerp(RawSpec, 0.22f, SnowMask), 0.03f, 0.26f);
-	Out.AO = clamp(lerp(0.45f, 1.0f, LeafCavityAO), 0.35f, 1.0f);
-	Out.SubsurfaceColor = LeafCol * lerp(0.22f, 0.66f, IsLeaf) * (1.0f - SnowMask * 0.85f);
+	Out.AO = clamp(lerp(0.44f, 1.0f, LeafCavityAO) * (1.0f - FlankShade * 0.45f), 0.32f, 1.0f);
+	// Warm chlorophyll backlit SSS (veins & thin lamina glow softly emerald-chartreuse against sunlight!)
+	Out.SubsurfaceColor = LeafCol * lerp(float3(0.24f, 0.28f, 0.16f), float3(0.68f, 0.78f, 0.32f), IsLeaf)
+		* lerp(0.88f, 1.24f, PrimaryVeinMask) * (1.0f - SnowMask * 0.85f);
 
 	float3 Emiss = float3(0.0f, 0.0f, 0.0f);
 	if (SpiritEmissiveStrength > 0.001f)
 	{
 		float Pulse = 0.78f + 0.22f * sin(TimeSec * SpiritPulseSpeed * 1.8f + U * 3.0f);
-		float VeinGlow = IsLotusPad > 0.5f ? (RadialSpokes * 0.65f + PadNavel * 0.50f + smoothstep(0.82f, 1.0f, U) * 0.28f)
-		                                   : (Detail * 0.65f + smoothstep(0.78f, 1.0f, U) * 0.18f);
+		float VeinGlow = IsLotusPad > 0.5f
+			? (PrimarySpokes * 0.72f + ForkedSpokes * 0.48f + PadNavel * 0.55f + smoothstep(0.82f, 1.0f, U) * 0.26f)
+			: (PrimaryVeinMask * 0.72f + FineVeinMask * 0.36f + smoothstep(0.78f, 1.0f, U) * 0.18f);
 		Emiss = SpiritEmissiveColor * (SpiritEmissiveStrength * 0.24f * VeinGlow * Pulse);
 	}
 	Out.Emissive = Emiss;
